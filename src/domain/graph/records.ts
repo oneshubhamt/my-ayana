@@ -1,3 +1,4 @@
+import { sumMoney, budgetBalance, allocatedBudget } from "./money";
 import { occurrenceKey } from "./recurrence";
 import { boolean, ContractError, list, member, object, optional, text } from "./codec";
 import { changeStamp, revision, type ChangeStamp, type Revision } from "./clocks";
@@ -78,8 +79,14 @@ export function recordGraph(value: unknown): RecordGraph {
     }, 500_000);
     const checked = topology({ nodes: records.map(graphNode), links });
     const byId = new Map(records.map((record) => [record.id, record]));
-    const trailDays = new Set<string>(), nominalMoments = new Set<string>();
+    const budgetScopes = new Set<string>(), trailDays = new Set<string>(), nominalMoments = new Set<string>();
     for (const record of records) {
+        if (record.kind === "budget") {
+            const category = checked.links.find((link) => link.from === record.id && link.role === "in")?.to;
+            const scope = JSON.stringify([record.owner ?? null, category ?? null, record.data.span ?? null, record.data.limit.currency]);
+            if (budgetScopes.has(scope)) throw new ContractError("A budget already covers this scope and currency.");
+            budgetScopes.add(scope);
+        }
         if (record.kind === "trail") {
             const key = JSON.stringify([record.owner, record.data.day, record.data.part]);
             if (trailDays.has(key)) throw new ContractError("Duplicate trail day chunk.");
@@ -102,5 +109,28 @@ export function recordGraph(value: unknown): RecordGraph {
         const journey = byId.get(record.owner);
         if (journey?.kind === "journey" && record.data.homeAmount.currency !== journey.data.currency) throw new ContractError("A home amount must use its journey's home currency.");
     }
+    // Bound outgoing and incoming separately so no category/day subset can overflow, even after refunds.
+    const sums = records.filter((row): row is RecordOf<"money"> => row.kind === "money");
+    const scopes = new Map<string, RecordOf<"money">[]>();
+    for (const sum of sums) {
+        const key = JSON.stringify([sum.owner ?? null, sum.data.value.state, sum.data.value.direction]);
+        const group = scopes.get(key) ?? []; group.push(sum); scopes.set(key, group);
+    }
+    for (const group of scopes.values()) {
+        const owner = group[0]!.owner, journey = owner ? byId.get(owner) : undefined;
+        sumMoney(group.map((row) => journey?.kind === "journey" ? row.data : { value: row.data.value }), journey?.kind === "journey" ? journey.data.currency : "INR", journey?.kind === "journey" ? journey.data.rates : []);
+    }
+    const categories = new Map(checked.links.filter((link) => link.role === "in").map((link) => [link.from, link.to]));
+    const allocations = new Map<string, RecordOf<"budget">[]>();
+    for (const budget of records) if (budget.kind === "budget") {
+        const category = categories.get(budget.id), span = budget.data.span, journey = budget.owner ? byId.get(budget.owner) : undefined, target = budget.data.limit.currency;
+        const selected = sums.filter((row) => row.owner === budget.owner && row.data.value.state === "done" && (!category || categories.get(row.id) === category) && (!span || ("on" in row.data && row.data.on >= span.first && row.data.on <= span.last)));
+        const total = sumMoney(selected.map((row) => ({ value: row.data.value, ...(row.data.homeAmount?.currency === target ? { homeAmount: row.data.homeAmount } : {}) })), target, journey?.kind === "journey" && journey.data.currency === target ? journey.data.rates : []);
+        budgetBalance(budget.data.limit, total);
+        if (journey?.kind === "journey" && category && !span && target === journey.data.currency) {
+            const group = allocations.get(journey.id) ?? []; group.push(budget); allocations.set(journey.id, group);
+        }
+    }
+    for (const group of allocations.values()) allocatedBudget(group.map((row) => row.data.limit), group[0]!.data.limit.currency);
     return Object.freeze({ records: Object.freeze([...records].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)), links: checked.links });
 }

@@ -9,7 +9,6 @@ import { occurrenceId, occurrenceKey, occurrences, quotaSpan, type Nominal } fro
 import { day } from "../domain/graph/values";
 import { clockAt } from "../domain/graph/time";
 import { recordedInstant, timeZone } from "../domain/graph/record-values";
-import type { DatabaseRecordMap } from "./schema";
 import { intentZone, untouchedCompletion } from "./intent-model";
 import type { AppDatabase } from "./database";
 
@@ -64,10 +63,9 @@ export class IntentRepository {
         return (await this.get(id))!;
     }
     async remove(id: string, keepMoments = true) {
-        const result = await this.database.graph.editFeatures((snapshot, rows) => {
+        const result = await this.database.graph.editFeatures((snapshot) => {
             const row = requireIntent(snapshot, id), remove = [row, ...(keepMoments ? [] : moments(snapshot, id))];
-            const writes = (rows["expenses"] as readonly DatabaseRecordMap["expenses"][]).filter((cost) => cost.intentId === id).map(({ intentId: _intent, ...cost }) => ({ kind: "put" as const, storeName: "expenses" as const, record: cost }));
-            return { writes, action: { expect: remove.map((row) => ({ id: row.id, revision: row.revision })), remove: remove.map((row) => row.id) } };
+            return { writes: [], action: { expect: remove.map((row) => ({ id: row.id, revision: row.revision })), remove: remove.map((row) => row.id) } };
         });
         return result.event?.id;
     }

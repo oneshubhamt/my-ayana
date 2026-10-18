@@ -1,5 +1,5 @@
-import { ContractError, member } from "./codec";
-import { currency, minorDigits } from "./values";
+import { member } from "./codec";
+import { currency } from "./values";
 
 /** Portable choices. Startup mirrors and device permissions are not authorities. */
 export interface PortableSettings {
@@ -21,8 +21,5 @@ export function settingValue<K extends SettingKey>(key: K, value: unknown): Port
     member(key, SETTING_KEYS, "setting");
     if (key !== "defaultCurrency") return member(value, choices[key as keyof typeof choices], "setting value") as PortableSettings[K];
     const code = currency(value);
-    const display = new Intl.NumberFormat("en", { style: "currency", currency: code }).resolvedOptions();
-    // Widen alongside the money feature: its current screens still assume two decimals.
-    if (minorDigits(code) !== 2 || display.minimumFractionDigits !== 2 || display.maximumFractionDigits !== 2) throw new ContractError("The current money screens need a two-decimal default currency.");
     return code as PortableSettings[K];
 }

@@ -120,9 +120,9 @@ export class ItineraryService {
         const validPersonIds = new Set(snapshot.people.map((person) => person.id));
         if (personIds.some((id) => !validPersonIds.has(id)))
             throw new ItineraryValidationError("Choose saved people for this event.");
-        const validExpenseIds = new Set(snapshot.expenses.map((expense) => expense.id));
+        const validExpenseIds = new Set<string>([...snapshot.expenses.map((expense) => expense.id), ...snapshot.payables.map((payable) => payable.id)]);
         if (expenseIds.some((id) => !validExpenseIds.has(id)))
-            throw new ItineraryValidationError("Choose expenses from this trip.");
+            throw new ItineraryValidationError("Choose money from this journey.");
         return {
             title,
             startsAt,

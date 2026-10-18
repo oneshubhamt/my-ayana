@@ -254,6 +254,8 @@ export interface PlaceVisit extends TimestampedRecord {
 }
 
 export interface TripMoneySettings extends TimestampedRecord {
+  readonly rates?: readonly { readonly currency: string; readonly numerator: number; readonly denominator: number }[];
+  readonly budgetLimit?: import("./graph/values").Amount;
   readonly tripId: TripId;
   readonly currency: CurrencyCode;
   readonly budgetAmount?: number;
@@ -290,14 +292,26 @@ export interface ExpenseCategory extends TimestampedRecord {
 }
 
 export interface CategoryBudget extends TimestampedRecord {
+  readonly limit: import("./graph/values").Amount;
+  readonly span?: import("./graph/values").DaySpan;
   readonly id: CategoryBudgetId;
   readonly tripId: TripId;
   readonly categoryId: ExpenseCategoryId;
   readonly amount: number;
 }
 
-export interface Expense extends TimestampedRecord {
-  readonly intentId?: ItineraryEventId;
+export interface MoneyFacets {
+  readonly forId?: string;
+  readonly sum?: import("./graph/values").Amount;
+  readonly direction: "in" | "out";
+  readonly currency: string;
+  readonly homeAmount?: import("./graph/values").Amount;
+  readonly dueAt?: import("./graph/time").ClockTime;
+  readonly reminder?: import("./graph/time").Reminder;
+}
+
+export interface Expense extends TimestampedRecord, MoneyFacets {
+  readonly sum: import("./graph/values").Amount;
   readonly id: ExpenseId;
   readonly tripId: TripId;
   readonly amount: number;
@@ -308,7 +322,10 @@ export interface Expense extends TimestampedRecord {
   readonly paymentMethod?: string;
 }
 
-export interface Payable extends TimestampedRecord {
+export interface Payable extends TimestampedRecord, MoneyFacets {
+  readonly occurredOn?: ISODate;
+  readonly paymentMethod?: string;
+  readonly place?: string;
   readonly id: PayableId;
   readonly tripId: TripId;
   readonly title: string;
@@ -317,5 +334,5 @@ export interface Payable extends TimestampedRecord {
   readonly categoryId?: ExpenseCategoryId;
   readonly dueDate?: ISODate;
   readonly notes?: string;
-  readonly expenseId?: ExpenseId;
+
 }

@@ -112,7 +112,9 @@ describe("readiness", () => {
       tasks: [task("t"), task("u", { completed: true })],
       payables: [{ id: "p", paid: false, amount: 3200 }, { id: "q", paid: true, amount: 50 }],
     }, { entries: [entry("a", "with-me"), entry("b", "return-packed"), entry("c", "with-me", { maybe: true }), entry("d", "need")] });
-    assert.deepEqual(open, { toPack: 1, unpaid: 1, unpaidAmount: 3200, openTasks: 1, clear: false });
+    assert.equal(open.pending.home.minor, 320000);
+    const { pending, ...counts } = open;
+    assert.deepEqual(counts, { toPack: 1, unpaid: 1, unpaidAmount: 3200, openTasks: 1, clear: false });
     assert.equal(Application.selectLeaving({ tasks: [], payables: [] }, { entries: [entry("b", "return-packed"), entry("d", "need")] }).clear, true, "things that never left home don't hold you back");
     const lost = Application.selectLeaving({ tasks: [], payables: [] }, { entries: [entry("phone", "lost")] });
     assert.equal(lost.toPack, 1); assert.equal(lost.clear, false, "A lost belonging cannot give an all-clear.");

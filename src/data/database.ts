@@ -2,8 +2,6 @@ import { checkMomentIdentity } from "../domain/graph/moments";
 import { GraphRepository } from "./graph-store";
 import { isLibraryCollection, libraryAction, type LibraryWrite } from "./library-model";
 import { detachGraphAction } from "../domain/graph/actions";
-import { isLive } from "../domain/graph/persistence";
-import { MONEY_FEATURES, unusedCategories } from "./library-integrity";
 import { FEATURE_REFERENCE_STORES, guardFeatureWrites } from "./feature-guards";
 import { changeDependencies } from "../domain/graph/changes";
 import type { ChangeEvent } from "../domain/graph/persistence";
@@ -207,10 +205,6 @@ export class AppDatabase {
   ): Promise<DatabaseRecordMap[K][]> {
     if (isLibraryCollection(storeName)) {
       const values = await this.graph.collection(storeName);
-      if (storeName === STORES.itineraryEvents) {
-        const expenses = await this.getAll(STORES.expenses);
-        return values.map((value) => ({ ...value, expenseIds: expenses.filter((expense) => "id" in value && expense.intentId === value.id).map((expense) => expense.id) })) as unknown as DatabaseRecordMap[K][];
-      }
       return [...values] as unknown as DatabaseRecordMap[K][];
     }
     const records = await this.remembered(storeName, "*", async () => {
@@ -288,7 +282,7 @@ export class AppDatabase {
     storeName: StoreName,
     key: IDBValidKey,
   ): Promise<void> {
-    if (isLibraryCollection(storeName) || MONEY_FEATURES.includes(storeName)) { await this.commitCollections([{ kind: "delete", storeName, key }]); return; }
+    if (isLibraryCollection(storeName)) { await this.commitCollections([{ kind: "delete", storeName, key }]); return; }
     await this.writing([storeName], async () => {
       const database = await this.open();
       await this.requestToPromise(
@@ -301,47 +295,17 @@ export class AppDatabase {
     if (operations.length === 0) {
       return;
     }
-    if (operations.some((operation) => isLibraryCollection(operation.storeName) || MONEY_FEATURES.includes(operation.storeName))) { await this.commitCollections(operations); return; }
+    if (operations.some((operation) => isLibraryCollection(operation.storeName))) { await this.commitCollections(operations); return; }
     await this.writing(operations.map((operation) => operation.storeName), () => this.writeAtomicallyNow(operations));
   }
 
   async commitCollections(operations: readonly AtomicWrite[]) {
     const detached = detachGraphAction(operations) as readonly AtomicWrite[];
     for (const write of detached) if (write.kind === "put" && write.storeName === STORES.habitCheckIns && "habitId" in write.record && write.record.nominal) await checkMomentIdentity({ id: write.record.id, data: { nominal: write.record.nominal, nominalIntent: write.record.habitId } });
-    return this.graph.editFeatures((snapshot, rows) => {
+    return this.graph.editFeatures((snapshot) => {
       const writes = [...detached.filter((write) => !isLibraryCollection(write.storeName))];
-      for (const edit of detached) if (edit.storeName === STORES.itineraryEvents) {
-        const id = edit.kind === "delete" ? edit.key : "id" in edit.record ? edit.record.id : undefined;
-        const selected = edit.kind === "put" && "expenseIds" in edit.record ? edit.record.expenseIds : [];
-        const costs = rows[STORES.expenses] as readonly DatabaseRecordMap["expenses"][];
-        for (const cost of costs) if (cost.intentId === id || selected.includes(cost.id)) {
-          if (writes.some((write) => write.storeName === STORES.expenses && (write.kind === "delete" ? write.key : "id" in write.record ? write.record.id : undefined) === cost.id)) continue;
-          const { intentId: _old, ...rest } = cost;
-          writes.push({ kind: "put", storeName: STORES.expenses, record: { ...rest, ...(selected.includes(cost.id) ? { intentId: id } : {}) } as DatabaseRecordMap["expenses"] });
-        }
-      }
       const library = detached.filter((write) => isLibraryCollection(write.storeName)) as readonly LibraryWrite[];
-      return { action: libraryAction(snapshot, [...library, ...unusedCategories(snapshot, rows, writes)]), writes };
-    });
-  }
-
-  async restoreCollections(operations: readonly AtomicWrite[]): Promise<void> {
-    const detached = detachGraphAction(operations) as readonly AtomicWrite[];
-    await this.graph.editFeatures((snapshot) => {
-      const library = detached.filter((write) => isLibraryCollection(write.storeName)) as readonly LibraryWrite[];
-      const restored = library.filter((write) => {
-        if (write.kind !== "put" || !("id" in write.record)) return false;
-        const id = String(write.record.id);
-        return snapshot.records.some((record) => record.id === id && !isLive(record));
-      });
-      if (!restored.length) return { action: libraryAction(snapshot, library), writes: detached.filter((write) => !isLibraryCollection(write.storeName)) };
-      const write = restored[0]!;
-      if (restored.length !== 1 || library.length !== 1 || write.kind !== "put" || write.storeName !== STORES.expenseCategories || !("id" in write.record)) throw new Error("This restore needs its original graph action.");
-      const record = write.record, tombstone = snapshot.records.find((row) => row.id === String(record.id))!;
-      const deletion = snapshot.events.find((event) => event.records.some((delta) => delta.after.id === String(record.id) && JSON.stringify(delta.after) === JSON.stringify(tombstone)
-        && delta.before && isLive(delta.before) && delta.before.kind === "category" && "name" in record && delta.before.data.name === record.name && JSON.stringify(delta.before.revision) === JSON.stringify(record.revision)));
-      if (!deletion) throw new Error("The category changed since it was removed.");
-      return { undo: deletion.id, writes: detached.filter((write) => !isLibraryCollection(write.storeName)) };
+      return { action: libraryAction(snapshot, [...library]), writes };
     });
   }
 

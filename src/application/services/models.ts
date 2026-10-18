@@ -101,13 +101,14 @@ export interface MoneyExpenseEntry {
 export interface MoneyPayableEntry {
     readonly payable: Payable;
     readonly category?: ExpenseCategory;
-    readonly linkedExpense?: Expense;
+
 }
 
 export interface MoneyCategorySummary {
+    readonly total: import("../../domain/graph/money").SumTotal;
     readonly category: ExpenseCategory;
     readonly budget?: CategoryBudget;
-    readonly actual: number;
+    readonly actual: number | undefined;
     readonly remaining?: number;
 }
 
@@ -119,7 +120,14 @@ export interface MoneyCategoryManagement {
     readonly referenceCount: number;
 }
 
+export interface BudgetReport {
+    readonly record: import("../../domain/graph/records").RecordOf<"budget">;
+    readonly category?: ExpenseCategory;
+    readonly total: import("../../domain/graph/money").SumTotal;
+    readonly remaining?: import("../../domain/graph/values").CurrencyTotal;
+}
 export interface MoneyCatalog {
+    readonly budgets?: readonly BudgetReport[];
     readonly tripId: TripId;
     readonly settings: TripMoneySettings;
     readonly expenses: MoneyExpenseEntry[];
@@ -127,14 +135,17 @@ export interface MoneyCatalog {
     readonly categories: ExpenseCategory[];
     readonly categorySummaries: MoneyCategorySummary[];
     readonly categoryManagement: MoneyCategoryManagement[];
-    readonly uncategorizedActual: number;
+    readonly uncategorizedActual: number | undefined;
     readonly currencyLocked: boolean;
     readonly summary: {
-        readonly actual: number;
+        readonly total: import("../../domain/graph/money").SumTotal;
+        readonly pending: import("../../domain/graph/money").SumTotal;
+        readonly today: import("../../domain/graph/money").SumTotal;
+        readonly actual: number | undefined;
         readonly allocated: number;
-        readonly spentToday: number;
+        readonly spentToday: number | undefined;
         readonly payableCount: number;
-        readonly payableAmount: number;
+        readonly payableAmount: number | undefined;
         readonly planned?: number;
         readonly remaining?: number;
     };
@@ -184,7 +195,7 @@ export interface TripStatusModel {
     readonly remindersOutstanding: number;
     readonly payablesTotal: number;
     readonly payablesOutstanding: number;
-    readonly spentToday: number;
+    readonly spentToday: number | undefined;
     readonly remainingBudget?: number;
 }
 
@@ -212,7 +223,7 @@ export interface TravelCatalog {
         readonly withMeCount: number;
         readonly reminderCount: number;
         readonly importantNoteCount: number;
-        readonly spentToday: number;
+        readonly spentToday: number | undefined;
         readonly payableDueCount: number;
         readonly remainingBudget?: number;
         readonly nextEvent?: ItineraryEntry;
@@ -406,19 +417,34 @@ export interface InboxOrganizeInput {
     readonly documentUrl?: string;
     readonly documentNotes?: string;
 }
-export interface MoneySettingsInput { readonly currency?: string; readonly budgetAmount?: number; }
-export interface CategoryBudgetInput { readonly categoryName?: string; readonly amount?: number; }
-export interface ExpenseInput {
-    readonly amount?: number;
+export interface MoneySettingsInput { readonly expected?: Pick<TripMoneySettings, "revision" | "budgetId" | "budgetRevision">; readonly currency?: string; readonly budgetAmount?: string | number; }
+export interface BudgetInput { readonly id?: string; readonly revision?: import("../../domain/graph/clocks").Revision; readonly amount: string | number; readonly currency?: string; readonly categoryName?: string; readonly first?: string; readonly last?: string; }
+export interface CategoryBudgetInput { readonly categoryName?: string; readonly amount?: string | number; }
+export interface MoneyInput {
+    readonly revision?: import("../../domain/graph/clocks").Revision;
+    readonly amount?: string | number;
+    readonly currency?: string;
+    readonly direction?: "in" | "out";
+    readonly homeCost?: string | number | null;
+    readonly place?: string;
+    readonly paymentMethod?: string;
+    readonly forId?: string | null;
+    readonly people?: readonly string[];
+}
+export interface ExpenseInput extends MoneyInput {
+    readonly notes?: string;
     readonly occurredOn?: string;
     readonly categoryName?: string;
     readonly place?: string;
     readonly note?: string;
     readonly paymentMethod?: string;
 }
-export interface PayableInput {
+export interface MoneyEntryInput extends PayableInput { readonly state: "planned" | "done"; readonly occurredOn?: string; }
+export interface PayableInput extends MoneyInput {
+    readonly dueAtLocal?: string;
+    readonly timeZone?: string;
+    readonly reminderMinutesBefore?: number | null;
     readonly title?: string;
-    readonly amount?: number;
     readonly categoryName?: string;
     readonly dueDate?: string;
     readonly notes?: string;

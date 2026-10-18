@@ -1,12 +1,10 @@
+import { MoneyRepository } from "./data/money";
 import {
   AppDatabase,
   AppSettingsRepository,
   BackupRepository,
-  CategoryBudgetRepository,
   DocumentRepository,
   EncounterRepository,
-  ExpenseCategoryRepository,
-  ExpenseRepository,
   GoalRepository,
   HabitCheckInRepository,
   HabitRepository,
@@ -16,7 +14,6 @@ import {
   ItineraryRepository,
   JournalRepository,
   JsonBackupCodec,
-  PayableRepository,
   PersonRepository,
   PlaceRepository,
   PlaceVisitRepository,
@@ -25,7 +22,6 @@ import {
   TaskRepository,
   TripAggregateRepository,
   TripItemRepository,
-  TripMoneySettingsRepository,
   TripWhereaboutsRepository,
   TripRepository,
   WorkItemRepository,
@@ -92,14 +88,10 @@ export function composeServices() {
   const placeVisitRepository = new PlaceVisitRepository(database);
   const journalRepository = new JournalRepository(database);
   const documentRepository = new DocumentRepository(database);
-  const moneySettingsRepository = new TripMoneySettingsRepository(database);
   const whereaboutsRepository = new TripWhereaboutsRepository(database);
   const appSettingsRepository = new AppSettingsRepository(database);
-  const expenseCategoryRepository = new ExpenseCategoryRepository(database);
-  const categoryBudgetRepository = new CategoryBudgetRepository(database);
-  const expenseRepository = new ExpenseRepository(database);
-  const payableRepository = new PayableRepository(database);
 
+  const moneyRepository = new MoneyRepository(database);
   const snapshotLoader = new TripSnapshotLoader({
     workItems: workItemRepository,
     items: itemRepository,
@@ -113,12 +105,8 @@ export function composeServices() {
     placeVisits: placeVisitRepository,
     places: placeRepository,
     documents: documentRepository,
-    moneySettings: moneySettingsRepository,
+    money: moneyRepository,
     whereabouts: whereaboutsRepository,
-    expenseCategories: expenseCategoryRepository,
-    categoryBudgets: categoryBudgetRepository,
-    expenses: expenseRepository,
-    payables: payableRepository,
     appSettings: appSettingsRepository,
   });
 
@@ -132,16 +120,7 @@ export function composeServices() {
     habitRepository,
     habitCheckInRepository,
   );
-  const moneyService = new MoneyService(
-    moneySettingsRepository,
-    expenseCategoryRepository,
-    categoryBudgetRepository,
-    expenseRepository,
-    payableRepository,
-    appSettingsRepository,
-    itineraryRepository,
-    tripRepository,
-  );
+  const moneyService = new MoneyService(moneyRepository);
   const documentService = new DocumentService(
     documentRepository,
     itineraryRepository,

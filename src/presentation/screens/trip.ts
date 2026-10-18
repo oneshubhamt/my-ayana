@@ -1,3 +1,4 @@
+import { moneyTotal } from "../format";
 import { STORAGE } from "../../domain/storage";
 import {
   Routes,
@@ -19,7 +20,7 @@ import { anticipate, inTurn } from "../anticipate";
 import { spreadColumns, whenLayoutChanges } from "../device";
 import { marksFor } from "../shortcut";
 import { closestAction, errorMessage, formValue, haptic, html, morph, reducedMotion, swallowNextClick, type SafeHtml } from "../dom";
-import { clock, money, plural, until } from "../format";
+import { clock,  plural, until } from "../format";
 import { icon } from "../icons";
 import { tripHue } from "../sky";
 import { emptyNote, openSheet, tip, toast } from "../ui";
@@ -308,7 +309,7 @@ export class TripScreen implements Screen {
                 ${journey.trip.parentId ? html`<a class="list-link" href="${Routes.trip(journey.trip.parentId)}">${icon("back")} Back to the longer journey</a>` : ""}
                 ${locationAsk()}
                 ${chapterIndex(journey, CHAPTERS)}
-                ${journey.sideTrips?.length ? html`<section aria-label="Side trips"><h2 class="section-label">Side trips</h2><div class="journey-grid">${journey.sideTrips.map((child) => html`<a class="postcard" href="${Routes.trip(child.trip.id)}" style="--hue:${tripHue(child.trip.id)}"><strong class="postcard__name">${child.trip.name}</strong><span>${plural(child.packing.entries.length, "thing")} · ${money(child.money.summary.actual, child.money.settings.currency)}</span></a>`)}</div></section>` : ""}
+                ${journey.sideTrips?.length ? html`<section aria-label="Side trips"><h2 class="section-label">Side trips</h2><div class="journey-grid">${journey.sideTrips.map((child) => html`<a class="postcard" href="${Routes.trip(child.trip.id)}" style="--hue:${tripHue(child.trip.id)}"><strong class="postcard__name">${child.trip.name}</strong><span>${plural(child.packing.entries.length, "thing")} · ${moneyTotal(child.money.summary.total)}</span></a>`)}</div></section>` : ""}
                 ${tip("journey", html`Every part of the journey has a card: a glance, a line to add, and an arrow to everything. The row above jumps to any part. <a href="#/guide" data-guide="home">How Ayana works</a>`)}
                 ${this.attention(journey)}
                 ${this.leaving(journey)}
@@ -614,13 +615,12 @@ export class TripScreen implements Screen {
         const check = journey.leaving;
         if (!check) return html``;
         if (check.clear) return html`<p class="leaving leaving--clear">${icon("check", "icon icon--sm")} All clear to leave. Safe travels home.</p>`;
-        const currency = journey.money.settings.currency;
         const line = (act: string, text: string, mode?: string) => html`<li><button class="leaving__line" type="button" data-act="${act}" ${mode ? html`data-mode="${mode}"` : ""}>${text}${icon("arrow", "icon icon--xs")}</button></li>`;
         return html`<section class="card leaving" aria-labelledby="leaving-title">
             <h2 class="leaving__title" id="leaving-title">Before you leave</h2>
             <ul role="list">
                 ${check.toPack ? line("sweep", `${plural(check.toPack, "thing")} to pack for home`, "return") : ""}
-                ${check.unpaid ? line("money", check.unpaidAmount ? `${money(check.unpaidAmount, currency)} still to pay` : `${plural(check.unpaid, "payment")} to make`) : ""}
+                ${check.unpaid ? line("money", `${moneyTotal(check.pending)} pending`) : ""}
                 ${check.openTasks ? line("to-plan", `${plural(check.openTasks, "to-do")} still open`) : ""}
             </ul>
         </section>`;

@@ -21,13 +21,13 @@ The journey that matters now (the one you're on, else one still coming home, els
 
 ### A journey
 
-A journey can start with its dates open. Its editor also keeps a chosen landscape, exchange quotes and a parent journey for side trips. Each side trip keeps its own belongings, plans and totals; its parent links to it and follows its sky while it is under way. Exchange quotes are kept exactly; full currency conversion is still being built.
+A journey can start with its dates open. Its editor also keeps a chosen landscape, exchange quotes and a parent journey for side trips. Each side trip keeps its own belongings, plans and totals; its parent links to it and follows its sky while it is under way. Exchange quotes are kept exactly and used for money totals; a sum can also keep its actual home-currency cost.
 
 One page of six parts, always in the same order, the order of a day away: **days, people & places, money, things, rhythm, journal**. An index under the sky reaches any of them in one tap. At most one card leads because it matters now: things before you leave and on the last day, the journal once you're home.
 
 - **Days** — a ribbon of the journey's days with a dot for each thing planned, and the chosen day as a line in time with now marked on it. Loose ends (overdue, before you go, anytime) sit alongside.
 - **People & places** — who you'll meet (dashed faces) and who you met, the places that mattered, and a line to add someone.
-- **Money** — what's spent as one figure, where it went by category, a column for each day, and what's still to pay.
+- **Money** — net spending, where it went by category, a column for each day, and pending payments or receipts. Each sum keeps its own currency; a combined home-currency total appears when your rates or actual costs cover it.
 - **Things** — where packing stands, a compartment per group, a line to add things, and the one-by-one check that fits the moment.
 - **Rhythm** — habits with a dot for each day so far, intentions to tick, and one line to add either.
 - **Journal** — the latest words, and a line to write one more.
@@ -39,6 +39,12 @@ Each part's arrow opens its fuller page. People and documents across all journey
 Plans, to-dos, preparation, intentions and habits share one underlying intent. Open an item's **Timing & rhythm** sheet to change its timing, repeat schedule or target, skip or move occurrences, set reminders, or cancel it. A repeating plan appears in both Days and Rhythm, with shared progress. You can record quantities such as three glasses or keep individual times in a day. Deleting an intent lets you keep its recorded moments.
 
 Ticking a plan records one moment with everyone who was there. Editing that moment makes it retained history when the plan is reopened. Reminders and snoozes work while Ayana is open. Arrival tasks can become due from accurate trail points near a saved place with known coordinates; a name alone does not establish arrival.
+
+### Money and budgets
+
+A planned payment becomes recorded money without making a second entry. The same editor handles spending, refunds and receipts, exact amounts in each currency, categories, payment details and links to plans. An unknown planned amount stays unknown. Clock deadlines can have reminders while Ayana is open.
+
+Budgets can cover the whole journey, one category or an inclusive date range. Refunds reduce net spending. A budget shows its balance only when all its spending can be valued in the budget currency. Categories stay in your library after their last use, and money and budget changes can be undone.
 
 ### Things
 

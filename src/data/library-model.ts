@@ -1,3 +1,4 @@
+import { MONEY_COLLECTIONS, projectMoney, writeMoneyCollection } from "./money-model";
 import { projectIntents, writeIntentCollection, INTENT_COLLECTIONS } from "./intent-model";
 import type { DomainEntityMap, Document, Item, Person, Trip, TripMoneySettings, TripItem, TripWhereabouts, ISOInstant } from "../domain";
 import { unpackTrail } from "../domain/graph/trail";
@@ -11,7 +12,7 @@ import { amountFromDecimal, amountToDecimal } from "../domain/graph/values";
 import { LEGACY_STORES } from "../domain/storage";
 
 /** Service collections, not physical stores. Each is projected from one graph authority. */
-export const LIBRARY_COLLECTIONS = [LEGACY_STORES.trips, LEGACY_STORES.items, LEGACY_STORES.people, LEGACY_STORES.places, LEGACY_STORES.documents, LEGACY_STORES.expenseCategories, LEGACY_STORES.tripMoneySettings, LEGACY_STORES.tripItems, LEGACY_STORES.tripWhereabouts, ...INTENT_COLLECTIONS] as const;
+export const LIBRARY_COLLECTIONS = [LEGACY_STORES.trips, LEGACY_STORES.items, LEGACY_STORES.people, LEGACY_STORES.places, LEGACY_STORES.documents, LEGACY_STORES.expenseCategories, LEGACY_STORES.tripMoneySettings, LEGACY_STORES.tripItems, LEGACY_STORES.tripWhereabouts, ...INTENT_COLLECTIONS, ...MONEY_COLLECTIONS] as const;
 export type LibraryCollection = typeof LIBRARY_COLLECTIONS[number];
 export type LibraryViews = { readonly [K in LibraryCollection]: readonly DomainEntityMap[K][] };
 export const isLibraryCollection = (name: string): name is LibraryCollection => (LIBRARY_COLLECTIONS as readonly string[]).includes(name);
@@ -39,8 +40,8 @@ export function projectLibrary(snapshot: Pick<GraphSnapshot, "records" | "links"
                 const latest = trails.flatMap((row) => unpackTrail(row.data.day, row.data.points).slice(-1).map((point) => ({ point, zone: row.data.zone }))).sort((a, b) => b.point.milliseconds - a.point.milliseconds)[0];
                 if (latest || record.data.landscape) tripWhereabouts.push({ ...base, tripId: idAs(record.id), ...optional("landscape", record.data.landscape), ...(latest ? { latitude: latest.point.latitude, longitude: latest.point.longitude, accuracy: latest.point.accuracy, seenAt: new Date(latest.point.milliseconds).toISOString() as ISOInstant, timeZone: idAs<Trip["timeZone"]>(latest.zone) } : {}) });
                 const budget = overallBudget(records, links, record.id);
-                tripMoneySettings.push({ ...base, tripId: idAs(record.id), currency: idAs(record.data.currency),
-                    ...(budget ? { budgetAmount: Number(amountToDecimal(budget.data.limit)), budgetId: budget.id, budgetRevision: budget.revision } : {}) });
+                tripMoneySettings.push({ ...base, tripId: idAs(record.id), currency: idAs(record.data.currency), rates: record.data.rates,
+                    ...(budget ? { budgetAmount: Number(amountToDecimal(budget.data.limit)), budgetLimit: budget.data.limit, budgetId: budget.id, budgetRevision: budget.revision } : {}) });
                 break;
             }
             case "thing": {
@@ -76,7 +77,7 @@ export function projectLibrary(snapshot: Pick<GraphSnapshot, "records" | "links"
             }
         }
     }
-    return Object.freeze({ trips, items, people, places, documents, expenseCategories, tripMoneySettings, tripItems, tripWhereabouts, ...projectIntents(snapshot) });
+    return Object.freeze({ trips, items, people, places, documents, expenseCategories, tripMoneySettings, tripItems, tripWhereabouts, ...projectIntents(snapshot), ...projectMoney(snapshot) });
 }
 
 export type LibraryWrite = { readonly kind: "put"; readonly storeName: LibraryCollection; readonly record: DomainEntityMap[LibraryCollection] } | { readonly kind: "delete"; readonly storeName: LibraryCollection; readonly key: IDBValidKey };
@@ -116,6 +117,7 @@ export function libraryAction(snapshot: GraphSnapshot, operations: readonly Libr
         return id;
     };
     for (const operation of operations) {
+        if (writeMoneyCollection(operation, { snapshot, byId, save, relationship, putLinks, removeLinks, remove, expect, transitions })) continue;
         if (writeIntentCollection(operation, { snapshot, byId, save, relationship, putLinks, removeLinks, remove, expect, transitions })) continue;
         if (operation.kind === "delete") {
             if (operation.storeName === LEGACY_STORES.tripMoneySettings || operation.storeName === LEGACY_STORES.tripWhereabouts) throw new ContractError("Journey money settings cannot be deleted independently of their journey.");
@@ -136,7 +138,7 @@ export function libraryAction(snapshot: GraphSnapshot, operations: readonly Libr
                 if (budget) { remove.add(budget.id); expect.set(budget.id, settings.budgetRevision ?? null); }
             } else {
                 const id = budget?.id ?? uuid7();
-                save(id, "budget", { limit: amountFromDecimal(String(settings.budgetAmount), settings.currency) }, settings.budgetRevision, owner);
+                save(id, "budget", { limit: settings.budgetLimit ?? amountFromDecimal(String(settings.budgetAmount), settings.currency) }, settings.budgetRevision, owner);
             }
             continue;
         }

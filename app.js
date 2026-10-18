@@ -2,96 +2,9 @@
 (() => {
   var __defProp = Object.defineProperty;
   var __export = (target, all) => {
-    for (var name2 in all)
-      __defProp(target, name2, { get: all[name2], enumerable: true });
+    for (var name3 in all)
+      __defProp(target, name3, { get: all[name3], enumerable: true });
   };
-
-  // src/data/connected.ts
-  var JsonBackupCodec = class {
-    encode(value) {
-      return JSON.stringify(value, null, 2);
-    }
-    decode(serialized) {
-      return JSON.parse(serialized);
-    }
-  };
-
-  // src/data/records.ts
-  var PersistedRecordAdapters = Object.freeze({
-    toDomain(_store, record) {
-      return record;
-    },
-    toPersisted(_store, record) {
-      return record;
-    },
-    listToDomain(store, records2) {
-      return records2.map((record) => this.toDomain(store, record));
-    }
-  });
-
-  // src/domain/storage.ts
-  var STORAGE = Object.freeze({
-    database: "ayana",
-    checkpoints: "ayana-checkpoints",
-    checkpointStore: "checkpoints",
-    graph: Object.freeze({ records: "records", links: "links", settings: "settings", events: "events" }),
-    installation: "@installation",
-    writeLock: "ayana.graph.write",
-    trailLock: "ayana.trail.recorder",
-    recoveryLock: "ayana.recovery",
-    channel: "ayana.database",
-    healthPrefix: "foundation-health:",
-    local: Object.freeze({
-      theme: "ayana.theme",
-      lastExport: "ayana.backup.lastExportedAt",
-      tip: "ayana.tip.",
-      shortcutTip: "ayana.tip.shortcut",
-      starsTip: "ayana.tip.stars",
-      holdHint: "ayana.hint.hold",
-      location: "ayana.location",
-      locationAsked: "ayana.location.asked"
-    }),
-    session: Object.freeze({ chapter: "ayana.focus-chapter", group: "ayana.focus-group", guide: "ayana.focus-guide" }),
-    files: Object.freeze({ originals: "files", thumbnails: "thumbnails", atlas: "atlas" })
-  });
-  var LEGACY_STORES = Object.freeze({
-    trips: "trips",
-    inboxItems: "inboxItems",
-    corrections: "corrections",
-    workItems: "workItems",
-    habits: "habits",
-    habitCheckIns: "habitCheckIns",
-    items: "items",
-    tripItems: "tripItems",
-    people: "people",
-    encounters: "encounters",
-    itineraryEvents: "itineraryEvents",
-    documents: "documents",
-    journalEntries: "journalEntries",
-    places: "places",
-    placeVisits: "placeVisits",
-    tripMoneySettings: "tripMoneySettings",
-    tripWhereabouts: "tripWhereabouts",
-    expenseCategories: "expenseCategories",
-    categoryBudgets: "categoryBudgets",
-    expenses: "expenses",
-    payables: "payables",
-    appMeta: "appMeta"
-  });
-
-  // src/data/graph-layout.ts
-  var GRAPH_STORES = STORAGE.graph;
-  var GRAPH_STORE_NAMES = Object.freeze(Object.values(GRAPH_STORES));
-  function ensureGraphSchema(database, transaction) {
-    for (const name2 of GRAPH_STORE_NAMES) {
-      const keyPath = name2 === GRAPH_STORES.settings || name2 === GRAPH_STORES.links ? "key" : "id";
-      const store = database.objectStoreNames.contains(name2) ? transaction.objectStore(name2) : database.createObjectStore(name2, { keyPath });
-      const paths = name2 === GRAPH_STORES.records ? ["kind", "owner"] : name2 === GRAPH_STORES.links ? ["from", "to", "role"] : name2 === GRAPH_STORES.events ? ["stamp.wall"] : [];
-      const pairs = name2 === GRAPH_STORES.records ? [["ownerKind", ["owner", "kind"]]] : name2 === GRAPH_STORES.links ? [["fromRole", ["from", "role"]], ["toRole", ["to", "role"]]] : [];
-      for (const [index, path] of pairs) if (!store.indexNames.contains(index)) store.createIndex(index, [...path]);
-      for (const path of paths) if (!store.indexNames.contains(path)) store.createIndex(path, path);
-    }
-  }
 
   // src/domain/graph/codec.ts
   var ContractError = class extends Error {
@@ -134,6 +47,94 @@
   }
   function optional(key3, value, decode) {
     return value === void 0 ? {} : { [key3]: decode(value) };
+  }
+
+  // src/domain/graph/currencies.ts
+  var groups = [
+    [0, "BIF CLP DJF GNF ISK JPY KMF KRW PYG RWF UGX UYI VND VUV XAF XOF XPF"],
+    [2, "AED AFN ALL AMD AOA ARS AUD AWG AZN BAM BBD BDT BMD BND BOB BOV BRL BSD BTN BWP BYN BZD CAD CDF CHE CHF CHW CNY COP COU CRC CUP CVE CZK DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GHS GIP GMD GTQ GYD HKD HNL HTG HUF IDR ILS INR IRR JMD KES KGS KHR KPW KYD KZT LAK LBP LKR LRD LSL MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MXV MYR MZN NAD NGN NIO NOK NPR NZD PAB PEN PGK PHP PKR PLN QAR RON RSD RUB SAR SBD SCR SDG SEK SGD SHP SLE SOS SRD SSP STN SVC SYP SZL THB TJS TMT TOP TRY TTD TWD TZS UAH USD USN UYU UZS VED VES WST XAD XCD XCG YER ZAR ZMW ZWG"],
+    [3, "BHD IQD JOD KWD LYD OMR TND"],
+    [4, "CLF UYW"]
+  ];
+  var CURRENCY_MINOR_UNITS = Object.freeze(Object.fromEntries(
+    groups.flatMap(([digits, codes]) => codes.split(" ").map((code2) => [code2, digits]))
+  ));
+
+  // src/domain/graph/values.ts
+  var DAY_MS = 864e5;
+  function dayMilliseconds(value) {
+    return Date.parse(`${value}T00:00:00.000Z`);
+  }
+  function day(value) {
+    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000")) throw new ContractError("Invalid calendar day.");
+    const milliseconds = dayMilliseconds(value);
+    if (!Number.isFinite(milliseconds) || new Date(milliseconds).toISOString().slice(0, 10) !== value) throw new ContractError("Invalid calendar day.");
+    return value;
+  }
+  function addDays(value, count2) {
+    day(value);
+    if (!Number.isSafeInteger(count2)) throw new ContractError("Invalid calendar-day count.");
+    const result = dayMilliseconds(value) + count2 * DAY_MS;
+    if (!Number.isSafeInteger(result) || result < dayMilliseconds("0001-01-01") || result > dayMilliseconds("9999-12-31")) throw new ContractError("Calendar day is out of range.");
+    return day(new Date(result).toISOString().slice(0, 10));
+  }
+  function daysBetween(from, to) {
+    return (dayMilliseconds(day(to)) - dayMilliseconds(day(from))) / DAY_MS;
+  }
+  function daySpan(value) {
+    const fields = object(value, ["first", "last"]);
+    const first = day(fields["first"]), last = day(fields["last"]);
+    if (last < first) throw new ContractError("The last day precedes the first.");
+    return Object.freeze({ first, last });
+  }
+  function intersectDays(left, right) {
+    const a = daySpan(left), b = daySpan(right);
+    const first = a.first > b.first ? a.first : b.first;
+    const last = a.last < b.last ? a.last : b.last;
+    return first <= last ? daySpan({ first, last }) : void 0;
+  }
+  function position(value) {
+    const fields = object(value, ["latitude", "longitude", "accuracy"]);
+    const latitude = fields["latitude"], longitude = fields["longitude"], accuracy = fields["accuracy"];
+    if (typeof latitude !== "number" || !Number.isFinite(latitude) || Math.abs(latitude) > 90 || typeof longitude !== "number" || !Number.isFinite(longitude) || Math.abs(longitude) > 180 || typeof accuracy !== "number" || !Number.isFinite(accuracy) || accuracy < 0) throw new ContractError("Invalid position.");
+    return Object.freeze({ latitude: latitude === 0 ? 0 : latitude, longitude: longitude === 0 ? 0 : longitude, accuracy: accuracy === 0 ? 0 : accuracy });
+  }
+  function currency(value) {
+    if (typeof value !== "string" || !Object.prototype.hasOwnProperty.call(CURRENCY_MINOR_UNITS, value)) throw new ContractError("Unsupported currency.");
+    return value;
+  }
+  function minorDigits(code2) {
+    const digits = CURRENCY_MINOR_UNITS[currency(code2)];
+    if (digits === void 0) throw new ContractError("Currency precision is unavailable.");
+    return digits;
+  }
+  function amount(value) {
+    const fields = object(value, ["minor", "currency"]);
+    return Object.freeze({ minor: integer(fields["minor"], "amount"), currency: currency(fields["currency"]) });
+  }
+  function amountFromDecimal(decimal2, code2) {
+    const digits = minorDigits(code2);
+    const match = /^(0|[1-9]\d*)(?:\.(\d+))?$/.exec(decimal2);
+    if (!match || (match[2]?.length ?? 0) > digits) throw new ContractError("Use an exact amount in the currency's smallest unit.");
+    const units = `${match[1]}${(match[2] ?? "").padEnd(digits, "0")}`;
+    return amount({ minor: Number(units), currency: code2 });
+  }
+  function amountToDecimal(value) {
+    const checked = amount(value), digits = minorDigits(checked.currency);
+    const units = String(checked.minor).padStart(digits + 1, "0");
+    return digits ? `${units.slice(0, -digits)}.${units.slice(-digits)}` : units;
+  }
+  function moneyValue(value) {
+    const fields = object(value, ["state", "direction", "amount"]);
+    const state = member(fields["state"], ["planned", "done"], "money state");
+    const direction = member(fields["direction"], ["in", "out"], "money direction");
+    if (fields["amount"] === void 0) {
+      if (state === "done") throw new ContractError("A recorded sum needs an amount.");
+      return Object.freeze({ state, direction });
+    }
+    const known = amount(fields["amount"]);
+    if (known.minor === 0) throw new ContractError("A sum must be positive.");
+    return Object.freeze({ state, direction, amount: known });
   }
 
   // src/domain/graph/identity.ts
@@ -181,9 +182,9 @@
     }
     return value;
   }
-  async function uuid5(namespace, name2) {
+  async function uuid5(namespace, name3) {
     const hex2 = uuid(namespace).replace(/-/g, "");
-    const encoded = new TextEncoder().encode(nameText(name2));
+    const encoded = new TextEncoder().encode(nameText(name3));
     const input = new Uint8Array(16 + encoded.length);
     for (let index = 0; index < 16; index += 1) input[index] = Number.parseInt(hex2.slice(index * 2, index * 2 + 2), 16);
     input.set(encoded, 16);
@@ -196,6 +197,124 @@
     const checked = list(parts2, nameText, 16);
     if (!checked[0]?.trim()) throw new ContractError("Semantic identity needs a purpose.");
     return uuid5(namespace, JSON.stringify(["ayana.semantic-id", 1, ...checked]));
+  }
+
+  // src/domain/graph/clocks.ts
+  var MAX_CLOCK_COUNTER = 4294967295;
+  function changeStamp(value) {
+    const fields = object(value, ["wall", "counter", "device"]);
+    const counter = integer(fields["counter"], "clock counter");
+    if (counter > MAX_CLOCK_COUNTER) throw new ContractError("Clock counter is out of range.");
+    return Object.freeze({ wall: clockWall(fields["wall"]), counter, device: deviceId(fields["device"]) });
+  }
+  function compareStamps(left, right) {
+    const a = changeStamp(left), b = changeStamp(right);
+    return a.wall !== b.wall ? a.wall < b.wall ? -1 : 1 : a.counter !== b.counter ? a.counter < b.counter ? -1 : 1 : a.device < b.device ? -1 : a.device > b.device ? 1 : 0;
+  }
+  function tickClock(device, now2, previous, received) {
+    const actor = deviceId(device), physical = clockWall(now2);
+    const local = previous === void 0 ? void 0 : changeStamp(previous);
+    const remote = received === void 0 ? void 0 : changeStamp(received);
+    if (local && local.device !== actor) throw new ContractError("The local clock belongs to a different device.");
+    let wall = Math.max(physical, local?.wall ?? 0, remote?.wall ?? 0);
+    const counters = [local, remote].filter((stamp) => stamp?.wall === wall).map((stamp) => stamp.counter);
+    let counter = counters.length ? Math.max(...counters) + 1 : 0;
+    if (counter > MAX_CLOCK_COUNTER) {
+      wall += 1;
+      counter = 0;
+    }
+    return changeStamp({ wall, counter, device: actor });
+  }
+  var MAX_REVISION_DEVICES = 256;
+  function revision(value) {
+    const entries = list(value, (raw) => {
+      const fields = object(raw, ["device", "sequence"]);
+      return Object.freeze({ device: deviceId(fields["device"]), sequence: integer(fields["sequence"], "revision sequence", 1) });
+    }, MAX_REVISION_DEVICES);
+    if (new Set(entries.map((entry) => entry.device)).size !== entries.length) throw new ContractError("Duplicate revision device.");
+    return Object.freeze([...entries].sort((a, b) => a.device < b.device ? -1 : a.device > b.device ? 1 : 0));
+  }
+  function joinRevisions(left, right) {
+    const entries = new Map(revision(left).map((entry) => [entry.device, entry.sequence]));
+    for (const entry of revision(right)) entries.set(entry.device, Math.max(entries.get(entry.device) ?? 0, entry.sequence));
+    return revision([...entries].map(([device, sequence2]) => ({ device, sequence: sequence2 })));
+  }
+  function advanceRevision(context2, device) {
+    const actor = deviceId(device), checked = revision(context2);
+    const sequence2 = (checked.find((entry) => entry.device === actor)?.sequence ?? 0) + 1;
+    return joinRevisions(checked, revision([{ device: actor, sequence: sequence2 }]));
+  }
+  function revisionRelation(left, right) {
+    const a = new Map(revision(left).map((entry) => [entry.device, entry.sequence]));
+    const b = new Map(revision(right).map((entry) => [entry.device, entry.sequence]));
+    let less = false, more = false;
+    for (const device of /* @__PURE__ */ new Set([...a.keys(), ...b.keys()])) {
+      less || (less = (a.get(device) ?? 0) < (b.get(device) ?? 0));
+      more || (more = (a.get(device) ?? 0) > (b.get(device) ?? 0));
+    }
+    return less && more ? "concurrent" : less ? "before" : more ? "after" : "equal";
+  }
+
+  // src/domain/graph/money.ts
+  function exact(value) {
+    const result = Number(value);
+    if (!Number.isSafeInteger(result)) throw new ContractError("The total exceeds the exact range.");
+    return result;
+  }
+  function convertAmount(sum, home, rates, override) {
+    const source2 = amount(sum);
+    currency(home);
+    if (override) {
+      const cost = amount(override);
+      if (!cost.minor || cost.currency !== home || source2.currency === home) throw new ContractError("The actual home cost needs a foreign sum and the home currency.");
+      return cost;
+    }
+    if (source2.currency === home) return source2;
+    const rate = rates.find((row) => row.currency === source2.currency);
+    if (!rate) return void 0;
+    if (!Number.isSafeInteger(rate.numerator) || rate.numerator <= 0 || !Number.isSafeInteger(rate.denominator) || rate.denominator <= 0) throw new ContractError("The exchange rate must be a positive exact ratio.");
+    const n = BigInt(source2.minor) * BigInt(rate.numerator), d = BigInt(rate.denominator), q = n / d, r = n % d;
+    const rounded = q + (r * 2n > d || r * 2n === d && q % 2n === 1n ? 1n : 0n);
+    return amount({ minor: exact(rounded), currency: home });
+  }
+  function sumMoney(sums, home, rates = []) {
+    currency(home);
+    const totals = /* @__PURE__ */ new Map(), missing = /* @__PURE__ */ new Set();
+    let unknown = 0, homeMinor = 0n, converted = false;
+    for (const sum of sums) {
+      const value = moneyValue(sum.value);
+      if (!value.amount) {
+        unknown++;
+        continue;
+      }
+      const amount2 = value.amount, sign = value.direction === "out" ? 1n : -1n;
+      totals.set(amount2.currency, (totals.get(amount2.currency) ?? 0n) + sign * BigInt(amount2.minor));
+      const result = convertAmount(amount2, home, rates, sum.homeAmount);
+      if (!result) missing.add(amount2.currency);
+      else homeMinor += sign * BigInt(result.minor);
+      if (amount2.currency !== home) converted = true;
+    }
+    const checkedHome = exact(homeMinor);
+    return Object.freeze({
+      currencies: Object.freeze([...totals].sort(([a], [b]) => a.localeCompare(b)).map(([currency2, minor]) => Object.freeze({ currency: currency2, minor: exact(minor) }))),
+      unknown,
+      missingRates: Object.freeze([...missing].sort()),
+      converted: converted && !missing.size,
+      ...!missing.size ? { home: Object.freeze({ currency: home, minor: checkedHome }) } : {}
+    });
+  }
+  function budgetBalance(limit, spending) {
+    const checked = amount(limit);
+    if (!spending.home || spending.home.currency !== checked.currency) return void 0;
+    return Object.freeze({ currency: checked.currency, minor: exact(BigInt(checked.minor) - BigInt(spending.home.minor)) });
+  }
+  function allocatedBudget(limits, home) {
+    const minor = limits.reduce((total, raw) => {
+      const limit = amount(raw);
+      if (limit.currency !== home) throw new ContractError("Allocated budgets need one currency.");
+      return total + BigInt(limit.minor);
+    }, 0n);
+    return Object.freeze({ currency: currency(home), minor: exact(minor) });
   }
 
   // src/domain/graph/record-values.ts
@@ -238,94 +357,6 @@
     }
     if (!/^https?:\/\//i.test(value) || !["http:", "https:"].includes(url.protocol) || url.username || url.password) throw new ContractError("Use an HTTP or HTTPS link without credentials.");
     return value;
-  }
-
-  // src/domain/graph/currencies.ts
-  var groups = [
-    [0, "BIF CLP DJF GNF ISK JPY KMF KRW PYG RWF UGX UYI VND VUV XAF XOF XPF"],
-    [2, "AED AFN ALL AMD AOA ARS AUD AWG AZN BAM BBD BDT BMD BND BOB BOV BRL BSD BTN BWP BYN BZD CAD CDF CHE CHF CHW CNY COP COU CRC CUP CVE CZK DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GHS GIP GMD GTQ GYD HKD HNL HTG HUF IDR ILS INR IRR JMD KES KGS KHR KPW KYD KZT LAK LBP LKR LRD LSL MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MXV MYR MZN NAD NGN NIO NOK NPR NZD PAB PEN PGK PHP PKR PLN QAR RON RSD RUB SAR SBD SCR SDG SEK SGD SHP SLE SOS SRD SSP STN SVC SYP SZL THB TJS TMT TOP TRY TTD TWD TZS UAH USD USN UYU UZS VED VES WST XAD XCD XCG YER ZAR ZMW ZWG"],
-    [3, "BHD IQD JOD KWD LYD OMR TND"],
-    [4, "CLF UYW"]
-  ];
-  var CURRENCY_MINOR_UNITS = Object.freeze(Object.fromEntries(
-    groups.flatMap(([digits, codes]) => codes.split(" ").map((code) => [code, digits]))
-  ));
-
-  // src/domain/graph/values.ts
-  var DAY_MS = 864e5;
-  function dayMilliseconds(value) {
-    return Date.parse(`${value}T00:00:00.000Z`);
-  }
-  function day(value) {
-    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000")) throw new ContractError("Invalid calendar day.");
-    const milliseconds = dayMilliseconds(value);
-    if (!Number.isFinite(milliseconds) || new Date(milliseconds).toISOString().slice(0, 10) !== value) throw new ContractError("Invalid calendar day.");
-    return value;
-  }
-  function addDays(value, count2) {
-    day(value);
-    if (!Number.isSafeInteger(count2)) throw new ContractError("Invalid calendar-day count.");
-    const result = dayMilliseconds(value) + count2 * DAY_MS;
-    if (!Number.isSafeInteger(result) || result < dayMilliseconds("0001-01-01") || result > dayMilliseconds("9999-12-31")) throw new ContractError("Calendar day is out of range.");
-    return day(new Date(result).toISOString().slice(0, 10));
-  }
-  function daysBetween(from, to) {
-    return (dayMilliseconds(day(to)) - dayMilliseconds(day(from))) / DAY_MS;
-  }
-  function daySpan(value) {
-    const fields = object(value, ["first", "last"]);
-    const first = day(fields["first"]), last = day(fields["last"]);
-    if (last < first) throw new ContractError("The last day precedes the first.");
-    return Object.freeze({ first, last });
-  }
-  function intersectDays(left, right) {
-    const a = daySpan(left), b = daySpan(right);
-    const first = a.first > b.first ? a.first : b.first;
-    const last = a.last < b.last ? a.last : b.last;
-    return first <= last ? daySpan({ first, last }) : void 0;
-  }
-  function position(value) {
-    const fields = object(value, ["latitude", "longitude", "accuracy"]);
-    const latitude = fields["latitude"], longitude = fields["longitude"], accuracy = fields["accuracy"];
-    if (typeof latitude !== "number" || !Number.isFinite(latitude) || Math.abs(latitude) > 90 || typeof longitude !== "number" || !Number.isFinite(longitude) || Math.abs(longitude) > 180 || typeof accuracy !== "number" || !Number.isFinite(accuracy) || accuracy < 0) throw new ContractError("Invalid position.");
-    return Object.freeze({ latitude: latitude === 0 ? 0 : latitude, longitude: longitude === 0 ? 0 : longitude, accuracy: accuracy === 0 ? 0 : accuracy });
-  }
-  function currency(value) {
-    if (typeof value !== "string" || !Object.prototype.hasOwnProperty.call(CURRENCY_MINOR_UNITS, value)) throw new ContractError("Unsupported currency.");
-    return value;
-  }
-  function minorDigits(code) {
-    const digits = CURRENCY_MINOR_UNITS[currency(code)];
-    if (digits === void 0) throw new ContractError("Currency precision is unavailable.");
-    return digits;
-  }
-  function amount(value) {
-    const fields = object(value, ["minor", "currency"]);
-    return Object.freeze({ minor: integer(fields["minor"], "amount"), currency: currency(fields["currency"]) });
-  }
-  function amountFromDecimal(decimal, code) {
-    const digits = minorDigits(code);
-    const match = /^(0|[1-9]\d*)(?:\.(\d+))?$/.exec(decimal);
-    if (!match || (match[2]?.length ?? 0) > digits) throw new ContractError("Use an exact amount in the currency's smallest unit.");
-    const units = `${match[1]}${(match[2] ?? "").padEnd(digits, "0")}`;
-    return amount({ minor: Number(units), currency: code });
-  }
-  function amountToDecimal(value) {
-    const checked = amount(value), digits = minorDigits(checked.currency);
-    const units = String(checked.minor).padStart(digits + 1, "0");
-    return digits ? `${units.slice(0, -digits)}.${units.slice(-digits)}` : units;
-  }
-  function moneyValue(value) {
-    const fields = object(value, ["state", "direction", "amount"]);
-    const state = member(fields["state"], ["planned", "done"], "money state");
-    const direction = member(fields["direction"], ["in", "out"], "money direction");
-    if (fields["amount"] === void 0) {
-      if (state === "done") throw new ContractError("A recorded sum needs an amount.");
-      return Object.freeze({ state, direction });
-    }
-    const known = amount(fields["amount"]);
-    if (known.minor === 0) throw new ContractError("A sum must be positive.");
-    return Object.freeze({ state, direction, amount: known });
   }
 
   // src/domain/graph/time.ts
@@ -615,117 +646,6 @@
     return intersectDays(active, daySpan({ first, last: addDays(first, Math.min(length - 1, remaining)) }));
   }
 
-  // src/domain/graph/arrival.ts
-  function atArrivalPlace(observed, place) {
-    const radians = Math.PI / 180;
-    const latitude = (observed.latitude - place.latitude) * radians, longitude = (observed.longitude - place.longitude) * radians;
-    const h = Math.sin(latitude / 2) ** 2 + Math.cos(observed.latitude * radians) * Math.cos(place.latitude * radians) * Math.sin(longitude / 2) ** 2;
-    const distance = 6371e3 * 2 * Math.asin(Math.sqrt(Math.min(1, h)));
-    return distance + observed.accuracy + place.accuracy <= 250;
-  }
-
-  // src/domain/graph/trail.ts
-  var TRAIL_POINTS_PER_CHUNK = 1024;
-  var TRAIL_CHUNKS_PER_DAY = 8;
-  function unpackTrail(date, packed) {
-    day(date);
-    if (packed.length > Math.ceil(TRAIL_POINTS_PER_CHUNK * 16 / 3) * 4 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(packed)) throw new ContractError("Invalid packed trail.");
-    const bytes = Uint8Array.from(atob(packed), (character) => character.charCodeAt(0));
-    if (bytes.length % 16 || btoa(String.fromCharCode(...bytes)) !== packed) throw new ContractError("Invalid trail bytes.");
-    const view3 = new DataView(bytes.buffer), midnight = Date.parse(`${date}T00:00:00Z`), points = [];
-    let previous = -1;
-    for (let offset = 0; offset < bytes.length; offset += 16) {
-      const time = view3.getUint32(offset), latitude = view3.getInt32(offset + 4) / 1e5, longitude = view3.getInt32(offset + 8) / 1e5, accuracy = view3.getUint32(offset + 12);
-      if (time >= 864e5 || time <= previous || Math.abs(latitude) > 90 || Math.abs(longitude) > 180 || accuracy > 1e6) throw new ContractError("Invalid or unordered trail point.");
-      points.push(Object.freeze({ milliseconds: midnight + time, latitude, longitude, accuracy }));
-      previous = time;
-    }
-    return Object.freeze(points);
-  }
-  function packTrail(date, points) {
-    day(date);
-    if (points.length > TRAIL_POINTS_PER_CHUNK) throw new ContractError("This trail chunk is full.");
-    const midnight = Date.parse(`${date}T00:00:00Z`), bytes = new Uint8Array(points.length * 16), view3 = new DataView(bytes.buffer);
-    points.forEach((point, index) => {
-      if (![point.milliseconds, point.latitude, point.longitude, point.accuracy].every(Number.isFinite) || !Number.isSafeInteger(point.milliseconds) || Math.abs(point.latitude) > 90 || Math.abs(point.longitude) > 180 || point.accuracy < 0 || point.accuracy > 1e6 || point.milliseconds < midnight || point.milliseconds >= midnight + 864e5) throw new ContractError("Invalid trail point.");
-      view3.setUint32(index * 16, point.milliseconds - midnight);
-      view3.setInt32(index * 16 + 4, Math.round(point.latitude * 1e5));
-      view3.setInt32(index * 16 + 8, Math.round(point.longitude * 1e5));
-      view3.setUint32(index * 16 + 12, Math.round(point.accuracy));
-    });
-    const packed = btoa(String.fromCharCode(...bytes));
-    unpackTrail(date, packed);
-    return packed;
-  }
-  function trailData(value) {
-    const fields = object(value, ["day", "part", "points", "zone", "forgottenThrough"]), date = day(fields["day"]), part = integer(fields["part"], "trail part");
-    if (part >= TRAIL_CHUNKS_PER_DAY) throw new ContractError("Too many trail chunks in one day.");
-    const points = fields["points"] === "" ? "" : text(fields["points"], "packed trail", 22e3), decoded = unpackTrail(date, points);
-    const forgottenThrough = fields["forgottenThrough"] === void 0 ? void 0 : integer(fields["forgottenThrough"], "forgotten trail boundary", -621355968e5);
-    if (forgottenThrough !== void 0 && decoded.some((point) => point.milliseconds <= forgottenThrough)) throw new ContractError("A forgotten point cannot return.");
-    return Object.freeze({ day: date, part, points, zone: timeZone(fields["zone"]), ...forgottenThrough === void 0 ? {} : { forgottenThrough } });
-  }
-  async function checkTrailIdentity(record) {
-    const data = trailData(record.data), owner = recordId(record.owner);
-    if (record.id !== await semanticId(owner, ["trail", data.day, String(data.part)])) throw new ContractError("The trail has an invalid journey/day identity.");
-  }
-
-  // src/domain/graph/clocks.ts
-  var MAX_CLOCK_COUNTER = 4294967295;
-  function changeStamp(value) {
-    const fields = object(value, ["wall", "counter", "device"]);
-    const counter = integer(fields["counter"], "clock counter");
-    if (counter > MAX_CLOCK_COUNTER) throw new ContractError("Clock counter is out of range.");
-    return Object.freeze({ wall: clockWall(fields["wall"]), counter, device: deviceId(fields["device"]) });
-  }
-  function compareStamps(left, right) {
-    const a = changeStamp(left), b = changeStamp(right);
-    return a.wall !== b.wall ? a.wall < b.wall ? -1 : 1 : a.counter !== b.counter ? a.counter < b.counter ? -1 : 1 : a.device < b.device ? -1 : a.device > b.device ? 1 : 0;
-  }
-  function tickClock(device, now2, previous, received) {
-    const actor = deviceId(device), physical = clockWall(now2);
-    const local = previous === void 0 ? void 0 : changeStamp(previous);
-    const remote = received === void 0 ? void 0 : changeStamp(received);
-    if (local && local.device !== actor) throw new ContractError("The local clock belongs to a different device.");
-    let wall = Math.max(physical, local?.wall ?? 0, remote?.wall ?? 0);
-    const counters = [local, remote].filter((stamp) => stamp?.wall === wall).map((stamp) => stamp.counter);
-    let counter = counters.length ? Math.max(...counters) + 1 : 0;
-    if (counter > MAX_CLOCK_COUNTER) {
-      wall += 1;
-      counter = 0;
-    }
-    return changeStamp({ wall, counter, device: actor });
-  }
-  var MAX_REVISION_DEVICES = 256;
-  function revision(value) {
-    const entries = list(value, (raw) => {
-      const fields = object(raw, ["device", "sequence"]);
-      return Object.freeze({ device: deviceId(fields["device"]), sequence: integer(fields["sequence"], "revision sequence", 1) });
-    }, MAX_REVISION_DEVICES);
-    if (new Set(entries.map((entry) => entry.device)).size !== entries.length) throw new ContractError("Duplicate revision device.");
-    return Object.freeze([...entries].sort((a, b) => a.device < b.device ? -1 : a.device > b.device ? 1 : 0));
-  }
-  function joinRevisions(left, right) {
-    const entries = new Map(revision(left).map((entry) => [entry.device, entry.sequence]));
-    for (const entry of revision(right)) entries.set(entry.device, Math.max(entries.get(entry.device) ?? 0, entry.sequence));
-    return revision([...entries].map(([device, sequence2]) => ({ device, sequence: sequence2 })));
-  }
-  function advanceRevision(context2, device) {
-    const actor = deviceId(device), checked = revision(context2);
-    const sequence2 = (checked.find((entry) => entry.device === actor)?.sequence ?? 0) + 1;
-    return joinRevisions(checked, revision([{ device: actor, sequence: sequence2 }]));
-  }
-  function revisionRelation(left, right) {
-    const a = new Map(revision(left).map((entry) => [entry.device, entry.sequence]));
-    const b = new Map(revision(right).map((entry) => [entry.device, entry.sequence]));
-    let less = false, more = false;
-    for (const device of /* @__PURE__ */ new Set([...a.keys(), ...b.keys()])) {
-      less || (less = (a.get(device) ?? 0) < (b.get(device) ?? 0));
-      more || (more = (a.get(device) ?? 0) > (b.get(device) ?? 0));
-    }
-    return less && more ? "concurrent" : less ? "before" : more ? "after" : "equal";
-  }
-
   // src/domain/graph/temporal-payloads.ts
   function intentStatus(value) {
     const fields = object(value, ["state", "at"]);
@@ -829,6 +749,52 @@
     if (data.repeat) validateRepeatContext(data.repeat, intentAnchor(data, owner?.zone), owner?.dates);
   }
 
+  // src/domain/graph/trail.ts
+  var TRAIL_POINTS_PER_CHUNK = 1024;
+  var TRAIL_CHUNKS_PER_DAY = 8;
+  function unpackTrail(date, packed) {
+    day(date);
+    if (packed.length > Math.ceil(TRAIL_POINTS_PER_CHUNK * 16 / 3) * 4 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(packed)) throw new ContractError("Invalid packed trail.");
+    const bytes = Uint8Array.from(atob(packed), (character) => character.charCodeAt(0));
+    if (bytes.length % 16 || btoa(String.fromCharCode(...bytes)) !== packed) throw new ContractError("Invalid trail bytes.");
+    const view3 = new DataView(bytes.buffer), midnight = Date.parse(`${date}T00:00:00Z`), points = [];
+    let previous = -1;
+    for (let offset = 0; offset < bytes.length; offset += 16) {
+      const time = view3.getUint32(offset), latitude = view3.getInt32(offset + 4) / 1e5, longitude = view3.getInt32(offset + 8) / 1e5, accuracy = view3.getUint32(offset + 12);
+      if (time >= 864e5 || time <= previous || Math.abs(latitude) > 90 || Math.abs(longitude) > 180 || accuracy > 1e6) throw new ContractError("Invalid or unordered trail point.");
+      points.push(Object.freeze({ milliseconds: midnight + time, latitude, longitude, accuracy }));
+      previous = time;
+    }
+    return Object.freeze(points);
+  }
+  function packTrail(date, points) {
+    day(date);
+    if (points.length > TRAIL_POINTS_PER_CHUNK) throw new ContractError("This trail chunk is full.");
+    const midnight = Date.parse(`${date}T00:00:00Z`), bytes = new Uint8Array(points.length * 16), view3 = new DataView(bytes.buffer);
+    points.forEach((point, index) => {
+      if (![point.milliseconds, point.latitude, point.longitude, point.accuracy].every(Number.isFinite) || !Number.isSafeInteger(point.milliseconds) || Math.abs(point.latitude) > 90 || Math.abs(point.longitude) > 180 || point.accuracy < 0 || point.accuracy > 1e6 || point.milliseconds < midnight || point.milliseconds >= midnight + 864e5) throw new ContractError("Invalid trail point.");
+      view3.setUint32(index * 16, point.milliseconds - midnight);
+      view3.setInt32(index * 16 + 4, Math.round(point.latitude * 1e5));
+      view3.setInt32(index * 16 + 8, Math.round(point.longitude * 1e5));
+      view3.setUint32(index * 16 + 12, Math.round(point.accuracy));
+    });
+    const packed = btoa(String.fromCharCode(...bytes));
+    unpackTrail(date, packed);
+    return packed;
+  }
+  function trailData(value) {
+    const fields = object(value, ["day", "part", "points", "zone", "forgottenThrough"]), date = day(fields["day"]), part = integer(fields["part"], "trail part");
+    if (part >= TRAIL_CHUNKS_PER_DAY) throw new ContractError("Too many trail chunks in one day.");
+    const points = fields["points"] === "" ? "" : text(fields["points"], "packed trail", 22e3), decoded = unpackTrail(date, points);
+    const forgottenThrough = fields["forgottenThrough"] === void 0 ? void 0 : integer(fields["forgottenThrough"], "forgotten trail boundary", -621355968e5);
+    if (forgottenThrough !== void 0 && decoded.some((point) => point.milliseconds <= forgottenThrough)) throw new ContractError("A forgotten point cannot return.");
+    return Object.freeze({ day: date, part, points, zone: timeZone(fields["zone"]), ...forgottenThrough === void 0 ? {} : { forgottenThrough } });
+  }
+  async function checkTrailIdentity(record) {
+    const data = trailData(record.data), owner = recordId(record.owner);
+    if (record.id !== await semanticId(owner, ["trail", data.day, String(data.part)])) throw new ContractError("The trail has an invalid journey/day identity.");
+  }
+
   // src/domain/graph/payloads.ts
   var name = (value) => text(value, "name", 500);
   var notes = (value) => text(value, "notes", 1e5);
@@ -917,18 +883,18 @@
   }
   function moneyData(value) {
     const fields = object(value, ["name", "value", "on", "due", "dueAt", "reminder", "method", "homeAmount", "position", "notes"]);
-    const sum2 = moneyValue(fields["value"]);
-    if (sum2.state === "done" && fields["due"] !== void 0) throw new ContractError("A recorded sum has an occurrence day, not a deadline.");
-    if (sum2.state === "planned" && fields["on"] !== void 0) throw new ContractError("A planned sum has not happened yet.");
+    const sum = moneyValue(fields["value"]);
+    if (sum.state === "done" && fields["due"] !== void 0) throw new ContractError("A recorded sum has an occurrence day, not a deadline.");
+    if (sum.state === "planned" && fields["on"] !== void 0) throw new ContractError("A planned sum has not happened yet.");
     if (fields["due"] !== void 0 && fields["dueAt"] !== void 0) throw new ContractError("A payment deadline is a day or a clock time, not both.");
-    if (sum2.state === "done" && (fields["dueAt"] !== void 0 || fields["reminder"] !== void 0)) throw new ContractError("A recorded sum has no pending deadline or reminder.");
+    if (sum.state === "done" && (fields["dueAt"] !== void 0 || fields["reminder"] !== void 0)) throw new ContractError("A recorded sum has no pending deadline or reminder.");
     if (fields["reminder"] !== void 0 && fields["dueAt"] === void 0) throw new ContractError("A payment reminder needs an explicit clock deadline.");
     const home = optional("homeAmount", fields["homeAmount"], amount);
-    if (home.homeAmount && (!sum2.amount || home.homeAmount.minor === 0 || home.homeAmount.currency === sum2.amount.currency)) throw new ContractError("A home amount needs a known sum in a different currency.");
+    if (home.homeAmount && (!sum.amount || home.homeAmount.minor === 0 || home.homeAmount.currency === sum.amount.currency)) throw new ContractError("A home amount needs a known sum in a different currency.");
     return Object.freeze({
       name: name(fields["name"]),
-      value: sum2,
-      ...sum2.state === "done" ? { on: day(fields["on"]) } : optional("due", fields["due"], day),
+      value: sum,
+      ...sum.state === "done" ? { on: day(fields["on"]) } : optional("due", fields["due"], day),
       ...optional("dueAt", fields["dueAt"], clockTime),
       ...optional("reminder", fields["reminder"], reminder),
       ...optional("method", fields["method"], (raw) => text(raw, "payment method", 100)),
@@ -1227,8 +1193,14 @@
     }, 5e5);
     const checked = topology({ nodes: records2.map(graphNode), links });
     const byId = new Map(records2.map((record) => [record.id, record]));
-    const trailDays = /* @__PURE__ */ new Set(), nominalMoments = /* @__PURE__ */ new Set();
+    const budgetScopes = /* @__PURE__ */ new Set(), trailDays = /* @__PURE__ */ new Set(), nominalMoments = /* @__PURE__ */ new Set();
     for (const record of records2) {
+      if (record.kind === "budget") {
+        const category = checked.links.find((link2) => link2.from === record.id && link2.role === "in")?.to;
+        const scope = JSON.stringify([record.owner ?? null, category ?? null, record.data.span ?? null, record.data.limit.currency]);
+        if (budgetScopes.has(scope)) throw new ContractError("A budget already covers this scope and currency.");
+        budgetScopes.add(scope);
+      }
       if (record.kind === "trail") {
         const key3 = JSON.stringify([record.owner, record.data.day, record.data.part]);
         if (trailDays.has(key3)) throw new ContractError("Duplicate trail day chunk.");
@@ -1251,6 +1223,32 @@
       const journey2 = byId.get(record.owner);
       if (journey2?.kind === "journey" && record.data.homeAmount.currency !== journey2.data.currency) throw new ContractError("A home amount must use its journey's home currency.");
     }
+    const sums = records2.filter((row) => row.kind === "money");
+    const scopes = /* @__PURE__ */ new Map();
+    for (const sum of sums) {
+      const key3 = JSON.stringify([sum.owner ?? null, sum.data.value.state, sum.data.value.direction]);
+      const group = scopes.get(key3) ?? [];
+      group.push(sum);
+      scopes.set(key3, group);
+    }
+    for (const group of scopes.values()) {
+      const owner = group[0].owner, journey2 = owner ? byId.get(owner) : void 0;
+      sumMoney(group.map((row) => journey2?.kind === "journey" ? row.data : { value: row.data.value }), journey2?.kind === "journey" ? journey2.data.currency : "INR", journey2?.kind === "journey" ? journey2.data.rates : []);
+    }
+    const categories = new Map(checked.links.filter((link2) => link2.role === "in").map((link2) => [link2.from, link2.to]));
+    const allocations = /* @__PURE__ */ new Map();
+    for (const budget of records2) if (budget.kind === "budget") {
+      const category = categories.get(budget.id), span = budget.data.span, journey2 = budget.owner ? byId.get(budget.owner) : void 0, target = budget.data.limit.currency;
+      const selected = sums.filter((row) => row.owner === budget.owner && row.data.value.state === "done" && (!category || categories.get(row.id) === category) && (!span || "on" in row.data && row.data.on >= span.first && row.data.on <= span.last));
+      const total = sumMoney(selected.map((row) => ({ value: row.data.value, ...row.data.homeAmount?.currency === target ? { homeAmount: row.data.homeAmount } : {} })), target, journey2?.kind === "journey" && journey2.data.currency === target ? journey2.data.rates : []);
+      budgetBalance(budget.data.limit, total);
+      if (journey2?.kind === "journey" && category && !span && target === journey2.data.currency) {
+        const group = allocations.get(journey2.id) ?? [];
+        group.push(budget);
+        allocations.set(journey2.id, group);
+      }
+    }
+    for (const group of allocations.values()) allocatedBudget(group.map((row) => row.data.limit), group[0].data.limit.currency);
     return Object.freeze({ records: Object.freeze([...records2].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)), links: checked.links });
   }
 
@@ -1261,10 +1259,8 @@
   function settingValue(key3, value) {
     member(key3, SETTING_KEYS, "setting");
     if (key3 !== "defaultCurrency") return member(value, choices[key3], "setting value");
-    const code = currency(value);
-    const display = new Intl.NumberFormat("en", { style: "currency", currency: code }).resolvedOptions();
-    if (minorDigits(code) !== 2 || display.minimumFractionDigits !== 2 || display.maximumFractionDigits !== 2) throw new ContractError("The current money screens need a two-decimal default currency.");
-    return code;
+    const code2 = currency(value);
+    return code2;
   }
 
   // src/domain/graph/persistence.ts
@@ -1345,11 +1341,181 @@
     return Object.freeze({ records: ordered(records2, (item) => item.id), links: ordered(links, (item) => item.key), settings: ordered(settings2, (item) => item.key), events: ordered(events, (item) => item.id) });
   }
 
+  // src/domain/graph/moments.ts
+  async function checkMomentIdentity(value) {
+    const data = momentData(value.data);
+    if (data.nominal && data.nominalIntent && await occurrenceId(data.nominalIntent, data.nominal) !== recordId(value.id)) throw new ContractError("The kept occurrence has an invalid semantic identity.");
+  }
+
+  // src/domain/storage.ts
+  var STORAGE = Object.freeze({
+    database: "ayana",
+    checkpoints: "ayana-checkpoints",
+    checkpointStore: "checkpoints",
+    graph: Object.freeze({ records: "records", links: "links", settings: "settings", events: "events" }),
+    installation: "@installation",
+    writeLock: "ayana.graph.write",
+    trailLock: "ayana.trail.recorder",
+    recoveryLock: "ayana.recovery",
+    channel: "ayana.database",
+    healthPrefix: "foundation-health:",
+    local: Object.freeze({
+      theme: "ayana.theme",
+      lastExport: "ayana.backup.lastExportedAt",
+      tip: "ayana.tip.",
+      shortcutTip: "ayana.tip.shortcut",
+      starsTip: "ayana.tip.stars",
+      holdHint: "ayana.hint.hold",
+      location: "ayana.location",
+      locationAsked: "ayana.location.asked"
+    }),
+    session: Object.freeze({ chapter: "ayana.focus-chapter", group: "ayana.focus-group", guide: "ayana.focus-guide" }),
+    files: Object.freeze({ originals: "files", thumbnails: "thumbnails", atlas: "atlas" })
+  });
+  var LEGACY_STORES = Object.freeze({
+    trips: "trips",
+    inboxItems: "inboxItems",
+    corrections: "corrections",
+    workItems: "workItems",
+    habits: "habits",
+    habitCheckIns: "habitCheckIns",
+    items: "items",
+    tripItems: "tripItems",
+    people: "people",
+    encounters: "encounters",
+    itineraryEvents: "itineraryEvents",
+    documents: "documents",
+    journalEntries: "journalEntries",
+    places: "places",
+    placeVisits: "placeVisits",
+    tripMoneySettings: "tripMoneySettings",
+    tripWhereabouts: "tripWhereabouts",
+    expenseCategories: "expenseCategories",
+    categoryBudgets: "categoryBudgets",
+    expenses: "expenses",
+    payables: "payables",
+    appMeta: "appMeta"
+  });
+
+  // src/data/graph-layout.ts
+  var GRAPH_STORES = STORAGE.graph;
+  var GRAPH_STORE_NAMES = Object.freeze(Object.values(GRAPH_STORES));
+  function ensureGraphSchema(database, transaction) {
+    for (const name3 of GRAPH_STORE_NAMES) {
+      const keyPath = name3 === GRAPH_STORES.settings || name3 === GRAPH_STORES.links ? "key" : "id";
+      const store = database.objectStoreNames.contains(name3) ? transaction.objectStore(name3) : database.createObjectStore(name3, { keyPath });
+      const paths = name3 === GRAPH_STORES.records ? ["kind", "owner"] : name3 === GRAPH_STORES.links ? ["from", "to", "role"] : name3 === GRAPH_STORES.events ? ["stamp.wall"] : [];
+      const pairs = name3 === GRAPH_STORES.records ? [["ownerKind", ["owner", "kind"]]] : name3 === GRAPH_STORES.links ? [["fromRole", ["from", "role"]], ["toRole", ["to", "role"]]] : [];
+      for (const [index, path] of pairs) if (!store.indexNames.contains(index)) store.createIndex(index, [...path]);
+      for (const path of paths) if (!store.indexNames.contains(path)) store.createIndex(path, path);
+    }
+  }
+
+  // src/data/money-model.ts
+  var MONEY_COLLECTIONS = ["expenses", "payables", "categoryBudgets"];
+  var as = (id2) => id2;
+  var optional2 = (key3, value) => value === void 0 ? {} : { [key3]: value };
+  function projectMoney(snapshot) {
+    const records2 = snapshot.records.filter(isLive), links = snapshot.links.filter((link2) => !link2.deleted);
+    const byId = new Map(records2.map((row) => [row.id, row]));
+    const target = (id2, role) => links.find((link2) => link2.from === id2 && link2.role === role)?.to;
+    const expenses = [], payables = [], categoryBudgets = [];
+    for (const row of records2) {
+      if (!row.owner) continue;
+      const base = { tripId: as(row.owner), revision: row.revision, createdAt: new Date(row.createdAt.milliseconds).toISOString(), updatedAt: new Date(row.stamp.wall).toISOString() };
+      const category = target(row.id, "in");
+      if (row.kind === "budget" && category) categoryBudgets.push({ ...base, id: as(row.id), categoryId: as(category), amount: Number(amountToDecimal(row.data.limit)), limit: row.data.limit, ...optional2("span", row.data.span) });
+      if (row.kind !== "money") continue;
+      const data = row.data, on = "on" in data ? data.on : void 0, due = "due" in data ? data.due : void 0, value = data.value, placeId = target(row.id, "at"), place = placeId && byId.get(recordId(placeId));
+      const journey2 = byId.get(row.owner), forId = target(row.id, "for");
+      const facets = {
+        ...base,
+        direction: value.direction,
+        currency: value.amount?.currency ?? (journey2?.kind === "journey" ? journey2.data.currency : "INR"),
+        ...optional2("forId", forId),
+        ...optional2("sum", value.amount),
+        ...optional2("homeAmount", data.homeAmount),
+        ...optional2("categoryId", category ? as(category) : void 0),
+        ...optional2("place", place && place.kind === "place" ? place.data.name : void 0),
+        ...optional2("paymentMethod", data.method)
+      };
+      if (value.state === "done") expenses.push({ ...facets, id: as(row.id), sum: value.amount, amount: Number(amountToDecimal(value.amount)), occurredOn: as(on), note: data.name });
+      payables.push({
+        ...facets,
+        id: as(row.id),
+        title: data.name,
+        paid: value.state === "done",
+        ...value.amount ? { amount: Number(amountToDecimal(value.amount)) } : {},
+        ...optional2("occurredOn", on ? as(on) : void 0),
+        ...optional2("dueDate", due ? as(due) : void 0),
+        ...optional2("dueAt", data.dueAt),
+        ...optional2("reminder", data.reminder),
+        ...optional2("notes", data.notes)
+      });
+    }
+    return { expenses, payables, categoryBudgets };
+  }
+  function writeMoneyCollection(operation, b) {
+    if (!MONEY_COLLECTIONS.includes(operation.storeName)) return false;
+    const id2 = recordId(operation.kind === "delete" ? operation.key : "id" in operation.record ? operation.record.id : void 0), previous = b.byId.get(id2);
+    const kind = operation.storeName === "categoryBudgets" ? "budget" : "money";
+    if (previous && previous.kind !== kind) throw new ContractError("This edit names a different kind of record.");
+    if (operation.kind === "delete") {
+      if (previous) {
+        b.remove.add(id2);
+        b.expect.set(id2, previous.revision);
+      }
+      return true;
+    }
+    const row = operation.record, owner = recordId(row.tripId), journey2 = b.byId.get(owner);
+    if (journey2?.kind !== "journey") throw new ContractError("The journey no longer exists.");
+    if (operation.storeName === "categoryBudgets") {
+      const budget = row;
+      b.save(id2, "budget", { limit: budget.limit ?? amountFromDecimal(String(budget.amount), journey2.data.currency), ...optional2("span", budget.span) }, row.revision, owner);
+    } else {
+      const paid = operation.storeName === "expenses", expense2 = row, payable = row;
+      const state = paid || payable.paid ? "done" : "planned", old = previous?.kind === "money" ? previous.data : void 0;
+      const currency2 = expense2.currency ?? journey2.data.currency, sum = expense2.sum ?? (row.amount === void 0 ? void 0 : amountFromDecimal(String(row.amount), currency2));
+      if (sum && (row.amount !== Number(amountToDecimal(sum)) || expense2.currency !== void 0 && expense2.currency !== sum.currency)) throw new ContractError("Edit the exact sum together with its displayed amount and currency.");
+      const data = {
+        ...old,
+        name: paid ? expense2.note || "Expense" : payable.title,
+        value: { state, direction: expense2.direction ?? "out", ...optional2("amount", sum) },
+        on: state === "done" ? expense2.occurredOn : void 0,
+        due: state === "planned" ? payable.dueDate : void 0,
+        dueAt: state === "planned" ? payable.dueAt : void 0,
+        reminder: state === "planned" ? payable.reminder : void 0,
+        method: expense2.paymentMethod,
+        homeAmount: expense2.homeAmount,
+        ...paid ? {} : { notes: payable.notes }
+      };
+      b.save(id2, "money", data, row.revision, owner);
+      if (old && old.value.state !== state) b.transitions.push(id2);
+      if (expense2.place) {
+        const place = [...b.byId.values()].find((row2) => row2.kind === "place" && row2.data.name.toLocaleLowerCase() === expense2.place.trim().toLocaleLowerCase()), placeId = place?.id ?? uuid7();
+        if (!place) b.save(placeId, "place", { name: expense2.place.trim(), aliases: [] }, void 0);
+        b.relationship(id2, "at", [placeId]);
+      } else b.relationship(id2, "at", []);
+      if (expense2.forId !== void 0) b.relationship(id2, "for", [expense2.forId]);
+    }
+    b.relationship(id2, "in", row.categoryId ? [row.categoryId] : []);
+    return true;
+  }
+
+  // src/domain/graph/arrival.ts
+  function atArrivalPlace(observed, place) {
+    const radians = Math.PI / 180;
+    const latitude = (observed.latitude - place.latitude) * radians, longitude = (observed.longitude - place.longitude) * radians;
+    const h = Math.sin(latitude / 2) ** 2 + Math.cos(observed.latitude * radians) * Math.cos(place.latitude * radians) * Math.sin(longitude / 2) ** 2;
+    const distance = 6371e3 * 2 * Math.asin(Math.sqrt(Math.min(1, h)));
+    return distance + observed.accuracy + place.accuracy <= 250;
+  }
+
   // src/data/intent-model.ts
   var INTENT_COLLECTIONS = [LEGACY_STORES.workItems, LEGACY_STORES.habits, LEGACY_STORES.habitCheckIns, LEGACY_STORES.itineraryEvents, LEGACY_STORES.encounters];
-  var as = (value) => value;
+  var as2 = (value) => value;
   var iso = (milliseconds) => new Date(milliseconds).toISOString();
-  var optional2 = (key3, value) => value === void 0 ? {} : { [key3]: value };
+  var optional3 = (key3, value) => value === void 0 ? {} : { [key3]: value };
   var calendar = (when3) => when3 && ["day", "days", "clock"].includes(when3.type);
   function intentZone(row, records2) {
     const owner = records2.find((value) => value.id === row.owner);
@@ -1376,41 +1542,41 @@
       if (row.kind === "intent") {
         const data = row.data, zone = intentZone(row, records2), when3 = data.when;
         if (!row.owner) continue;
-        const common = { ...base, tripId: as(row.owner), title: data.name, completed: data.status.state === "done" || data.status.state === "reached", cancelled: data.status.state === "cancelled", intent: data };
+        const common = { ...base, tripId: as2(row.owner), title: data.name, completed: data.status.state === "done" || data.status.state === "reached", cancelled: data.status.state === "cancelled", intent: data };
         const journey2 = byId.get(row.owner);
         const arrivalPlaceId = when3?.type === "arrival" ? targets(row.id, "at")[0] : void 0;
         const arrivalPlace = arrivalPlaceId ? byId.get(recordId(arrivalPlaceId)) : void 0;
         const position2 = arrivalPlace?.kind === "place" ? arrivalPlace.data.position : void 0;
         const arrival = position2 ? records2.filter((record) => record.kind === "trail" && record.owner === row.owner).flatMap((trail) => unpackTrail(trail.data.day, trail.data.points)).filter((point) => point.milliseconds >= row.createdAt.milliseconds && atArrivalPlace(point, position2)).sort((a, b) => a.milliseconds - b.milliseconds)[0] : void 0;
-        if (data.repeat) habits.push({ ...common, timeZone: as(zone), ...journey2?.kind === "journey" && journey2.data.dates ? { bounds: journey2.data.dates } : {}, id: as(row.id), cadence: data.repeat.type === "schedule" ? data.repeat.frequency === "week" ? "weekly" : "daily" : data.repeat.target === void 0 ? "flexible" : data.repeat.unit === "week" ? "weekly" : "daily" });
+        if (data.repeat) habits.push({ ...common, timeZone: as2(zone), ...journey2?.kind === "journey" && journey2.data.dates ? { bounds: journey2.data.dates } : {}, id: as2(row.id), cadence: data.repeat.type === "schedule" ? data.repeat.frequency === "week" ? "weekly" : "daily" : data.repeat.target === void 0 ? "flexible" : data.repeat.unit === "week" ? "weekly" : "daily" });
         if (when3 && calendar(when3)) {
           const place = byId.get(recordId(targets(row.id, "at")[0] ?? row.id));
           const start = intentStart(when3, zone);
           itineraryEvents.push({
             ...common,
-            id: as(row.id),
+            id: as2(row.id),
             startsAt: iso(start),
-            timeZone: as(zone),
-            personIds: targets(row.id, "with").map((id2) => as(id2)),
-            documentIds: links.filter((link2) => link2.to === row.id && link2.role === "for" && byId.get(recordId(link2.from))?.kind === "document").map((link2) => as(link2.from)),
-            expenseIds: [],
-            ...optional2("location", place?.kind === "place" ? place.data.name : void 0),
-            ...optional2("notes", data.notes),
+            timeZone: as2(zone),
+            personIds: targets(row.id, "with").map((id2) => as2(id2)),
+            documentIds: links.filter((link2) => link2.to === row.id && link2.role === "for" && byId.get(recordId(link2.from))?.kind === "document").map((link2) => as2(link2.from)),
+            expenseIds: links.filter((link2) => link2.to === row.id && link2.role === "for" && byId.get(recordId(link2.from))?.kind === "money").map((link2) => as2(link2.from)),
+            ...optional3("location", place?.kind === "place" ? place.data.name : void 0),
+            ...optional3("notes", data.notes),
             ...when3.type !== "clock" ? { allDay: true } : {},
-            ...when3.type === "days" ? { endDate: as(when3.span.last) } : when3.type === "clock" && when3.end && clockAt(recordedInstant({ ...resolveClock(when3.end), zone: when3.start.zone })).day > when3.start.day ? { endDate: as(clockAt(recordedInstant({ ...resolveClock(when3.end), zone: when3.start.zone })).day) } : {},
+            ...when3.type === "days" ? { endDate: as2(when3.span.last) } : when3.type === "clock" && when3.end && clockAt(recordedInstant({ ...resolveClock(when3.end), zone: when3.start.zone })).day > when3.start.day ? { endDate: as2(clockAt(recordedInstant({ ...resolveClock(when3.end), zone: when3.start.zone })).day) } : {},
             ...data.reminder?.lead.unit === "minutes" ? { reminderMinutesBefore: data.reminder.lead.value } : {}
           });
         }
-        if (data.end === "state" && !data.repeat) workItems.push({ ...common, id: as(row.id), kind: "goal", ...data.status.state === "reached" ? { completedAt: iso(data.status.at.milliseconds) } : {} });
+        if (data.end === "state" && !data.repeat) workItems.push({ ...common, id: as2(row.id), kind: "goal", ...data.status.state === "reached" ? { completedAt: iso(data.status.at.milliseconds) } : {} });
         else if (!calendar(when3) && !data.repeat) {
-          if (when3?.type === "before-leaving") workItems.push({ ...common, id: as(row.id), kind: "preparation" });
+          if (when3?.type === "before-leaving") workItems.push({ ...common, id: as2(row.id), kind: "preparation" });
           else workItems.push({
             ...common,
-            id: as(row.id),
+            id: as2(row.id),
             kind: "task",
             ...when3?.type === "by-day" ? { dueOnDay: true } : {},
             priority: data.important ? "important" : "normal",
-            ...optional2("note", data.notes),
+            ...optional3("note", data.notes),
             ...arrivalPlace?.kind === "place" ? { arrivalPlace: arrivalPlace.data.name } : {},
             ...arrival ? { dueAt: iso(arrival.milliseconds) } : when3 && intentStart(when3, zone) !== void 0 ? { dueAt: iso(intentStart(when3, zone)) } : {}
           });
@@ -1421,22 +1587,22 @@
         const occurred2 = row.data.occurred;
         if (source2?.kind === "intent" && source2.data.repeat && occurred2) {
           const date = occurred2.type === "day" ? occurred2.day : clockAt({ ...occurred2.at, zone: timeZone(intentZone(source2, records2)) }).day;
-          habitCheckIns.push({ ...base, id: as(row.id), tripId: as(row.owner), habitId: as(source2.id), date: as(date), ...optional2("quantity", row.data.quantity), ...optional2("nominal", row.data.nominal) });
+          habitCheckIns.push({ ...base, id: as2(row.id), tripId: as2(row.owner), habitId: as2(source2.id), date: as2(date), ...optional3("quantity", row.data.quantity), ...optional3("nominal", row.data.nominal) });
         }
         const people = targets(row.id, "with"), placeId = targets(row.id, "at")[0], place = placeId ? byId.get(recordId(placeId)) : void 0;
         const followUp = records2.find((intent) => intent.kind === "intent" && links.some((link2) => link2.from === intent.id && link2.to === row.id && link2.role === "from"));
         for (const person2 of people) encounters.push({
           ...base,
-          id: as(row.id),
-          tripId: as(row.owner),
-          personId: as(person2),
-          personIds: people.map((id2) => as(id2)),
-          ...optional2("occurredAt", occurred2?.type === "instant" ? iso(occurred2.at.milliseconds) : void 0),
-          ...optional2("place", place?.kind === "place" ? place.data.name : void 0),
-          ...optional2("context", row.data.name),
-          ...optional2("notes", row.data.notes),
-          ...optional2("followUpNote", followUp?.kind === "intent" ? followUp.data.name : void 0),
-          ...source2?.kind === "intent" ? { fromPlanId: as(source2.id) } : {}
+          id: as2(row.id),
+          tripId: as2(row.owner),
+          personId: as2(person2),
+          personIds: people.map((id2) => as2(id2)),
+          ...optional3("occurredAt", occurred2?.type === "instant" ? iso(occurred2.at.milliseconds) : void 0),
+          ...optional3("place", place?.kind === "place" ? place.data.name : void 0),
+          ...optional3("context", row.data.name),
+          ...optional3("notes", row.data.notes),
+          ...optional3("followUpNote", followUp?.kind === "intent" ? followUp.data.name : void 0),
+          ...source2?.kind === "intent" ? { fromPlanId: as2(source2.id) } : {}
         });
       }
     }
@@ -1459,13 +1625,13 @@
     if (journey2?.kind !== "journey") throw new ContractError("The journey no longer exists.");
     const zone = journey2.data.zone;
     const newPlaces = /* @__PURE__ */ new Map();
-    const place = (name2) => {
-      if (!name2?.trim()) return [];
-      const match = [...b.byId.values()].find((row) => row.kind === "place" && row.data.name.toLocaleLowerCase() === name2.trim().toLocaleLowerCase());
+    const place = (name3) => {
+      if (!name3?.trim()) return [];
+      const match = [...b.byId.values()].find((row) => row.kind === "place" && row.data.name.toLocaleLowerCase() === name3.trim().toLocaleLowerCase());
       if (match) return [match.id];
-      const key3 = name2.trim().toLocaleLowerCase(), placeId = newPlaces.get(key3) ?? uuid7();
+      const key3 = name3.trim().toLocaleLowerCase(), placeId = newPlaces.get(key3) ?? uuid7();
       if (!newPlaces.has(key3)) {
-        b.save(placeId, "place", { name: name2.trim(), aliases: [] }, void 0);
+        b.save(placeId, "place", { name: name3.trim(), aliases: [] }, void 0);
         newPlaces.set(key3, placeId);
       }
       return [placeId];
@@ -1478,13 +1644,13 @@
       if (rule.type === "schedule") {
         if (!check.nominal || (check.quantity ?? 1) !== 1 || !occurrences(rule, anchor, { first: date, last: date }, journey2.data.dates).some((item2) => item2.key === occurrenceKey(check.nominal))) throw new ContractError("Choose an occurrence scheduled on this day.");
       } else if (check.nominal || !quotaSpan(rule, anchor, date, journey2.data.dates)) throw new ContractError("This keeping is outside its quota period.");
-      b.save(id2, "moment", { name: source2.data.name, occurred: { type: "day", day: check.date }, ...optional2("quantity", check.quantity), ...check.nominal ? { nominal: check.nominal, nominalIntent: source2.id } : {} }, check.revision, owner);
+      b.save(id2, "moment", { name: source2.data.name, occurred: { type: "day", day: check.date }, ...optional3("quantity", check.quantity), ...check.nominal ? { nominal: check.nominal, nominalIntent: source2.id } : {} }, check.revision, owner);
       b.relationship(id2, "from", [source2.id]);
       return true;
     }
     if (operation.storeName === "encounters") {
       const meeting2 = value;
-      b.save(id2, "moment", { ...previous?.kind === "moment" ? { ...optional2("nominal", previous.data.nominal), ...optional2("nominalIntent", previous.data.nominalIntent), ...optional2("quantity", previous.data.quantity), ...optional2("occurred", previous.data.occurred) } : {}, ...optional2("name", meeting2.context), ...optional2("notes", meeting2.notes), ...meeting2.occurredAt ? { occurred: { type: "instant", at: { milliseconds: Date.parse(meeting2.occurredAt), zone } } } : {} }, meeting2.revision, owner);
+      b.save(id2, "moment", { ...previous?.kind === "moment" ? { ...optional3("nominal", previous.data.nominal), ...optional3("nominalIntent", previous.data.nominalIntent), ...optional3("quantity", previous.data.quantity), ...optional3("occurred", previous.data.occurred) } : {}, ...optional3("name", meeting2.context), ...optional3("notes", meeting2.notes), ...meeting2.occurredAt ? { occurred: { type: "instant", at: { milliseconds: Date.parse(meeting2.occurredAt), zone } } } : {} }, meeting2.revision, owner);
       b.relationship(id2, "with", meeting2.personIds ?? [meeting2.personId]);
       b.relationship(id2, "at", place(meeting2.place));
       b.relationship(id2, "from", meeting2.fromPlanId ? [meeting2.fromPlanId] : []);
@@ -1523,9 +1689,19 @@
         }
         const reminder2 = projected && plan.reminderMinutesBefore === projected.reminderMinutesBefore ? data.reminder : plan.reminderMinutesBefore === void 0 ? void 0 : { lead: { unit: "minutes", value: plan.reminderMinutesBefore } };
         data = intentData({ ...data, when: when3, rhythmStart: void 0, ...data.repeat && when3.type !== "clock" ? { zone: start.zone } : { zone: void 0 }, notes: plan.notes, reminder: reminder2, status: data.repeat ? data.status : status });
+        for (const link2 of b.snapshot.links) if (!link2.deleted && link2.to === id2 && link2.role === "for" && b.byId.get(recordId(link2.from))?.kind === "money" && !plan.expenseIds.includes(as2(link2.from))) {
+          b.removeLinks.push({ from: link2.from, role: link2.role, to: link2.to });
+          const source2 = b.byId.get(recordId(link2.from));
+          if (source2) b.expect.set(source2.id, source2.revision);
+        }
+        for (const expense2 of plan.expenseIds) {
+          const source2 = b.byId.get(recordId(expense2));
+          if (source2) b.expect.set(source2.id, source2.revision);
+          b.putLinks.push({ from: recordId(expense2), role: "for", to: id2 });
+        }
         b.relationship(id2, "with", plan.personIds);
         b.relationship(id2, "at", place(plan.location));
-        for (const link2 of b.snapshot.links) if (!link2.deleted && link2.to === id2 && link2.role === "for" && b.byId.get(recordId(link2.from))?.kind === "document" && !plan.documentIds.includes(as(link2.from))) {
+        for (const link2 of b.snapshot.links) if (!link2.deleted && link2.to === id2 && link2.role === "for" && b.byId.get(recordId(link2.from))?.kind === "document" && !plan.documentIds.includes(as2(link2.from))) {
           b.removeLinks.push({ from: link2.from, role: link2.role, to: link2.to });
           const source2 = b.byId.get(recordId(link2.from));
           if (source2) b.expect.set(source2.id, source2.revision);
@@ -1566,11 +1742,11 @@
   }
 
   // src/data/library-model.ts
-  var LIBRARY_COLLECTIONS = [LEGACY_STORES.trips, LEGACY_STORES.items, LEGACY_STORES.people, LEGACY_STORES.places, LEGACY_STORES.documents, LEGACY_STORES.expenseCategories, LEGACY_STORES.tripMoneySettings, LEGACY_STORES.tripItems, LEGACY_STORES.tripWhereabouts, ...INTENT_COLLECTIONS];
-  var isLibraryCollection = (name2) => LIBRARY_COLLECTIONS.includes(name2);
-  var libraryName = (name2) => name2.trim().replace(/\s+/g, " ").toLocaleLowerCase();
+  var LIBRARY_COLLECTIONS = [LEGACY_STORES.trips, LEGACY_STORES.items, LEGACY_STORES.people, LEGACY_STORES.places, LEGACY_STORES.documents, LEGACY_STORES.expenseCategories, LEGACY_STORES.tripMoneySettings, LEGACY_STORES.tripItems, LEGACY_STORES.tripWhereabouts, ...INTENT_COLLECTIONS, ...MONEY_COLLECTIONS];
+  var isLibraryCollection = (name3) => LIBRARY_COLLECTIONS.includes(name3);
+  var libraryName = (name3) => name3.trim().replace(/\s+/g, " ").toLocaleLowerCase();
   var idAs = (id2) => id2;
-  var optional3 = (key3, value) => value === void 0 ? {} : { [key3]: value };
+  var optional4 = (key3, value) => value === void 0 ? {} : { [key3]: value };
   var metadata = (record) => ({ createdAt: new Date(record.createdAt.milliseconds).toISOString(), updatedAt: new Date(record.stamp.wall).toISOString(), revision: record.revision });
   function overallBudget(records2, links, owner) {
     return records2.find((record) => record.kind === "budget" && record.owner === owner && record.data.span === void 0 && !links.some((link2) => !link2.deleted && link2.from === record.id && link2.role === "in"));
@@ -1585,16 +1761,17 @@
       const base = metadata(record);
       switch (record.kind) {
         case "journey": {
-          trips.push({ ...base, id: idAs(record.id), name: record.data.name, kind: record.data.stay === "long" ? "extended" : "short", ...record.data.dates ? { startDate: idAs(record.data.dates.first), endDate: idAs(record.data.dates.last) } : {}, timeZone: idAs(record.data.zone), ...optional3("parentId", target(record.id, "in")), ...optional3("landscape", record.data.landscape), rates: record.data.rates });
+          trips.push({ ...base, id: idAs(record.id), name: record.data.name, kind: record.data.stay === "long" ? "extended" : "short", ...record.data.dates ? { startDate: idAs(record.data.dates.first), endDate: idAs(record.data.dates.last) } : {}, timeZone: idAs(record.data.zone), ...optional4("parentId", target(record.id, "in")), ...optional4("landscape", record.data.landscape), rates: record.data.rates });
           const trails = records2.filter((row) => row.kind === "trail" && row.owner === record.id);
           const latest = trails.flatMap((row) => unpackTrail(row.data.day, row.data.points).slice(-1).map((point) => ({ point, zone: row.data.zone }))).sort((a, b) => b.point.milliseconds - a.point.milliseconds)[0];
-          if (latest || record.data.landscape) tripWhereabouts.push({ ...base, tripId: idAs(record.id), ...optional3("landscape", record.data.landscape), ...latest ? { latitude: latest.point.latitude, longitude: latest.point.longitude, accuracy: latest.point.accuracy, seenAt: new Date(latest.point.milliseconds).toISOString(), timeZone: idAs(latest.zone) } : {} });
+          if (latest || record.data.landscape) tripWhereabouts.push({ ...base, tripId: idAs(record.id), ...optional4("landscape", record.data.landscape), ...latest ? { latitude: latest.point.latitude, longitude: latest.point.longitude, accuracy: latest.point.accuracy, seenAt: new Date(latest.point.milliseconds).toISOString(), timeZone: idAs(latest.zone) } : {} });
           const budget = overallBudget(records2, links, record.id);
           tripMoneySettings.push({
             ...base,
             tripId: idAs(record.id),
             currency: idAs(record.data.currency),
-            ...budget ? { budgetAmount: Number(amountToDecimal(budget.data.limit)), budgetId: budget.id, budgetRevision: budget.revision } : {}
+            rates: record.data.rates,
+            ...budget ? { budgetAmount: Number(amountToDecimal(budget.data.limit)), budgetLimit: budget.data.limit, budgetId: budget.id, budgetRevision: budget.revision } : {}
           });
           break;
         }
@@ -1624,14 +1801,14 @@
             quantity: record.data.quantity,
             acquiredDuringTrip: record.data.acquired,
             ...record.data.condition.state === "lost" ? { previousState: state(record.data.condition.previous) } : {},
-            ...optional3("bagId", bagId),
+            ...optional4("bagId", bagId),
             ...thing2?.kind === "thing" ? { bag: thing2.data.name } : {},
-            ...optional3("placeId", target(record.id, "at")),
-            ...optional3("personId", target(record.id, "with")),
+            ...optional4("placeId", target(record.id, "at")),
+            ...optional4("personId", target(record.id, "with")),
             intentIds: links.filter((link2) => link2.from === record.id && link2.role === "for").map((link2) => link2.to),
-            ...optional3("location", record.data.spot),
-            ...optional3("notes", record.data.notes),
-            ...optional3("position", record.data.order),
+            ...optional4("location", record.data.spot),
+            ...optional4("notes", record.data.notes),
+            ...optional4("position", record.data.order),
             ...record.data.maybe ? { maybe: true } : {},
             ...record.data.toGet ? { toGet: true } : {}
           });
@@ -1639,7 +1816,7 @@
         }
         case "person": {
           const first = (kind) => record.data.contacts.find((contact2) => contact2.kind === kind)?.value;
-          people.push({ ...base, id: idAs(record.id), name: record.data.name, ...optional3("phone", first("phone")), ...optional3("email", first("email")), ...optional3("socialLink", first("link")), ...optional3("otherContact", first("other")), ...optional3("notes", record.data.notes) });
+          people.push({ ...base, id: idAs(record.id), name: record.data.name, ...optional4("phone", first("phone")), ...optional4("email", first("email")), ...optional4("socialLink", first("link")), ...optional4("otherContact", first("other")), ...optional4("notes", record.data.notes) });
           break;
         }
         case "place":
@@ -1649,13 +1826,13 @@
           expenseCategories.push({ ...base, id: idAs(record.id), name: record.data.name });
           break;
         case "document": {
-          const details = { ...base, id: idAs(record.id), title: record.data.name, kind: record.data.type, ...optional3("referenceNumber", record.data.number), ...optional3("externalUrl", record.data.url), ...optional3("notes", record.data.notes) };
+          const details = { ...base, id: idAs(record.id), title: record.data.name, kind: record.data.type, ...optional4("referenceNumber", record.data.number), ...optional4("externalUrl", record.data.url), ...optional4("notes", record.data.notes) };
           documents.push(record.owner ? { ...details, reusable: false, tripId: idAs(record.owner) } : { ...details, reusable: true });
           break;
         }
       }
     }
-    return Object.freeze({ trips, items, people, places, documents, expenseCategories, tripMoneySettings, tripItems, tripWhereabouts, ...projectIntents(snapshot) });
+    return Object.freeze({ trips, items, people, places, documents, expenseCategories, tripMoneySettings, tripItems, tripWhereabouts, ...projectIntents(snapshot), ...projectMoney(snapshot) });
   }
   function libraryAction(snapshot, operations) {
     const live = snapshot.records.filter(isLive), byId = new Map(live.map((record) => [record.id, record]));
@@ -1694,6 +1871,7 @@
       return id2;
     };
     for (const operation of operations) {
+      if (writeMoneyCollection(operation, { snapshot, byId, save, relationship, putLinks, removeLinks, remove, expect, transitions })) continue;
       if (writeIntentCollection(operation, { snapshot, byId, save, relationship, putLinks, removeLinks, remove, expect, transitions })) continue;
       if (operation.kind === "delete") {
         if (operation.storeName === LEGACY_STORES.tripMoneySettings || operation.storeName === LEGACY_STORES.tripWhereabouts) throw new ContractError("Journey money settings cannot be deleted independently of their journey.");
@@ -1720,7 +1898,7 @@
           }
         } else {
           const id3 = budget?.id ?? uuid7();
-          save(id3, "budget", { limit: amountFromDecimal(String(settings2.budgetAmount), settings2.currency) }, settings2.budgetRevision, owner);
+          save(id3, "budget", { limit: settings2.budgetLimit ?? amountFromDecimal(String(settings2.budgetAmount), settings2.currency) }, settings2.budgetRevision, owner);
         }
         continue;
       }
@@ -1737,7 +1915,7 @@
           const item = value, state = (value2) => value2 === "return-packed" ? "packed-for-home" : value2;
           const old = previous?.kind === "carried" ? previous : void 0;
           const condition = item.state === "lost" ? { state: "lost", previous: old?.data.condition.state === "lost" ? old.data.condition.previous : state(old?.data.condition.state ?? item.previousState ?? "need") } : { state: state(item.state) };
-          save(id2, "carried", { thing: item.itemId, condition, quantity: item.quantity, maybe: item.maybe === true, toGet: item.toGet === true, acquired: item.acquiredDuringTrip, ...optional3("spot", item.location), ...optional3("notes", item.notes), order: item.position ?? old?.data.order ?? orderFor(item.tripId) }, item.revision, recordId(item.tripId));
+          save(id2, "carried", { thing: item.itemId, condition, quantity: item.quantity, maybe: item.maybe === true, toGet: item.toGet === true, acquired: item.acquiredDuringTrip, ...optional4("spot", item.location), ...optional4("notes", item.notes), order: item.position ?? old?.data.order ?? orderFor(item.tripId) }, item.revision, recordId(item.tripId));
           if (old && JSON.stringify(old.data.condition) !== JSON.stringify(condition)) transitions.push(id2);
           const bag = bagFor(item);
           relationship(id2, "in", bag ? [bag] : []);
@@ -1750,12 +1928,12 @@
           const item = value;
           save(id2, "thing", { ...previous?.kind === "thing" ? previous.data : { aliases: [] }, name: item.name, essential: item.essential === true, quantity: item.defaultQuantity ?? 1 }, item.revision);
           if (item.groupId && item.groupRevision) expect.set(recordId(item.groupId), item.groupRevision);
-          const name2 = item.category.trim() || "Miscellaneous", key3 = libraryName(name2);
+          const name3 = item.category.trim() || "Miscellaneous", key3 = libraryName(name3);
           let group = groups2.get(key3);
           if (!group) {
-            group = { id: uuid7(), name: name2 };
+            group = { id: uuid7(), name: name3 };
             groups2.set(key3, group);
-            save(group.id, "group", { name: name2 }, void 0);
+            save(group.id, "group", { name: name3 }, void 0);
           }
           putLinks.push({ from: id2, role: "in", to: group.id, ...item.guessed ? { suggested: true } : {} });
           break;
@@ -1770,7 +1948,7 @@
             } else if (at >= 0) contacts[at] = { ...contacts[at], kind, value: next };
             else contacts.push({ kind, value: next });
           }
-          save(id2, "person", { name: person2.name, aliases: old.aliases, contacts, ...optional3("notes", person2.notes) }, person2.revision);
+          save(id2, "person", { name: person2.name, aliases: old.aliases, contacts, ...optional4("notes", person2.notes) }, person2.revision);
           break;
         }
         case LEGACY_STORES.places:
@@ -1781,7 +1959,7 @@
           break;
         case LEGACY_STORES.documents: {
           const document2 = value, old = previous?.kind === "document" ? previous.data : void 0;
-          save(id2, "document", { name: document2.title, type: document2.kind, ...optional3("number", document2.referenceNumber), ...optional3("url", document2.externalUrl), ...optional3("notes", document2.notes), ...optional3("expires", old?.expires), ...optional3("reminderDays", old?.reminderDays) }, document2.revision, document2.reusable ? void 0 : recordId(document2.tripId));
+          save(id2, "document", { name: document2.title, type: document2.kind, ...optional4("number", document2.referenceNumber), ...optional4("url", document2.externalUrl), ...optional4("notes", document2.notes), ...optional4("expires", old?.expires), ...optional4("reminderDays", old?.reminderDays) }, document2.revision, document2.reusable ? void 0 : recordId(document2.tripId));
           if (document2.reusable && previous?.kind === "document" && previous.owner) {
             const journey2 = byId.get(previous.owner);
             expect.set(journey2.id, journey2.revision);
@@ -1796,7 +1974,7 @@
 
   // src/data/schema.ts
   var DATABASE_NAME = STORAGE.database;
-  var DATABASE_VERSION = 22;
+  var DATABASE_VERSION = 23;
   var DATA_LIMITS = Object.freeze({
     moneyAmount: 1e12,
     tripItemQuantity: 9999
@@ -1808,7 +1986,7 @@
       (store) => store !== STORES.appMeta
     )
   );
-  var USER_STORES = Object.freeze(USER_COLLECTIONS.filter((name2) => !isLibraryCollection(name2)));
+  var USER_STORES = Object.freeze(USER_COLLECTIONS.filter((name3) => !isLibraryCollection(name3)));
   var STORE_DEFINITIONS = [
     { name: STORES.inboxItems, options: { keyPath: "id" } },
     { name: STORES.corrections, options: { keyPath: "id" } },
@@ -1819,31 +1997,6 @@
       indexes: [
         { name: "byTripId", keyPath: "tripId" },
         { name: "byPlaceId", keyPath: "placeId" }
-      ]
-    },
-    {
-      name: STORES.categoryBudgets,
-      options: { keyPath: "id" },
-      indexes: [
-        { name: "byTripId", keyPath: "tripId" },
-        { name: "byCategoryId", keyPath: "categoryId" },
-        { name: "byTripAndCategory", keyPath: ["tripId", "categoryId"], options: { unique: true } }
-      ]
-    },
-    {
-      name: STORES.expenses,
-      options: { keyPath: "id" },
-      indexes: [
-        { name: "byTripId", keyPath: "tripId" },
-        { name: "byCategoryId", keyPath: "categoryId" }
-      ]
-    },
-    {
-      name: STORES.payables,
-      options: { keyPath: "id" },
-      indexes: [
-        { name: "byTripId", keyPath: "tripId" },
-        { name: "byCategoryId", keyPath: "categoryId" }
       ]
     },
     { name: STORES.appMeta, options: { keyPath: "key" } }
@@ -1863,17 +2016,11 @@
     }
   }
   function ensureCurrentSchema(database, transaction) {
-    for (const name2 of LIBRARY_COLLECTIONS) if (database.objectStoreNames.contains(name2)) database.deleteObjectStore(name2);
+    for (const name3 of LIBRARY_COLLECTIONS) if (database.objectStoreNames.contains(name3)) database.deleteObjectStore(name3);
     for (const definition of STORE_DEFINITIONS) {
       ensureStore(database, transaction, definition);
     }
     ensureGraphSchema(database, transaction);
-  }
-
-  // src/domain/graph/moments.ts
-  async function checkMomentIdentity(value) {
-    const data = momentData(value.data);
-    if (data.nominal && data.nominalIntent && await occurrenceId(data.nominalIntent, data.nominal) !== recordId(value.id)) throw new ContractError("The kept occurrence has an invalid semantic identity.");
   }
 
   // src/data/integrity.ts
@@ -1900,7 +2047,6 @@
       requiredWhen: (record) => record.reusable === false
     },
     { name: "itineraryEvents.documentIds[]→documents.id", fromStore: STORES.itineraryEvents, fromField: "documentIds", toStore: STORES.documents, toField: "id", array: true },
-    { name: "itineraryEvents.expenseIds[]→expenses.id", fromStore: STORES.itineraryEvents, fromField: "expenseIds", toStore: STORES.expenses, toField: "id", array: true },
     { name: "journalEntries.tripId→trips.id", fromStore: STORES.journalEntries, fromField: "tripId", toStore: STORES.trips, toField: "id" },
     { name: "placeVisits.tripId→trips.id", fromStore: STORES.placeVisits, fromField: "tripId", toStore: STORES.trips, toField: "id" },
     { name: "placeVisits.placeId→places.id", fromStore: STORES.placeVisits, fromField: "placeId", toStore: STORES.places, toField: "id" },
@@ -1912,21 +2058,19 @@
     { name: "expenses.categoryId→expenseCategories.id", fromStore: STORES.expenses, fromField: "categoryId", toStore: STORES.expenseCategories, toField: "id", optional: true },
     { name: "payables.tripId→trips.id", fromStore: STORES.payables, fromField: "tripId", toStore: STORES.trips, toField: "id" },
     { name: "payables.categoryId→expenseCategories.id", fromStore: STORES.payables, fromField: "categoryId", toStore: STORES.expenseCategories, toField: "id", optional: true },
-    { name: "payables.expenseId→expenses.id", fromStore: STORES.payables, fromField: "expenseId", toStore: STORES.expenses, toField: "id", optional: true },
     { name: "workItems.tripId→trips.id", fromStore: STORES.workItems, fromField: "tripId", toStore: STORES.trips, toField: "id" }
   ]);
   var UNIQUE_INTEGRITY_CONSTRAINTS = Object.freeze([
-    { name: "tripItems.tripId+itemId", store: STORES.tripItems, fields: ["tripId", "itemId"] },
-    { name: "categoryBudgets.tripId+categoryId", store: STORES.categoryBudgets, fields: ["tripId", "categoryId"] }
+    { name: "tripItems.tripId+itemId", store: STORES.tripItems, fields: ["tripId", "itemId"] }
   ]);
   var labelKey = (value) => typeof value === "string" ? value.trim().replace(/\s+/g, " ").toLocaleLowerCase() : "";
   function analyzeIntegrity(data = {}) {
     const counts = {};
     const details = [];
-    const add = (name2, recordId2, value, reason) => {
-      counts[name2] = (counts[name2] ?? 0) + 1;
+    const add = (name3, recordId2, value, reason) => {
+      counts[name3] = (counts[name3] ?? 0) + 1;
       details.push({
-        relationship: name2,
+        relationship: name3,
         recordId: recordId2 ?? null,
         value,
         reason
@@ -1975,16 +2119,16 @@
         seen.add(key3);
       }
     }
-    const checkCanonicalLabels = (name2, source2, keyFor) => {
+    const checkCanonicalLabels = (name3, source2, keyFor) => {
       const seen = /* @__PURE__ */ new Set();
-      counts[name2] = 0;
+      counts[name3] = 0;
       for (const record of source2) {
         const key3 = keyFor(record);
         if (!key3) {
           continue;
         }
         if (seen.has(key3)) {
-          add(name2, record.id, key3, "duplicate-canonical-label");
+          add(name3, record.id, key3, "duplicate-canonical-label");
         }
         seen.add(key3);
       }
@@ -2067,7 +2211,6 @@
       }
     }
     counts["itineraryEvents.documentTripConsistency"] = 0;
-    counts["itineraryEvents.expenseTripConsistency"] = 0;
     for (const event of records(data, STORES.itineraryEvents)) {
       for (const documentId of Array.isArray(event.documentIds) ? event.documentIds : []) {
         const document2 = maps[STORES.documents].get(documentId);
@@ -2080,32 +2223,6 @@
           );
         }
       }
-      for (const expenseId of Array.isArray(event.expenseIds) ? event.expenseIds : []) {
-        const expense2 = maps[STORES.expenses].get(expenseId);
-        if (expense2 && expense2.tripId !== event.tripId) {
-          add(
-            "itineraryEvents.expenseTripConsistency",
-            event.id,
-            expenseId,
-            "cross-trip-reference"
-          );
-        }
-      }
-    }
-    counts["payables.expenseTripConsistency"] = 0;
-    for (const payable of records(data, STORES.payables)) {
-      if (!payable.expenseId) {
-        continue;
-      }
-      const expense2 = maps[STORES.expenses].get(payable.expenseId);
-      if (expense2 && expense2.tripId !== payable.tripId) {
-        add(
-          "payables.expenseTripConsistency",
-          payable.id,
-          payable.expenseId,
-          "cross-trip-reference"
-        );
-      }
     }
     return {
       total: details.length,
@@ -2116,7 +2233,7 @@
 
   // src/data/library-integrity.ts
   function featureResult(rows3, writes) {
-    const data = Object.fromEntries(USER_STORES.map((name2) => [name2, [...rows3[name2] ?? []]]));
+    const data = Object.fromEntries(USER_STORES.map((name3) => [name3, [...rows3[name3] ?? []]]));
     for (const write2 of writes) {
       if (isLibraryCollection(write2.storeName) || !data[write2.storeName]) throw new ContractError("A feature write must name a remaining physical store.");
       const key3 = write2.kind === "put" ? "id" in write2.record ? write2.record.id : "tripId" in write2.record ? write2.record.tripId : void 0 : write2.key;
@@ -2131,17 +2248,11 @@
     if (integrity.total) throw new ContractError(`The edit would break a relationship: ${integrity.details[0].relationship}.`);
     for (const journey2 of graph.records.filter(isLive)) if (journey2.kind === "journey") {
       settingValue("defaultCurrency", journey2.data.currency);
+      const previous = before?.records.find((row) => isLive(row) && row.id === journey2.id);
+      if (previous && isLive(previous) && previous.kind === "journey" && previous.data.currency !== journey2.data.currency && previous.data.rates.length) throw new ContractError("Clear the exchange rates before changing the home currency.");
       const budgets = graph.records.filter((record) => isLive(record) && record.kind === "budget" && record.owner === journey2.id && record.data.span === void 0 && !graph.links.some((link2) => !link2.deleted && link2.from === record.id && link2.role === "in"));
       if (budgets.length > 1) throw new ContractError("A journey has at most one overall budget.");
       for (const budget of budgets) if (isLive(budget) && budget.kind === "budget" && budget.data.limit.currency !== journey2.data.currency) throw new ContractError("The overall budget must use the journey currency.");
-      const previous = before?.records.find((record) => isLive(record) && record.id === journey2.id);
-      if (previous && isLive(previous) && previous.kind === "journey" && previous.data.currency !== journey2.data.currency && [STORES.expenses, STORES.payables, STORES.categoryBudgets].some((name2) => (data[name2] ?? []).some((raw) => typeof raw === "object" && raw !== null && "tripId" in raw && raw.tripId === String(journey2.id)))) throw new ContractError("The journey currency cannot change while money records exist.");
-    }
-    for (const value of data[STORES.expenses] ?? []) {
-      const expense2 = value;
-      if (!expense2.intentId) continue;
-      const intent = graph.records.find((row) => row.id === expense2.intentId);
-      if (!intent || !isLive(intent) || intent.kind !== "intent" || intent.owner !== expense2.tripId) throw new ContractError("Spending must refer to an intent in its own journey.");
     }
     const names = /* @__PURE__ */ new Set();
     for (const record of graph.records.filter(isLive)) if (record.kind === "group") {
@@ -2149,19 +2260,6 @@
       if (names.has(key3)) throw new ContractError("A group with that name already exists.");
       names.add(key3);
     }
-  }
-  var MONEY_FEATURES = [STORES.expenses, STORES.payables, STORES.categoryBudgets];
-  function unusedCategories(snapshot, rows3, writes) {
-    const candidates = /* @__PURE__ */ new Set();
-    for (const write2 of writes) {
-      if (!MONEY_FEATURES.includes(write2.storeName)) continue;
-      const id2 = write2.kind === "delete" ? write2.key : "id" in write2.record ? write2.record.id : void 0;
-      const previous = rows3[write2.storeName]?.find((raw) => typeof raw === "object" && raw !== null && "id" in raw && raw.id === id2);
-      if (previous && typeof previous === "object" && "categoryId" in previous && typeof previous.categoryId === "string") candidates.add(previous.categoryId);
-    }
-    if (!candidates.size) return [];
-    const final = featureResult(rows3, writes);
-    return [...candidates].filter((id2) => snapshot.records.some((record) => isLive(record) && record.kind === "category" && record.id === id2) && !snapshot.links.some((link2) => !link2.deleted && (link2.from === id2 || link2.to === id2)) && !MONEY_FEATURES.some((name2) => final[name2].some((row) => row.categoryId === id2))).map((key3) => ({ kind: "delete", storeName: STORES.expenseCategories, key: key3 }));
   }
 
   // src/domain/graph/actions.ts
@@ -2591,10 +2689,10 @@
         }
       };
       try {
-        for (const name2 of names) {
-          const request2 = transaction.objectStore(name2).getAll();
+        for (const name3 of names) {
+          const request2 = transaction.objectStore(name3).getAll();
           request2.onsuccess = () => {
-            rows3[name2] = request2.result;
+            rows3[name3] = request2.result;
             if (--remaining === 0) try {
               result = decide2(rows3, transaction);
             } catch (error) {
@@ -2637,7 +2735,7 @@
       database.onChange((stores, changed2) => {
         if (stores !== "all" && !stores.some((store) => GRAPH_STORE_NAMES.includes(store))) return;
         for (const [key3, entry] of this.reads) {
-          if (stores === "all" || !changed2 || !entry.dependencies || changed2.some((name2) => entry.dependencies.has(name2))) this.reads.delete(key3);
+          if (stores === "all" || !changed2 || !entry.dependencies || changed2.some((name3) => entry.dependencies.has(name3))) this.reads.delete(key3);
         }
       });
     }
@@ -2659,13 +2757,17 @@
       });
       return entry.promise;
     }
-    collection(name2) {
-      const kinds = { items: ["thing", "group"], tripMoneySettings: ["journey", "budget"], tripItems: ["carried", "thing"], tripWhereabouts: ["journey", "trail"], trips: ["journey"], people: ["person"], places: ["place"], documents: ["document"], expenseCategories: ["category"], workItems: ["intent", "journey", "place", "trail"], habits: ["intent", "journey"], habitCheckIns: ["intent", "journey", "moment"], itineraryEvents: ["intent", "journey", "place", "document"], encounters: ["moment", "intent", "journey", "place", "person"] };
-      return this.remembered(`collection:${name2}`, async (database) => {
-        const result = await readLibrary(database, kinds[name2], ["workItems", "habits", "habitCheckIns", "itineraryEvents", "encounters"].includes(name2) ? ["at", "with", "from", "for"] : name2 === "tripItems" ? ["in", "at", "with", "for"] : name2 === "items" || name2 === "tripMoneySettings" || name2 === "trips" ? ["in"] : []);
-        const value = Object.freeze(projectLibrary(result.value)[name2].map((record) => Object.freeze(record)));
+    collection(name3) {
+      const kinds = { expenses: ["money", "journey", "place"], payables: ["money", "journey", "place"], categoryBudgets: ["budget"], items: ["thing", "group"], tripMoneySettings: ["journey", "budget"], tripItems: ["carried", "thing"], tripWhereabouts: ["journey", "trail"], trips: ["journey"], people: ["person"], places: ["place"], documents: ["document"], expenseCategories: ["category"], workItems: ["intent", "journey", "place", "trail"], habits: ["intent", "journey"], habitCheckIns: ["intent", "journey", "moment"], itineraryEvents: ["intent", "journey", "place", "document", "money"], encounters: ["moment", "intent", "journey", "place", "person"] };
+      return this.remembered(`collection:${name3}`, async (database) => {
+        const result = await readLibrary(database, kinds[name3], ["workItems", "habits", "habitCheckIns", "itineraryEvents", "encounters"].includes(name3) ? ["at", "with", "from", "for"] : ["expenses", "payables", "categoryBudgets"].includes(name3) ? ["in", "at", "for"] : name3 === "tripItems" ? ["in", "at", "with", "for"] : name3 === "items" || name3 === "tripMoneySettings" || name3 === "trips" ? ["in"] : []);
+        const value = Object.freeze(projectLibrary(result.value)[name3].map((record) => Object.freeze(record)));
         return { value, dependencies: result.dependencies };
       });
+    }
+    /** Money, budgets, categories and journey rates from one indexed snapshot. */
+    moneyDirectory() {
+      return this.remembered("money:directory", (database) => readLibrary(database, ["money", "budget", "journey", "category", "place"], ["in", "at", "for"]));
     }
     /** Synchronous planning under the same lock and transaction as the graph and remaining features. */
     editFeatures(decide2) {
@@ -2795,7 +2897,7 @@
   };
 
   // src/data/feature-guards.ts
-  var FEATURE_REFERENCE_STORES = [STORAGE.graph.records, STORES.expenses];
+  var FEATURE_REFERENCE_STORES = [STORAGE.graph.records];
   function guardFeatureWrites(transaction, writes, fail) {
     for (const write2 of writes) {
       if (write2.kind !== "put") continue;
@@ -2818,9 +2920,6 @@
       check(value["categoryId"], "category");
       for (const id2 of Array.isArray(value["personIds"]) ? value["personIds"] : []) check(id2, "person");
       for (const id2 of Array.isArray(value["documentIds"]) ? value["documentIds"] : []) check(id2, "document");
-      for (const id2 of Array.isArray(value["expenseIds"]) ? value["expenseIds"] : []) check(id2, "expense", STORES.expenses, true);
-      check(value["intentId"], "intent");
-      check(value["expenseId"], "expense", STORES.expenses, true);
     }
   }
 
@@ -2928,9 +3027,9 @@
         this.channel = new BroadcastChannel(CACHE_CHANNEL);
         this.channel.onmessage = (event) => {
           const data = event.data;
-          if (typeof data === "object" && data !== null && "type" in data && data.type === "graph" && "stores" in data && "dependencies" in data && Array.isArray(data.stores) && data.stores.every((name2) => typeof name2 === "string") && Array.isArray(data.dependencies) && data.dependencies.length <= 2e5 && data.dependencies.every((key3) => typeof key3 === "string")) {
+          if (typeof data === "object" && data !== null && "type" in data && data.type === "graph" && "stores" in data && "dependencies" in data && Array.isArray(data.stores) && data.stores.every((name3) => typeof name3 === "string") && Array.isArray(data.dependencies) && data.dependencies.length <= 2e5 && data.dependencies.every((key3) => typeof key3 === "string")) {
             this.forget(data.stores, false, data.dependencies);
-          } else this.forget(Array.isArray(data) && data.every((name2) => typeof name2 === "string") ? data : "all", false);
+          } else this.forget(Array.isArray(data) && data.every((name3) => typeof name3 === "string") ? data : "all", false);
         };
       } catch {
         this.channel = null;
@@ -2981,10 +3080,6 @@
     async getAll(storeName) {
       if (isLibraryCollection(storeName)) {
         const values = await this.graph.collection(storeName);
-        if (storeName === STORES.itineraryEvents) {
-          const expenses = await this.getAll(STORES.expenses);
-          return values.map((value) => ({ ...value, expenseIds: expenses.filter((expense2) => "id" in value && expense2.intentId === value.id).map((expense2) => expense2.id) }));
-        }
         return [...values];
       }
       const records2 = await this.remembered(storeName, "*", async () => {
@@ -3029,7 +3124,7 @@
       });
     }
     async deleteRecord(storeName, key3) {
-      if (isLibraryCollection(storeName) || MONEY_FEATURES.includes(storeName)) {
+      if (isLibraryCollection(storeName)) {
         await this.commitCollections([{ kind: "delete", storeName, key: key3 }]);
         return;
       }
@@ -3044,7 +3139,7 @@
       if (operations.length === 0) {
         return;
       }
-      if (operations.some((operation) => isLibraryCollection(operation.storeName) || MONEY_FEATURES.includes(operation.storeName))) {
+      if (operations.some((operation) => isLibraryCollection(operation.storeName))) {
         await this.commitCollections(operations);
         return;
       }
@@ -3053,38 +3148,10 @@
     async commitCollections(operations) {
       const detached = detachGraphAction(operations);
       for (const write2 of detached) if (write2.kind === "put" && write2.storeName === STORES.habitCheckIns && "habitId" in write2.record && write2.record.nominal) await checkMomentIdentity({ id: write2.record.id, data: { nominal: write2.record.nominal, nominalIntent: write2.record.habitId } });
-      return this.graph.editFeatures((snapshot, rows3) => {
+      return this.graph.editFeatures((snapshot) => {
         const writes = [...detached.filter((write2) => !isLibraryCollection(write2.storeName))];
-        for (const edit of detached) if (edit.storeName === STORES.itineraryEvents) {
-          const id2 = edit.kind === "delete" ? edit.key : "id" in edit.record ? edit.record.id : void 0;
-          const selected = edit.kind === "put" && "expenseIds" in edit.record ? edit.record.expenseIds : [];
-          const costs = rows3[STORES.expenses];
-          for (const cost of costs) if (cost.intentId === id2 || selected.includes(cost.id)) {
-            if (writes.some((write2) => write2.storeName === STORES.expenses && (write2.kind === "delete" ? write2.key : "id" in write2.record ? write2.record.id : void 0) === cost.id)) continue;
-            const { intentId: _old, ...rest } = cost;
-            writes.push({ kind: "put", storeName: STORES.expenses, record: { ...rest, ...selected.includes(cost.id) ? { intentId: id2 } : {} } });
-          }
-        }
         const library2 = detached.filter((write2) => isLibraryCollection(write2.storeName));
-        return { action: libraryAction(snapshot, [...library2, ...unusedCategories(snapshot, rows3, writes)]), writes };
-      });
-    }
-    async restoreCollections(operations) {
-      const detached = detachGraphAction(operations);
-      await this.graph.editFeatures((snapshot) => {
-        const library2 = detached.filter((write3) => isLibraryCollection(write3.storeName));
-        const restored = library2.filter((write3) => {
-          if (write3.kind !== "put" || !("id" in write3.record)) return false;
-          const id2 = String(write3.record.id);
-          return snapshot.records.some((record2) => record2.id === id2 && !isLive(record2));
-        });
-        if (!restored.length) return { action: libraryAction(snapshot, library2), writes: detached.filter((write3) => !isLibraryCollection(write3.storeName)) };
-        const write2 = restored[0];
-        if (restored.length !== 1 || library2.length !== 1 || write2.kind !== "put" || write2.storeName !== STORES.expenseCategories || !("id" in write2.record)) throw new Error("This restore needs its original graph action.");
-        const record = write2.record, tombstone = snapshot.records.find((row) => row.id === String(record.id));
-        const deletion = snapshot.events.find((event) => event.records.some((delta) => delta.after.id === String(record.id) && JSON.stringify(delta.after) === JSON.stringify(tombstone) && delta.before && isLive(delta.before) && delta.before.kind === "category" && "name" in record && delta.before.data.name === record.name && JSON.stringify(delta.before.revision) === JSON.stringify(record.revision)));
-        if (!deletion) throw new Error("The category changed since it was removed.");
-        return { undo: deletion.id, writes: detached.filter((write3) => !isLibraryCollection(write3.storeName)) };
+        return { action: libraryAction(snapshot, [...library2]), writes };
       });
     }
     async writeAtomicallyNow(operations) {
@@ -3190,6 +3257,119 @@
       });
     }
   };
+
+  // src/data/money.ts
+  var MoneyRepository = class {
+    constructor(database) {
+      this.database = database;
+    }
+    async catalog(tripId) {
+      const graph = await this.database.graph.moneyDirectory(), views = projectLibrary(graph);
+      const moneySettings = views.tripMoneySettings.find((row) => row.tripId === tripId), trip = views.trips.find((row) => row.id === tripId);
+      if (!moneySettings || !trip) throw new ContractError("The journey no longer exists.");
+      return {
+        tripId,
+        moneySettings,
+        trip,
+        defaultCurrency: moneySettings.currency,
+        expenseCategories: [...views.expenseCategories],
+        categoryBudgets: views.categoryBudgets.filter((row) => row.tripId === tripId),
+        expenses: views.expenses.filter((row) => row.tripId === tripId),
+        payables: views.payables.filter((row) => row.tripId === tripId),
+        budgets: graph.records.filter((row) => row.kind === "budget" && row.owner === String(tripId))
+      };
+    }
+    expense(id2) {
+      return this.database.getRecord("expenses", id2);
+    }
+    payable(id2) {
+      return this.database.getRecord("payables", id2);
+    }
+    async get(id2) {
+      const result = await this.database.graph.related(recordId(id2));
+      return result.record;
+    }
+    async save(kind, data, options) {
+      const id2 = options.id ? recordId(options.id) : uuid7();
+      const result = await this.database.graph.editFeatures((snapshot) => {
+        const previous = snapshot.records.find((row) => row.id === id2), records2 = snapshot.records.filter(isLive);
+        if (previous && (!isLive(previous) || previous.kind !== kind)) throw new ContractError("This money record changed or was removed.");
+        const expect = [{ id: id2, revision: options.revision ?? null }];
+        const put = [{ id: id2, kind, inbox: previous && isLive(previous) ? previous.inbox : false, ...options.owner ? { owner: recordId(options.owner) } : {}, data }];
+        const putLinks = [], removeLinks = [];
+        const replace = (role, targets) => {
+          for (const link2 of snapshot.links) if (!link2.deleted && link2.from === id2 && link2.role === role && !targets.includes(link2.to)) removeLinks.push({ from: id2, role, to: link2.to });
+          for (const to of targets) putLinks.push({ from: id2, role, to: recordId(to) });
+        };
+        const named2 = (kind2, name3) => {
+          if (!name3?.trim()) return [];
+          const found = records2.find((row) => row.kind === kind2 && libraryName(row.data.name) === libraryName(name3));
+          if (found) return [found.id];
+          const newId = uuid7();
+          expect.push({ id: newId, revision: null });
+          put.push({ id: newId, kind: kind2, inbox: false, data: { name: name3.trim(), ...kind2 === "place" ? { aliases: [] } : {} } });
+          return [newId];
+        };
+        const links = options.links;
+        if (links && "categoryName" in links) replace("in", named2("category", links.categoryName));
+        if (links && "placeName" in links) replace("at", named2("place", links.placeName));
+        if (links && "forId" in links) replace("for", links.forId ? [links.forId] : []);
+        if (links?.people) replace("with", links.people);
+        if (links?.about) replace("about", links.about);
+        const changed2 = kind === "money" && previous && isLive(previous) && previous.kind === "money" && "value" in data && previous.data.value.state !== data.value.state;
+        return { writes: [], action: { put, expect, putLinks, removeLinks, transitions: changed2 ? [id2] : [] } };
+      });
+      return { id: id2, eventId: result.event?.id };
+    }
+    async remove(id2, revision2) {
+      return (await this.database.graph.commit({ expect: [{ id: id2, revision: revision2 }], remove: [id2] })).event?.id;
+    }
+    undo(id2) {
+      return this.database.graph.undo(id2);
+    }
+    async saveSettings(tripId, currency2, limit, expected) {
+      return this.database.graph.editFeatures((snapshot) => {
+        const settings2 = projectLibrary(snapshot).tripMoneySettings.find((row) => row.tripId === tripId);
+        if (!settings2) throw new ContractError("The journey no longer exists.");
+        if (expected && (JSON.stringify(expected.revision) !== JSON.stringify(settings2.revision) || expected.budgetId !== settings2.budgetId || JSON.stringify(expected.budgetRevision) !== JSON.stringify(settings2.budgetRevision))) throw new ContractError("The money settings changed. Open them again before saving.");
+        const { budgetAmount: _amount, budgetLimit: _limit, ...rest } = settings2;
+        const record = { ...rest, currency: currency2, ...limit ? { budgetAmount: Number(amountToDecimal(limit)), budgetLimit: limit } : {} };
+        return { writes: [], action: libraryAction(snapshot, [{ kind: "put", storeName: "tripMoneySettings", record }]) };
+      });
+    }
+    async categories() {
+      return this.database.getAll("expenseCategories");
+    }
+    async renameCategory(id2, name3) {
+      const record = await this.get(id2);
+      if (record?.kind !== "category") throw new ContractError("The category no longer exists.");
+      await this.database.graph.commit({ expect: [{ id: id2, revision: record.revision }], put: [{ id: id2, kind: "category", inbox: record.inbox, data: { name: name3 } }] });
+      return (await this.categories()).find((row) => String(row.id) === id2);
+    }
+  };
+
+  // src/data/connected.ts
+  var JsonBackupCodec = class {
+    encode(value) {
+      return JSON.stringify(value, null, 2);
+    }
+    decode(serialized) {
+      return JSON.parse(serialized);
+    }
+  };
+
+  // src/data/records.ts
+  var PersistedRecordAdapters = Object.freeze({
+    toDomain(_store, record) {
+      return record;
+    },
+    toPersisted(_store, record) {
+      return record;
+    },
+    listToDomain(store, records2) {
+      return records2.map((record) => this.toDomain(store, record));
+    }
+  });
 
   // src/data/trails.ts
   var TrailRepository = class {
@@ -3561,140 +3741,6 @@
       });
     }
   };
-  var TripMoneySettingsRepository = class {
-    constructor(database) {
-      this.database = database;
-    }
-    async get(tripId) {
-      const record = await this.database.getRecord(STORES.tripMoneySettings, tripId);
-      return record === void 0 ? void 0 : PersistedRecordAdapters.toDomain(STORES.tripMoneySettings, record);
-    }
-    async save(settings2) {
-      await this.database.putRecord(
-        STORES.tripMoneySettings,
-        PersistedRecordAdapters.toPersisted(STORES.tripMoneySettings, settings2)
-      );
-    }
-    commitMoneyRecord(storeName, record, settings2, category) {
-      const operations = [];
-      if (settings2) {
-        operations.push(persistedPut(STORES.tripMoneySettings, settings2));
-      }
-      if (category) {
-        operations.push(persistedPut(STORES.expenseCategories, category));
-      }
-      operations.push(persistedPut(storeName, record));
-      return this.database.writeAtomically(operations);
-    }
-    saveExpense(settings2, category, expense2) {
-      return this.commitMoneyRecord(STORES.expenses, expense2, settings2, category);
-    }
-    saveCategoryBudget(settings2, category, budget) {
-      return this.commitMoneyRecord(
-        STORES.categoryBudgets,
-        budget,
-        settings2,
-        category
-      );
-    }
-    savePayable(settings2, category, payable) {
-      return this.commitMoneyRecord(STORES.payables, payable, settings2, category);
-    }
-    savePaidExpense(settings2, payable, expense2) {
-      const operations = [];
-      if (settings2) {
-        operations.push(persistedPut(STORES.tripMoneySettings, settings2));
-      }
-      operations.push(
-        persistedPut(STORES.payables, payable),
-        persistedPut(STORES.expenses, expense2)
-      );
-      return this.database.writeAtomically(operations);
-    }
-  };
-  var ExpenseCategoryRepository = class extends EntityRepository {
-    constructor(database) {
-      super(database, STORES.expenseCategories);
-    }
-  };
-  var CategoryBudgetRepository = class extends TripScopedRepository {
-    constructor(database) {
-      super(database, STORES.categoryBudgets);
-    }
-    async listForCategory(categoryId) {
-      return PersistedRecordAdapters.listToDomain(
-        STORES.categoryBudgets,
-        await this.database.getAllFromIndex(
-          STORES.categoryBudgets,
-          "byCategoryId",
-          categoryId
-        )
-      );
-    }
-  };
-  var ExpenseRepository = class extends TripScopedRepository {
-    constructor(database) {
-      super(database, STORES.expenses);
-    }
-    async listForCategory(categoryId) {
-      return PersistedRecordAdapters.listToDomain(
-        STORES.expenses,
-        await this.database.getAllFromIndex(
-          STORES.expenses,
-          "byCategoryId",
-          categoryId
-        )
-      );
-    }
-    /** Spending put back as it was, with its category if that went with it, and its links to plans and payments. */
-    restoreWithReferences(expense2, category, itineraryEvents, payables) {
-      return this.database.restoreCollections([
-        ...category ? [persistedPut(STORES.expenseCategories, category)] : [],
-        persistedPut(STORES.expenses, expense2),
-        ...itineraryEvents.map((event) => persistedPut(STORES.itineraryEvents, event)),
-        ...payables.map((payable) => persistedPut(STORES.payables, payable))
-      ]);
-    }
-    deleteWithReferenceUpdates(id2, itineraryEvents, payables) {
-      return this.database.writeAtomically([
-        { kind: "delete", storeName: STORES.expenses, key: id2 },
-        ...itineraryEvents.map(
-          (event) => persistedPut(STORES.itineraryEvents, event)
-        ),
-        ...payables.map(
-          (payable) => persistedPut(STORES.payables, payable)
-        )
-      ]);
-    }
-  };
-  var PayableRepository = class extends TripScopedRepository {
-    constructor(database) {
-      super(database, STORES.payables);
-    }
-    async listForCategory(categoryId) {
-      return PersistedRecordAdapters.listToDomain(
-        STORES.payables,
-        await this.database.getAllFromIndex(
-          STORES.payables,
-          "byCategoryId",
-          categoryId
-        )
-      );
-    }
-    /** Money to pay put back as it was, with its category if that went with it. */
-    restore(payable, category) {
-      return this.database.restoreCollections([
-        ...category ? [persistedPut(STORES.expenseCategories, category)] : [],
-        persistedPut(STORES.payables, payable)
-      ]);
-    }
-    savePaidWithExpense(payable, expense2) {
-      return this.database.writeAtomically([
-        persistedPut(STORES.expenses, expense2),
-        persistedPut(STORES.payables, payable)
-      ]);
-    }
-  };
   var AppSettingsRepository = class {
     constructor(database) {
       this.database = database;
@@ -3755,7 +3801,7 @@
 
   // src/data/backup.ts
   var BACKUP_FORMAT = "ayana.backup";
-  var BACKUP_FORMAT_VERSION = 5;
+  var BACKUP_FORMAT_VERSION = 6;
   var BackupContract = Object.freeze({
     format: BACKUP_FORMAT,
     formatVersion: BACKUP_FORMAT_VERSION
@@ -3764,18 +3810,13 @@
     [STORES.inboxItems]: { key: "id", required: ["id", "content", "createdAt", "updatedAt"], optional: [] },
     [STORES.corrections]: { key: "id", required: ["id", "text", "kind", "guessed", "createdAt"], optional: [] },
     [STORES.journalEntries]: { key: "id", required: ["id", "tripId", "type", "content", "occurredAt", "createdAt", "updatedAt"], optional: ["pinnedToToday", "importantUntil"] },
-    [STORES.placeVisits]: { key: "id", required: ["id", "tripId", "placeId", "createdAt", "updatedAt"], optional: ["occurredAt", "context", "notes"] },
-    [STORES.categoryBudgets]: { key: "id", required: ["id", "tripId", "categoryId", "amount", "createdAt", "updatedAt"], optional: [] },
-    [STORES.expenses]: { key: "id", required: ["id", "tripId", "amount", "occurredOn", "createdAt", "updatedAt"], optional: ["categoryId", "place", "note", "paymentMethod", "intentId"] },
-    [STORES.payables]: { key: "id", required: ["id", "tripId", "title", "paid", "createdAt", "updatedAt"], optional: ["amount", "categoryId", "dueDate", "notes", "expenseId"] }
+    [STORES.placeVisits]: { key: "id", required: ["id", "tripId", "placeId", "createdAt", "updatedAt"], optional: ["occurredAt", "context", "notes"] }
   });
   var BACKUP_TEXT_LIMITS = Object.freeze({
     [STORES.inboxItems]: { content: 1200 },
     [STORES.corrections]: { text: 1200, kind: 20, guessed: 20 },
     [STORES.journalEntries]: { content: 6e3 },
-    [STORES.placeVisits]: { context: 500, notes: 1500 },
-    [STORES.expenses]: { place: 180, note: 1200, paymentMethod: 100 },
-    [STORES.payables]: { title: 180, notes: 1200 }
+    [STORES.placeVisits]: { context: 500, notes: 1500 }
   });
   var BackupValidationError = class extends Error {
     constructor(message, details = []) {
@@ -3807,17 +3848,10 @@
       return false;
     }
   };
-  var isCurrencyCode = (value) => isText(value) && /^[A-Z]{3}$/.test(value);
-  var isTwoDecimalCurrency = (value) => {
-    if (!isCurrencyCode(value)) {
-      return false;
-    }
+  var isSupportedCurrency = (value) => {
     try {
-      const options = new Intl.NumberFormat("en", {
-        style: "currency",
-        currency: value
-      }).resolvedOptions();
-      return options.minimumFractionDigits === 2 && options.maximumFractionDigits === 2;
+      currency(value);
+      return true;
     } catch {
       return false;
     }
@@ -3847,7 +3881,7 @@
     if (field === "quantity" || field === "defaultQuantity") return Number.isInteger(value) && Number(value) > 0 && Number(value) <= DATA_LIMITS.tripItemQuantity;
     if (field === "reminderMinutesBefore") return [0, 15, 30, 60, 120, 1440].includes(Number(value));
     if (["personIds", "documentIds", "expenseIds"].includes(field)) return isIdArray(value);
-    if (field === "currency") return isTwoDecimalCurrency(value);
+    if (field === "currency") return isSupportedCurrency(value);
     if (field === "kind") {
       return isNonEmptyText(value);
     }
@@ -3928,8 +3962,8 @@
       if (!["system", "light", "dark"].includes(String(value.settings.themePreference))) {
         errors.push("Backup theme preference is invalid.");
       }
-      if (!isTwoDecimalCurrency(value.settings.defaultCurrency)) {
-        errors.push("Backup default currency is invalid for Ayana's two-decimal Money model.");
+      if (!isSupportedCurrency(value.settings.defaultCurrency)) {
+        errors.push("Backup default currency is unsupported.");
       }
       for (const field of Object.keys(value.settings)) {
         if (!["themePreference", "defaultCurrency"].includes(field)) {
@@ -3996,7 +4030,7 @@
     }
     async exportSnapshot() {
       return snapshotTransaction(await this.database.open(), [...USER_STORES, ...GRAPH_STORE_NAMES], "readonly", (rows3) => ({
-        data: Object.fromEntries(USER_STORES.map((name2) => [name2, rows3[name2]])),
+        data: Object.fromEntries(USER_STORES.map((name3) => [name3, rows3[name3]])),
         graph: snapshotFromRows(rows3)
       }));
     }
@@ -4015,15 +4049,15 @@
       await withGraphLock(async () => {
         const database = await this.database.open();
         await snapshotTransaction(database, [...USER_STORES, ...GRAPH_STORE_NAMES], "readwrite", (_rows, transaction) => {
-          for (const name2 of USER_STORES) {
-            const store = transaction.objectStore(name2);
+          for (const name3 of USER_STORES) {
+            const store = transaction.objectStore(name3);
             store.clear();
-            for (const record of data[name2]) store.put(record);
+            for (const record of data[name3]) store.put(record);
           }
-          for (const name2 of GRAPH_STORE_NAMES) {
-            const store = transaction.objectStore(name2);
+          for (const name3 of GRAPH_STORE_NAMES) {
+            const store = transaction.objectStore(name3);
             store.clear();
-            for (const record of checked[name2]) store.put(record);
+            for (const record of checked[name3]) store.put(record);
           }
           transaction.objectStore(GRAPH_STORES.settings).put(installation({ key: STORAGE.installation, device, generation: 0, clock: tickClock(device, Date.now(), void 0, latestStamp(checked)) }));
         });
@@ -4051,8 +4085,8 @@
     });
   }
   var IndexedDbCheckpointRepository = class {
-    constructor(name2 = CHECKPOINT_DATABASE_NAME) {
-      this.name = name2;
+    constructor(name3 = CHECKPOINT_DATABASE_NAME) {
+      this.name = name3;
       this.database = null;
     }
     async save(checkpoint) {
@@ -4158,10 +4192,9 @@
       return await this.get(id2);
     }
     async remove(id2, keepMoments = true) {
-      const result = await this.database.graph.editFeatures((snapshot, rows3) => {
+      const result = await this.database.graph.editFeatures((snapshot) => {
         const row = requireIntent(snapshot, id2), remove = [row, ...keepMoments ? [] : moments(snapshot, id2)];
-        const writes = rows3["expenses"].filter((cost) => cost.intentId === id2).map(({ intentId: _intent, ...cost }) => ({ kind: "put", storeName: "expenses", record: cost }));
-        return { writes, action: { expect: remove.map((row2) => ({ id: row2.id, revision: row2.revision })), remove: remove.map((row2) => row2.id) } };
+        return { writes: [], action: { expect: remove.map((row2) => ({ id: row2.id, revision: row2.revision })), remove: remove.map((row2) => row2.id) } };
       });
       return result.event?.id;
     }
@@ -4221,7 +4254,7 @@
           return value && value >= span.first && value <= span.last;
         });
         if (!satisfied) return { writes: [], action: { expect: inPeriod.map((row2) => ({ id: row2.id, revision: row2.revision })), remove: inPeriod.map((row2) => row2.id) } };
-        const missing = liveRule.type === "quota" ? (liveRule.target ?? 1) - inPeriod.reduce((sum2, moment2) => sum2 + (moment2.data.quantity ?? 1), 0) : 0;
+        const missing = liveRule.type === "quota" ? (liveRule.target ?? 1) - inPeriod.reduce((sum, moment2) => sum + (moment2.data.quantity ?? 1), 0) : 0;
         const candidates = liveRule.type === "schedule" ? identities.filter((item) => !saved.some((moment2) => moment2.id === item.id)).map((item) => ({ id: item.id, quantity: 1, nominal: item.occurrence.nominal })) : missing > 0 ? [{ id: uuid7(), quantity: missing }] : [];
         const restoreIds = new Set(candidates.filter((item) => snapshot.records.some((row2) => row2.id === item.id && !isLive(row2))).map((item) => item.id));
         const undos = /* @__PURE__ */ new Set();
@@ -4306,7 +4339,7 @@
       if (normalized.length > maxLength)
         throw makeError(longMessage);
       return normalized;
-    }, optional5 = function(value, maxLength, longMessage, makeError, collapseWhitespace = true) {
+    }, optional7 = function(value, maxLength, longMessage, makeError, collapseWhitespace = true) {
       const trimmed = value?.trim() ?? "";
       const normalized = collapseWhitespace ? trimmed.replace(/\s+/g, " ") : trimmed.replace(/\r\n?/g, "\n");
       if (normalized.length > maxLength)
@@ -4323,9 +4356,9 @@
       else
         target[key4] = value;
     };
-    required = required2, optional4 = optional5, key = key3, assignOptional = assignOptional2, setOptional = setOptional2;
+    required = required2, optional5 = optional7, key = key3, assignOptional = assignOptional2, setOptional = setOptional2;
     Text.required = required2;
-    Text.optional = optional5;
+    Text.optional = optional7;
     Text.key = key3;
     const collator = new Intl.Collator(void 0, { sensitivity: "base" });
     Text.compare = (a, b) => collator.compare(a, b);
@@ -4333,7 +4366,7 @@
     Text.setOptional = setOptional2;
   }
   var required;
-  var optional4;
+  var optional5;
   var key;
   var assignOptional;
   var setOptional;
@@ -4344,8 +4377,8 @@
     };
     indexByName = indexByName2;
     Reusable.indexByName = indexByName2;
-    async function resolveByName(name2, index, create, save) {
-      const key3 = Text.key(name2);
+    async function resolveByName(name3, index, create, save) {
+      const key3 = Text.key(name3);
       const existing = index.get(key3);
       if (existing)
         return { record: existing, created: false };
@@ -4417,13 +4450,10 @@
     const normalized = value?.trim().toUpperCase() ?? "";
     return /^[A-Z]{3}$/.test(normalized) ? normalized : null;
   }
-  function normalizeTwoDecimalCurrencyCode(value) {
-    const currency2 = normalizeCurrencyCode(value);
-    if (!currency2)
-      return null;
+  function normalizeSupportedCurrencyCode(value) {
+    const normalized = normalizeCurrencyCode(value);
     try {
-      const options = new Intl.NumberFormat("en", { style: "currency", currency: currency2 }).resolvedOptions();
-      return options.minimumFractionDigits === 2 && options.maximumFractionDigits === 2 ? currency2 : null;
+      return normalized ? currency(normalized) : null;
     } catch {
       return null;
     }
@@ -4635,6 +4665,36 @@
     }
   });
 
+  // src/application/money.ts
+  function totalMoney(rows3, settings2) {
+    return sumMoney(rows3.map((row) => ({
+      value: moneyValue({
+        state: "paid" in row && !row.paid ? "planned" : "done",
+        direction: row.direction ?? "out",
+        ...row.sum ? { amount: row.sum } : row.amount === void 0 ? {} : { amount: amountFromDecimal(String(row.amount), row.currency ?? settings2.currency) }
+      }),
+      ...row.homeAmount?.currency === settings2.currency ? { homeAmount: row.homeAmount } : {}
+    })), settings2.currency, settings2.rates);
+  }
+  function homeDecimal(total) {
+    return total.home ? total.home.minor / 10 ** minorDigits(total.home.currency) : void 0;
+  }
+  function capturedMoney(original, numeric) {
+    const explicit = /* @__PURE__ */ new Set();
+    for (const match of original.matchAll(/(?:^|\s)([a-z]{3})\s*(?=\d)|\d[\d,.]*\s*([a-z]{3})(?=\s|$)/gi)) {
+      try {
+        explicit.add(currency((match[1] ?? match[2]).toUpperCase()));
+      } catch {
+      }
+    }
+    const hasCode = explicit.size > 0;
+    for (const [pattern, code2] of [[/₹|\brupees?\b|\brs\.?\s*\d/i, "INR"], [/\$|\bdollars?\b/i, "USD"], [/€|\beuros?\b/i, "EUR"], [/£|\bpounds?\b/i, "GBP"], [/¥|\byen\b/i, "JPY"]]) if (pattern.test(original) && !hasCode) explicit.add(code2);
+    if (explicit.size > 1) throw new Error("Keep one currency per sum.");
+    const candidates = [...original.matchAll(/\d[\d,]*(?:\.\d+)?/g)].map((match) => match[0].replace(/,/g, "")).filter((text2) => Number(text2) === numeric);
+    const amount2 = numeric === void 0 ? void 0 : candidates[0] ?? numeric;
+    return { ...explicit.size ? { currency: [...explicit][0] } : {}, ...amount2 === void 0 ? {} : { amount: amount2 } };
+  }
+
   // src/application/intents.ts
   function rhythmProgress(habit, checkIns, date, now2 = /* @__PURE__ */ new Date(), includeMissed = true) {
     const data = habit.intent, rule = data?.repeat;
@@ -4643,7 +4703,7 @@
     if (data.status.state === "cancelled") return { satisfied: false, due: false, periodLabel: "Cancelled", kept: 0, missed: 0 };
     if (rule.type === "quota") {
       const span = quotaSpan(rule, anchor, day(date), habit.bounds);
-      const kept3 = span ? saved.filter((row) => String(row.date) >= span.first && String(row.date) <= span.last).reduce((sum2, row) => sum2 + (row.quantity ?? 1), 0) : 0;
+      const kept3 = span ? saved.filter((row) => String(row.date) >= span.first && String(row.date) <= span.last).reduce((sum, row) => sum + (row.quantity ?? 1), 0) : 0;
       return {
         satisfied: span !== void 0 && kept3 >= (rule.target ?? 1),
         due: span !== void 0 && rule.target !== void 0,
@@ -4727,7 +4787,13 @@
     }
     const calendar2 = expanded.map((row) => row.nominal && row.intent?.reminder?.snoozedUntil && snoozed.get(row.id) !== row ? { ...row, intent: { ...row.intent, reminder: { lead: row.intent.reminder.lead } } } : row).filter((row) => reminderIsActive(row, now2)).map((row) => ({ kind: calendarIds.has(row.id) ? "event" : "habit", id: row.id, title: row.title, at: row.startsAt, timeZone: row.timeZone ?? trip.timeZone, ...row.location ? { location: row.location } : {} }));
     const tasks = snapshot.tasks.flatMap((row) => row.dueAt && reminderIsActive({ ...row, startsAt: row.dueAt }, now2) ? [{ kind: "task", id: row.id, title: row.title, at: row.dueAt, timeZone: row.intent?.when?.type === "by-clock" ? row.intent.when.at.zone : trip.timeZone }] : []);
-    return [...calendar2, ...tasks].sort((a, b) => a.at.localeCompare(b.at));
+    const payments = (snapshot.payables ?? []).flatMap((row) => {
+      if (row.paid || !row.dueAt || !row.reminder) return [];
+      const deadline = resolveClock(row.dueAt).milliseconds, trigger = reminderAt(row.dueAt, row.reminder).milliseconds;
+      const until2 = row.reminder.snoozedUntil || row.reminder.lead.value === 0 ? Math.max(deadline, trigger + 15 * 6e4) : deadline;
+      return now2.getTime() >= trigger && now2.getTime() < until2 ? [{ kind: "payment", id: row.id, title: row.title, at: new Date(deadline).toISOString(), timeZone: row.dueAt.zone }] : [];
+    });
+    return [...calendar2, ...tasks, ...payments].sort((a, b) => a.at.localeCompare(b.at));
   }
 
   // src/application/selectors.ts
@@ -4738,7 +4804,6 @@
   var byName = (a, b) => byText(a.name, b.name) || a.id.localeCompare(b.id);
   var plural = (count2, one, many) => `${count2} ${count2 === 1 ? one : many}`;
   var inStates = (...states) => (entry) => !entry.tripItem.maybe && states.includes(entry.tripItem.state);
-  var sum = (values) => values.reduce((total, value) => total + value, 0);
   function indexById(records2) {
     return new Map(records2.map((record) => [record.id, record]));
   }
@@ -4833,44 +4898,29 @@
       updatedAt: now2.toISOString()
     };
     const categoryById = indexById(snapshot.expenseCategories);
-    const expenseById = indexById(snapshot.expenses);
     const expenses = snapshot.expenses.map((expense2) => {
       const category = expense2.categoryId ? categoryById.get(expense2.categoryId) : void 0;
       return category ? { expense: expense2, category } : { expense: expense2 };
     }).sort((a, b) => b.expense.occurredOn.localeCompare(a.expense.occurredOn) || b.expense.createdAt.localeCompare(a.expense.createdAt));
-    const payables = snapshot.payables.map((payable) => {
+    const payables = snapshot.payables.filter((row) => !row.paid).map((payable) => {
       const category = payable.categoryId ? categoryById.get(payable.categoryId) : void 0;
-      const linkedExpense = payable.expenseId ? expenseById.get(payable.expenseId) : void 0;
-      return { payable, ...category ? { category } : {}, ...linkedExpense ? { linkedExpense } : {} };
+      return { payable, ...category ? { category } : {} };
     }).sort((a, b) => Number(a.payable.paid) - Number(b.payable.paid) || (a.payable.dueDate ?? FAR_FUTURE_DATE).localeCompare(b.payable.dueDate ?? FAR_FUTURE_DATE) || a.payable.title.localeCompare(b.payable.title));
-    const actualByCategory = /* @__PURE__ */ new Map();
-    let uncategorizedActual = 0;
-    snapshot.expenses.forEach((expense2) => {
-      if (!expense2.categoryId)
-        uncategorizedActual += expense2.amount;
-      else
-        actualByCategory.set(expense2.categoryId, (actualByCategory.get(expense2.categoryId) ?? 0) + expense2.amount);
-    });
-    const budgetByCategory = new Map(snapshot.categoryBudgets.map((budget) => [budget.categoryId, budget]));
-    const relevantCategoryIds = /* @__PURE__ */ new Set([
-      ...snapshot.categoryBudgets.map((budget) => budget.categoryId),
-      ...snapshot.expenses.flatMap((expense2) => expense2.categoryId ? [expense2.categoryId] : [])
-    ]);
-    const categorySummaries = [...relevantCategoryIds].map((categoryId) => {
+    const budgetByCategory = new Map(snapshot.categoryBudgets.filter((budget) => !budget.span && (!budget.limit || budget.limit.currency === settings2.currency)).map((budget) => [budget.categoryId, budget]));
+    const relevantCategoryIds = /* @__PURE__ */ new Set([...snapshot.categoryBudgets.map((row) => row.categoryId), ...snapshot.expenses.flatMap((row) => row.categoryId ? [row.categoryId] : [])]);
+    const categorySummaries = [...relevantCategoryIds].flatMap((categoryId) => {
       const category = categoryById.get(categoryId);
-      if (!category)
-        return void 0;
-      const budget = budgetByCategory.get(categoryId);
-      const actual2 = actualByCategory.get(categoryId) ?? 0;
-      return { category, actual: actual2, ...budget ? { budget, remaining: budget.amount - actual2 } : {} };
-    }).filter(present).sort((a, b) => byText(a.category.name, b.category.name));
+      if (!category) return [];
+      const budget = budgetByCategory.get(categoryId), total2 = totalMoney(snapshot.expenses.filter((row) => row.categoryId === categoryId), settings2), actual2 = homeDecimal(total2);
+      return [{ category, total: total2, actual: actual2, ...budget ? { budget, ...actual2 === void 0 ? {} : { remaining: budgetBalance(budget.limit ?? amountFromDecimal(String(budget.amount), settings2.currency), total2).minor / 10 ** minorDigits(settings2.currency) } } : {} }];
+    }).sort((a, b) => byText(a.category.name, b.category.name));
     const categoryManagement = snapshot.expenseCategories.map((category) => {
       const budgetCount = snapshot.categoryBudgets.filter((budget) => budget.categoryId === category.id).length;
       const expenseCount = snapshot.expenses.filter((expense2) => expense2.categoryId === category.id).length;
-      const payableCount = snapshot.payables.filter((payable) => payable.categoryId === category.id).length;
+      const payableCount = snapshot.payables.filter((payable) => !payable.paid && payable.categoryId === category.id).length;
       return { category, budgetCount, expenseCount, payableCount, referenceCount: budgetCount + expenseCount + payableCount };
     }).sort((a, b) => byText(a.category.name, b.category.name));
-    const actual = sum(snapshot.expenses.map((expense2) => expense2.amount));
+    const total = totalMoney(snapshot.expenses, settings2), actual = homeDecimal(total);
     const today = Temporal.dateInTimeZone(now2, timeZone2);
     const outstandingPayables = snapshot.payables.filter((payable) => !payable.paid);
     return {
@@ -4881,15 +4931,18 @@
       categories: [...snapshot.expenseCategories].sort((a, b) => byText(a.name, b.name)),
       categorySummaries,
       categoryManagement,
-      uncategorizedActual,
-      currencyLocked: settings2.budgetAmount !== void 0 || snapshot.categoryBudgets.length > 0 || snapshot.expenses.length > 0 || snapshot.payables.length > 0,
+      uncategorizedActual: homeDecimal(totalMoney(snapshot.expenses.filter((row) => !row.categoryId), settings2)),
+      currencyLocked: !!settings2.rates?.length || snapshot.expenses.some((row) => row.homeAmount !== void 0) || snapshot.payables.some((row) => row.homeAmount !== void 0),
       summary: {
+        total,
+        pending: totalMoney(outstandingPayables, settings2),
+        today: totalMoney(snapshot.expenses.filter((row) => row.occurredOn === today), settings2),
         actual,
-        allocated: sum(snapshot.categoryBudgets.map((budget) => budget.amount)),
-        spentToday: sum(snapshot.expenses.filter((expense2) => expense2.occurredOn === today).map((expense2) => expense2.amount)),
+        allocated: allocatedBudget(snapshot.categoryBudgets.filter((row) => !row.span && (!row.limit || row.limit.currency === settings2.currency)).map((row) => row.limit ?? amountFromDecimal(String(row.amount), settings2.currency)), settings2.currency).minor / 10 ** minorDigits(settings2.currency),
+        spentToday: homeDecimal(totalMoney(snapshot.expenses.filter((row) => row.occurredOn === today), settings2)),
         payableCount: outstandingPayables.length,
-        payableAmount: sum(outstandingPayables.map((payable) => payable.amount ?? 0)),
-        ...settings2.budgetAmount !== void 0 ? { planned: settings2.budgetAmount, remaining: settings2.budgetAmount - actual } : {}
+        payableAmount: homeDecimal(totalMoney(outstandingPayables, settings2)),
+        ...settings2.budgetAmount !== void 0 ? { planned: settings2.budgetAmount, ...actual === void 0 ? {} : { remaining: budgetBalance(settings2.budgetLimit ?? amountFromDecimal(String(settings2.budgetAmount), settings2.currency), total).minor / 10 ** minorDigits(settings2.currency) } } : {}
       }
     };
   }
@@ -5164,8 +5217,8 @@
     category,
     pattern: new RegExp(`\\b(${keywords.map((keyword) => keyword.replace(ESCAPE, "\\$&")).join("|")})s?\\b`, "i")
   }));
-  function guessItemCategory(name2) {
-    const normalized = name2.trim();
+  function guessItemCategory(name3) {
+    const normalized = name3.trim();
     if (!normalized) return void 0;
     if (/\b(pain|headache|fever|allergy)\b/i.test(normalized)) return "Medicines";
     return MATCHERS.find(({ pattern }) => pattern.test(normalized))?.category;
@@ -5229,11 +5282,11 @@
     const leading = /^(\d{1,3})\s*x?\s+(.+)$/i.exec(text2);
     const trailing = leading ? null : /^(.+?)\s*(?:x\s*(\d{1,3})|\((\d{1,3})\))$/i.exec(text2);
     const quantity = Number(leading?.[1] ?? trailing?.[2] ?? trailing?.[3] ?? 1);
-    const name2 = sentence(leading?.[2] ?? trailing?.[1] ?? text2);
-    if (!name2) return void 0;
-    const category = guessItemCategory(name2);
+    const name3 = sentence(leading?.[2] ?? trailing?.[1] ?? text2);
+    if (!name3) return void 0;
+    const category = guessItemCategory(name3);
     return {
-      name: name2,
+      name: name3,
       ...quantity > 1 ? { quantity } : {},
       ...maybe ? { maybe: true } : {},
       ...noteText && !TO_GET_NOTE.test(noteText) ? { note: noteText } : {},
@@ -5589,8 +5642,8 @@
   }
   function englishPhase(moon) {
     const e = moon.elongation;
-    const name2 = e < 6 || e > 354 ? "New moon" : Math.abs(e - 180) < 6 ? "Full moon" : Math.abs(e - 90) < 6 ? "First quarter" : Math.abs(e - 270) < 6 ? "Last quarter" : `${moon.waxing ? "Waxing" : "Waning"} ${moon.lit < 0.5 ? "crescent" : "gibbous"}`;
-    return { name: name2, percent: Math.round(moon.lit * 100) };
+    const name3 = e < 6 || e > 354 ? "New moon" : Math.abs(e - 180) < 6 ? "Full moon" : Math.abs(e - 90) < 6 ? "First quarter" : Math.abs(e - 270) < 6 ? "Last quarter" : `${moon.waxing ? "Waxing" : "Waning"} ${moon.lit < 0.5 ? "crescent" : "gibbous"}`;
+    return { name: name3, percent: Math.round(moon.lit * 100) };
   }
   var SHOWERS = [
     { name: "Quadrantids", peak: [1, 3], width: 2, ra: 230, dec: 49, zhr: 110 },
@@ -5657,8 +5710,8 @@
     return hash >>> 0;
   }
   function imaginedLand(journeySeed) {
-    const { name: name2, ...facts } = IMAGINED[seedOf(`${journeySeed}·imagined`) % IMAGINED.length];
-    return { ...facts, neutral: false, imagined: name2 };
+    const { name: name3, ...facts } = IMAGINED[seedOf(`${journeySeed}·imagined`) % IMAGINED.length];
+    return { ...facts, neutral: false, imagined: name3 };
   }
   var range = (from, to) => {
     const months = [];
@@ -5912,17 +5965,14 @@
     };
     for (const event of snapshot.itineraryEvents) planDays(event, Temporal.resolveEventTimeZone(event, trip)).forEach(bump);
     for (const task of snapshot.tasks) if (task.dueAt) bump(Temporal.dateInTimeZone(new Date(task.dueAt), zone));
-    for (const payable of snapshot.payables ?? []) if (!payable.paid) bump(payable.dueDate);
-    const spentOn2 = /* @__PURE__ */ new Map();
-    for (const expense2 of snapshot.expenses) spentOn2.set(expense2.occurredOn, (spentOn2.get(expense2.occurredOn) ?? 0) + expense2.amount);
+    for (const payable of snapshot.payables ?? []) if (!payable.paid) bump(payable.dueAt?.day ?? payable.dueDate);
+    const settings2 = snapshot.moneySettings ?? { currency: snapshot.defaultCurrency ?? "INR" };
+    const total = totalMoney(snapshot.expenses, settings2), pending = totalMoney((snapshot.payables ?? []).filter((row) => !row.paid), settings2);
+    const money2 = { summary: { actual: homeDecimal(total), total, pending, payableAmount: homeDecimal(pending) } };
     const names = new Map(snapshot.expenseCategories.map((category) => [category.id, category.name]));
-    const byCategory = /* @__PURE__ */ new Map();
-    for (const expense2 of snapshot.expenses) {
-      const name2 = expense2.categoryId && names.get(expense2.categoryId) || "Other";
-      byCategory.set(name2, (byCategory.get(name2) ?? 0) + expense2.amount);
-    }
-    const budgets = new Map(snapshot.categoryBudgets.map((budget) => [names.get(budget.categoryId) ?? "", budget.amount]));
-    for (const name2 of budgets.keys()) if (name2 && !byCategory.has(name2)) byCategory.set(name2, 0);
+    const categoryNames = new Set(snapshot.expenses.map((row) => row.categoryId ? names.get(row.categoryId) ?? "Other" : "Other"));
+    const budgets = new Map(snapshot.categoryBudgets.filter((row) => !row.span && (!row.limit || row.limit.currency === settings2.currency)).map((row) => [names.get(row.categoryId) ?? "", row.amount]));
+    for (const name3 of budgets.keys()) if (name3) categoryNames.add(name3);
     const lastDay = !trip.startDate || !trip.endDate || today < trip.startDate ? void 0 : today > trip.endDate ? trip.endDate : today;
     const soFar = lastDay ? dates.filter((date) => date <= lastDay) : [];
     const kept2 = (habitId, date) => snapshot.habitCheckIns.some((checkIn) => checkIn.habitId === habitId && checkIn.date === date);
@@ -5931,12 +5981,17 @@
     const seenPeople = /* @__PURE__ */ new Set();
     const seenPlaces = /* @__PURE__ */ new Set();
     return {
-      days: dates.map((date) => ({ date, count: counts.get(date) ?? 0, spent: spentOn2.get(date) ?? 0, isToday: date === today, isPast: date < today })),
+      days: dates.map((date) => ({ date, count: counts.get(date) ?? 0, spent: homeDecimal(totalMoney(snapshot.expenses.filter((row) => row.occurredOn === date), settings2)), isToday: date === today, isPast: date < today })),
       money: {
-        spent: snapshot.expenses.reduce((sum2, expense2) => sum2 + expense2.amount, 0),
+        spent: money2.summary.actual,
+        total: money2.summary.total,
+        pending: money2.summary.pending,
         ...snapshot.moneySettings?.budgetAmount !== void 0 ? { budget: snapshot.moneySettings.budgetAmount } : {},
-        toPay: (snapshot.payables ?? []).filter((payable) => !payable.paid).reduce((sum2, payable) => sum2 + (payable.amount ?? 0), 0),
-        categories: [...byCategory.entries()].map(([name2, amount2]) => ({ name: name2, amount: amount2, ...budgets.has(name2) ? { budget: budgets.get(name2) ?? 0 } : {} })).sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name))
+        toPay: money2.summary.payableAmount,
+        categories: [...categoryNames].map((name3) => {
+          const total2 = totalMoney(snapshot.expenses.filter((row) => (row.categoryId ? names.get(row.categoryId) ?? "Other" : "Other") === name3), settings2);
+          return { name: name3, total: total2, amount: homeDecimal(total2), ...budgets.has(name3) ? { budget: budgets.get(name3) } : {} };
+        }).sort((a, b) => (b.amount ?? 0) - (a.amount ?? 0) || a.name.localeCompare(b.name))
       },
       rhythm: {
         goals: snapshot.goals.map((goal) => ({ id: goal.id, title: goal.title, done: goal.completed, ...goal.cancelled ? { cancelled: true } : {}, ...goal.completedAt ? { completedAt: goal.completedAt } : {} })),
@@ -5968,11 +6023,13 @@
   function selectLeaving(snapshot, packing) {
     const things = selectThings(packing, "return"), toPack = things.pending.length + things.lost.length;
     const unpaid = (snapshot.payables ?? []).filter((payable) => !payable.paid);
+    const pending = totalMoney(unpaid, snapshot.moneySettings ?? { currency: snapshot.defaultCurrency ?? "INR" });
     const openTasks = snapshot.tasks.filter((task) => !task.completed && !task.cancelled).length;
     return {
       toPack,
       unpaid: unpaid.length,
-      unpaidAmount: unpaid.reduce((sum2, payable) => sum2 + (payable.amount ?? 0), 0),
+      unpaidAmount: homeDecimal(pending),
+      pending,
       openTasks,
       clear: toPack === 0 && unpaid.length === 0 && openTasks === 0
     };
@@ -5996,17 +6053,17 @@
     const inView = packing.entries.filter((entry) => isPending(entry) || isDone(entry));
     const groups2 = /* @__PURE__ */ new Map();
     for (const entry of inView) {
-      const name2 = groupOf(entry);
-      groups2.set(name2, [...groups2.get(name2) ?? [], entry]);
+      const name3 = groupOf(entry);
+      groups2.set(name3, [...groups2.get(name3) ?? [], entry]);
     }
     const total = pending.length + done.length;
     return {
       mode,
       // Groups appear in the order their first thing was written; things inside keep their order too.
-      groups: [...groups2.entries()].map(([name2, entries]) => {
+      groups: [...groups2.entries()].map(([name3, entries]) => {
         const counted = entries.filter((entry) => !entry.tripItem.maybe);
         const finished = counted.filter(isDone).length;
-        return { name: name2, entries, done: finished, total: counted.length, complete: counted.length > 0 && finished === counted.length };
+        return { name: name3, entries, done: finished, total: counted.length, complete: counted.length > 0 && finished === counted.length };
       }),
       maybe,
       pending,
@@ -6089,18 +6146,21 @@
       else if (date >= today) push(date, entry);
     }
     for (const payable of snapshot.payables ?? []) {
-      if (payable.paid && !recentlyDone(payable.updatedAt)) continue;
+      if (payable.paid) continue;
       const entry = {
         kind: "payment",
         id: payable.id,
         title: payable.title,
         done: payable.paid,
-        ...payable.amount !== void 0 ? { amount: payable.amount } : {}
+        ...payable.sum ? { sum: payable.sum } : {},
+        ...payable.amount !== void 0 ? { amount: payable.amount } : {},
+        ...payable.currency ? { currency: payable.currency } : {},
+        ...payable.dueAt ? { at: new Date(resolveClock(payable.dueAt).milliseconds).toISOString(), timeZone: payable.dueAt.zone } : {}
       };
-      if (!payable.dueDate) anytime.push(entry);
-      else if (payable.dueDate < today) {
-        if (!payable.paid) overdue.push(entry);
-      } else push(payable.dueDate, entry);
+      const due = payable.dueAt?.day ?? payable.dueDate;
+      if (!due) anytime.push(entry);
+      else if (due < today) overdue.push(entry);
+      else push(due, entry);
     }
     const before = phase === "before" || phase === "away" ? snapshot.preparationTasks.filter((prep) => !prep.completed || recentlyDone(prep.updatedAt)).map((prep) => ({ kind: "prep", id: prep.id, title: prep.title, done: prep.completed, ...prep.cancelled ? { cancelled: true } : {} })) : [];
     const byTime = (a, b) => (a.at ?? "").localeCompare(b.at ?? "") || a.title.localeCompare(b.title);
@@ -6340,7 +6400,7 @@
     ["spent", ["spent", "paid", "spend"]],
     // The phrases that make a line a to-do whatever verb follows; the verbs themselves are read by their form.
     ["task", ["remember to", "remember", "reminder", "don't forget to", "dont forget to", "need to", "have to", "has to", "must", "gotta", "got to", "should", "todo", "to do", "remind me to"]],
-    ["journey", JOURNEY_STARTS.flatMap((start) => JOURNEY_NAMES.map((name2) => `${start} ${name2}`))],
+    ["journey", JOURNEY_STARTS.flatMap((start) => JOURNEY_NAMES.map((name3) => `${start} ${name3}`))],
     ["trip", JOURNEY_NAMES],
     ["visit", VISIT_PHRASES],
     ["budget", BUDGET_WORDS],
@@ -6932,26 +6992,26 @@
       return out;
     };
     const dot = (a, b) => {
-      let sum2 = 0;
-      for (let d = 0; d < dimensions; d += 1) sum2 += (a[d] ?? 0) * (b[d] ?? 0);
-      return sum2;
+      let sum = 0;
+      for (let d = 0; d < dimensions; d += 1) sum += (a[d] ?? 0) * (b[d] ?? 0);
+      return sum;
     };
     const centre = (examples) => {
-      const sum2 = new Float32Array(dimensions);
+      const sum = new Float32Array(dimensions);
       let count2 = 0;
       for (const example of examples) {
         const v = vector(example);
         if (!v) continue;
         count2 += 1;
-        for (let d = 0; d < dimensions; d += 1) sum2[d] = (sum2[d] ?? 0) + (v[d] ?? 0);
+        for (let d = 0; d < dimensions; d += 1) sum[d] = (sum[d] ?? 0) + (v[d] ?? 0);
       }
-      const length = Math.sqrt(dot(sum2, sum2)) || 1;
-      return count2 ? sum2.map((value) => value / length) : void 0;
+      const length = Math.sqrt(dot(sum, sum)) || 1;
+      return count2 ? sum.map((value) => value / length) : void 0;
     };
     const average = (word, examples) => {
       const v = vector(word);
       const known = examples.map(vector).filter((each) => Boolean(each));
-      return v && known.length ? known.reduce((sum2, each) => sum2 + dot(v, each), 0) / known.length : 0;
+      return v && known.length ? known.reduce((sum, each) => sum + dot(v, each), 0) / known.length : 0;
     };
     const centres = /* @__PURE__ */ new Map();
     const judged2 = memo(5e3);
@@ -7024,7 +7084,7 @@
     return [root, `${root}e`, root.replace(/(.)\1$/, "$1"), ...ending === "es" && root.endsWith("i") ? [`${root.slice(0, -1)}y`] : []];
   }
   function order(a, b) {
-    const weight = (spelling2) => spelling2.slips.reduce((sum2, slip) => sum2 + 1 + SLIP_ORDER[slip] / 4, 0) - (spelling2.sound ? 0.5 : 0);
+    const weight = (spelling2) => spelling2.slips.reduce((sum, slip) => sum + 1 + SLIP_ORDER[slip] / 4, 0) - (spelling2.sound ? 0.5 : 0);
     return weight(a) - weight(b) || TIER_ORDER[a.tier] - TIER_ORDER[b.tier] || a.word.localeCompare(b.word);
   }
   function spellings(typed, meaning) {
@@ -7107,11 +7167,11 @@
     return void 0;
   }
   function parts(written, lexicon) {
-    const code = written === written.toUpperCase() && /\p{Lu}/u.test(written);
+    const code2 = written === written.toUpperCase() && /\p{Lu}/u.test(written);
     const lettersFirst = /^(\p{L}+)(\d[\d,.:]*\p{L}*)$/u.exec(written);
-    if (lettersFirst?.[1] && lettersFirst[2] && !/^x$/i.test(lettersFirst[1]) && !code) return [...parts(lettersFirst[1], lexicon), ...parts(lettersFirst[2], lexicon)];
+    if (lettersFirst?.[1] && lettersFirst[2] && !/^x$/i.test(lettersFirst[1]) && !code2) return [...parts(lettersFirst[1], lexicon), ...parts(lettersFirst[2], lexicon)];
     const digitsFirst = /^([₹$€£¥]?\d[\d,.:/-]*)(\p{L}{3,})$/u.exec(written);
-    if (digitsFirst?.[1] && digitsFirst[2] && !UNITS.test(digitsFirst[2]) && !code) return [digitsFirst[1], ...parts(digitsFirst[2], lexicon)];
+    if (digitsFirst?.[1] && digitsFirst[2] && !UNITS.test(digitsFirst[2]) && !code2) return [digitsFirst[1], ...parts(digitsFirst[2], lexicon)];
     return segment(written.toLowerCase(), lexicon)?.map((part, index, all) => {
       const start = all.slice(0, index).join("").length;
       return written.slice(start, start + part.length);
@@ -7313,8 +7373,8 @@
     if (!date) {
       const day2 = take(WEEKDAY);
       if (day2?.[1]) {
-        const name2 = day2[1].toLowerCase().slice(0, 3);
-        const target = WEEKDAYS.findIndex((weekdayName) => weekdayName.startsWith(name2));
+        const name3 = day2[1].toLowerCase().slice(0, 3);
+        const target = WEEKDAYS.findIndex((weekdayName) => weekdayName.startsWith(name3));
         const ahead = (target - weekday3 + 7) % 7;
         if (/\blast\s/i.test(day2[0])) on(Temporal.addDays(today, -((weekday3 - target + 7) % 7 || 7)));
         else if (/\bnext\s/i.test(day2[0])) {
@@ -8370,7 +8430,7 @@
   var key2 = (words2) => words2.map(stem).join(" ");
   var STARTER_NAMES = new Set(STARTER_GROUPS.flatMap(([, examples]) => examples.map((example) => key2(example.toLowerCase().split(/[^\p{L}]+/u).filter(Boolean)))));
   function itemKnowledge(yours = []) {
-    const names = new Set(yours.map((name2) => key2(name2.toLowerCase().split(/[^\p{L}]+/u).filter(Boolean))));
+    const names = new Set(yours.map((name3) => key2(name3.toLowerCase().split(/[^\p{L}]+/u).filter(Boolean))));
     return { knows: (words2) => {
       const k = key2(words2);
       return STARTER_NAMES.has(k) || names.has(k);
@@ -8422,7 +8482,7 @@
         for (let start = Math.max(0, end - 3); start < end; start += 1) {
           const phrase = lower.slice(start, end);
           const head = phrase.slice(-1);
-          const cost = knowledge.knows(phrase) ? COST.known : phrase.length === 1 ? COST.unknown : knowledge.knows(head) ? COST.known + phrase.slice(0, -1).reduce((sum2, word) => sum2 + (knowledge.knows([word]) ? COST.describingThing : COST.describing), 0) : COST.unknown + COST.unknownMore * (phrase.length - 1);
+          const cost = knowledge.knows(phrase) ? COST.known : phrase.length === 1 ? COST.unknown : knowledge.knows(head) ? COST.known + phrase.slice(0, -1).reduce((sum, word) => sum + (knowledge.knows([word]) ? COST.describingThing : COST.describing), 0) : COST.unknown + COST.unknownMore * (phrase.length - 1);
           const total = (best[start]?.cost ?? Infinity) + cost;
           if (total < (best[end]?.cost ?? Infinity)) best[end] = { cost: total, from: start };
         }
@@ -8430,8 +8490,8 @@
       const cuts = [];
       for (let end = n; end > 0; end = best[end]?.from ?? 0) cuts.unshift([best[end]?.from ?? 0, end]);
       cuts.forEach(([start, end], index) => {
-        const name2 = stretch.words.slice(start, end).join(" ");
-        things.push({ name: name2, ...index === 0 && stretch.quantity !== void 0 && stretch.quantity > 1 ? { quantity: stretch.quantity } : {} });
+        const name3 = stretch.words.slice(start, end).join(" ");
+        things.push({ name: name3, ...index === 0 && stretch.quantity !== void 0 && stretch.quantity > 1 ? { quantity: stretch.quantity } : {} });
       });
     }
     return things.length >= 2 ? things : void 0;
@@ -8445,14 +8505,14 @@
   var GROUP_MARGIN2 = 0.1;
   var LINE_SHARE = 2 / 3;
   var NEIGHBOURS = 2;
-  function wordsOf(name2) {
-    return name2.toLowerCase().split(/[^\p{L}]+/u).filter((word) => word.length > 1 && !grammarOf(word).length);
+  function wordsOf(name3) {
+    return name3.toLowerCase().split(/[^\p{L}]+/u).filter((word) => word.length > 1 && !grammarOf(word).length);
   }
   function grouper({ library: library2 = [], meaning }, limits = {}) {
     const { near: NEAR = GROUP_NEAR2, nearInMeaning: NEAR_IN_MEANING = GROUP_NEAR_IN_MEANING, sure: SURE = GROUP_SURE, margin: MARGIN = GROUP_MARGIN2 } = limits;
     const yours = /* @__PURE__ */ new Map();
-    for (const { name: name2, group } of library2) {
-      const words2 = wordsOf(name2);
+    for (const { name: name3, group } of library2) {
+      const words2 = wordsOf(name3);
       if (words2.length && group.trim()) yours.set(group, [...yours.get(group) ?? [], words2]);
     }
     const starter = STARTER.map(([group, examples]) => [group, examples.map(wordsOf)]);
@@ -8478,8 +8538,8 @@
       if (a.length > 1 && b.length === 1 && a.join("") === b[0]) return 1;
       if (b.length > 1 && a.length === 1 && b.join("") === a[0]) return 1;
       const tables = a.map((word) => nearness(word, byMeaning));
-      const one = tables.reduce((sum2, table) => sum2 + Math.max(...b.map((other2) => table.get(other2) ?? 0)), 0) / a.length;
-      const other = b.reduce((sum2, word) => sum2 + Math.max(...tables.map((table) => table.get(word) ?? 0)), 0) / b.length;
+      const one = tables.reduce((sum, table) => sum + Math.max(...b.map((other2) => table.get(other2) ?? 0)), 0) / a.length;
+      const other = b.reduce((sum, word) => sum + Math.max(...tables.map((table) => table.get(word) ?? 0)), 0) / b.length;
       return one + other > 0 ? 2 * one * other / (one + other) : 0;
     };
     const starterOf = (words2) => {
@@ -8488,7 +8548,7 @@
     };
     const standsFor = /* @__PURE__ */ new Map();
     for (const [group, things] of yours) {
-      if (starter.some(([name2]) => name2 === group)) {
+      if (starter.some(([name3]) => name3 === group)) {
         standsFor.set(group, group);
         continue;
       }
@@ -8503,13 +8563,13 @@
     const groups2 = /* @__PURE__ */ new Map();
     for (const [group, things] of yours) groups2.set(group, { examples: [], yours: things });
     for (const [group, examples] of starter) {
-      const name2 = standsFor.get(group) ?? group;
-      const entry = groups2.get(name2) ?? { examples: [], yours: [] };
-      groups2.set(name2, { ...entry, examples: [...entry.examples, ...examples] });
+      const name3 = standsFor.get(group) ?? group;
+      const entry = groups2.get(name3) ?? { examples: [], yours: [] };
+      groups2.set(name3, { ...entry, examples: [...entry.examples, ...examples] });
     }
     const remembered3 = memo(2e3);
-    const groupFor = (name2) => remembered3(name2.toLowerCase(), () => {
-      const words2 = wordsOf(name2);
+    const groupFor = (name3) => remembered3(name3.toLowerCase(), () => {
+      const words2 = wordsOf(name3);
       let guess;
       const score = (byMeaning) => [...groups2.entries()].map(([group, { examples, yours: own }]) => {
         let [top, next, mine] = [0, 0, 0];
@@ -8717,8 +8777,8 @@
           covered.add(best.other);
         }
         if (!every) continue;
-        const total = named2.reduce((sum2, word) => sum2 + weight(word), 0);
-        const coverage = named2.filter((word) => covered.has(word)).reduce((sum2, word) => sum2 + weight(word), 0) / total;
+        const total = named2.reduce((sum, word) => sum + weight(word), 0);
+        const coverage = named2.filter((word) => covered.has(word)).reduce((sum, word) => sum + weight(word), 0) / total;
         hits.push({ record, level: LEVELS[worst] ?? "exact", coverage, cost: cost + (1 - coverage) * MATCH_COSTS.uncovered });
       }
       return hits.sort((a, b) => a.cost - b.cost || b.coverage - a.coverage || a.record.name.localeCompare(b.record.name));
@@ -8728,7 +8788,7 @@
     if (!hits.length) return [];
     const best = Math.min(...hits.map((hit) => hit.cost));
     const weights = hits.map((hit) => Math.exp(-(hit.cost - best) / temperature));
-    const total = weights.reduce((sum2, value) => sum2 + value, 0);
+    const total = weights.reduce((sum, value) => sum + value, 0);
     return weights.map((value) => value / total);
   }
 
@@ -9068,9 +9128,9 @@
   };
   var WEIGHTS = { ...HAND_SET, ...LEARNED.weights };
   function costOf(features, weights = WEIGHTS) {
-    let sum2 = 0;
-    for (const feature of features) sum2 += weights[feature];
-    return sum2;
+    let sum = 0;
+    for (const feature of features) sum += weights[feature];
+    return sum;
   }
 
   // src/application/lattice/tokens.ts
@@ -9443,10 +9503,10 @@
         for (const role of rolesOf(phrase)) pieces.push(piece(from2, to, { kind: "cue", phrase, role }, ["cue"]));
       }
       let knownName = false;
-      for (const name2 of context2.names ?? []) {
-        const length = name2.trim().split(/\s+/).length;
-        if (from2 + length <= n && words2(from2, from2 + length).map((each) => each.lower).join(" ").replace(POSSESSIVE, "") === name2.trim().toLowerCase()) {
-          pieces.push(piece(from2, from2 + length, { kind: "name", name: name2, known: true }, ["name.known"]));
+      for (const name3 of context2.names ?? []) {
+        const length = name3.trim().split(/\s+/).length;
+        if (from2 + length <= n && words2(from2, from2 + length).map((each) => each.lower).join(" ").replace(POSSESSIVE, "") === name3.trim().toLowerCase()) {
+          pieces.push(piece(from2, from2 + length, { kind: "name", name: name3, known: true }, ["name.known"]));
           knownName = true;
         }
       }
@@ -9529,7 +9589,7 @@
     const lexicon = lexiconFor(context2);
     const tokens = tokenize(text2, lexicon);
     const weights = context2.weights ?? WEIGHTS;
-    const names = new Set((context2.names ?? []).flatMap((name2) => name2.toLowerCase().split(/\s+/)));
+    const names = new Set((context2.names ?? []).flatMap((name3) => name3.toLowerCase().split(/\s+/)));
     const caseless = /\p{Lu}/u.test(text2) && text2 === text2.toUpperCase();
     const options = tokens.map((token2, at) => {
       if (token2.mark || token2.glued || tokens[at + 1]?.glued) return [];
@@ -9781,21 +9841,21 @@
       if (!current2 || best.cost < current2.cost) byKind.set(best.frame.kind, best);
     }
     const scores = [...byKind.entries()].map(([kind, best]) => ({ kind, best, score: -best.cost / temperature }));
-    const total = scores.reduce((sum2, entry) => logAdd(sum2, entry.score), -Infinity);
+    const total = scores.reduce((sum, entry) => logAdd(sum, entry.score), -Infinity);
     return scores.map(({ kind, best, score }) => ({ kind, probability: Math.exp(score - total), best })).sort((a, b) => b.probability - a.probability || a.best.cost - b.best.cost);
   }
   function spread(probabilities, top = 3) {
     const head = probabilities.slice(0, top);
-    const sum2 = head.reduce((total, p) => total + p, 0);
-    if (head.length < 2 || sum2 <= 0) return 0;
-    const entropy = head.reduce((total, p) => p > 0 ? total - p / sum2 * Math.log2(p / sum2) : total, 0);
+    const sum = head.reduce((total, p) => total + p, 0);
+    if (head.length < 2 || sum <= 0) return 0;
+    const entropy = head.reduce((total, p) => p > 0 ? total - p / sum * Math.log2(p / sum) : total, 0);
     return entropy / Math.log2(head.length);
   }
   function uncertainty(probabilities, top = 3) {
     const head = probabilities.slice(0, top);
-    const sum2 = head.reduce((total, p) => total + p, 0);
-    if (head.length < 2 || sum2 <= 0) return 0;
-    return head.reduce((total, p) => p > 0 ? total - p / sum2 * Math.log2(p / sum2) : total, 0);
+    const sum = head.reduce((total, p) => total + p, 0);
+    if (head.length < 2 || sum <= 0) return 0;
+    return head.reduce((total, p) => p > 0 ? total - p / sum * Math.log2(p / sum) : total, 0);
   }
 
   // src/application/lattice/learn.ts
@@ -9822,8 +9882,8 @@
   function asThing(raw) {
     const thing2 = thingFrom(raw);
     if (!thing2) return { kind: "thing", text: sentence(raw) };
-    const { name: name2, ...rest } = thing2;
-    return { kind: "thing", text: name2, ...rest };
+    const { name: name3, ...rest } = thing2;
+    return { kind: "thing", text: name3, ...rest };
   }
   function asThings(line) {
     const text2 = line.items.map((item) => item.name).join(", ");
@@ -9923,7 +9983,7 @@
     const end = NAME_END.exec(text2);
     const head = end ? text2.slice(0, end.index) : text2;
     const rest = end ? text2.slice(end.index + end[0].length) : "";
-    const names = head.split(/\s*(?:,|&|\band\b)\s*/i).map((name2) => tidy(name2)).filter(Boolean).map((name2) => name2.split(/\s+/).map((word) => word.charAt(0).toLocaleUpperCase() + word.slice(1)).join(" "));
+    const names = head.split(/\s*(?:,|&|\band\b)\s*/i).map((name3) => tidy(name3)).filter(Boolean).map((name3) => name3.split(/\s+/).map((word) => word.charAt(0).toLocaleUpperCase() + word.slice(1)).join(" "));
     return { names, rest: tidy(rest), joiner: end ? end[0].trim().toLowerCase() : "" };
   }
   function asPerson(text2, context2) {
@@ -9932,7 +9992,7 @@
       const found = findWhen(met[1], context2, { words: text2 });
       const day2 = found ? dayGone(found, context2) : void 0;
       const { names, rest, joiner } = splitNames(found?.rest || met[1]);
-      if (!names.length || names.some((name2) => name2.split(" ").length > 4 || /\d/.test(name2))) return void 0;
+      if (!names.length || names.some((name3) => name3.split(" ").length > 4 || /\d/.test(name3))) return void 0;
       return {
         kind: "person",
         text: names.join(", "),
@@ -9947,7 +10007,7 @@
       const body = found?.rest ?? expect[2];
       if (NOT_A_NAME.test(body)) return void 0;
       const { names, rest, joiner } = splitNames(body);
-      if (!names.length || names.some((name2) => name2.split(" ").length > 3 || /\d/.test(name2))) return void 0;
+      if (!names.length || names.some((name3) => name3.split(" ").length > 3 || /\d/.test(name3))) return void 0;
       const verb = expect[1].toLowerCase() === "meeting" ? "meet" : expect[1].toLowerCase() === "stay with" ? "staying with" : expect[1].toLowerCase();
       return onOtherDay({
         kind: "person",
@@ -9982,8 +10042,8 @@
         ...until2 ? { until: until2 } : {}
       }, found);
     }
-    const { name: name2, detail } = splitDetail(text2);
-    return { kind: "person", text: sentence(name2), names: [sentence(name2)], ...detail ? { detail } : {} };
+    const { name: name3, detail } = splitDetail(text2);
+    return { kind: "person", text: sentence(name3), names: [sentence(name3)], ...detail ? { detail } : {} };
   }
   function splitDetail(text2) {
     const match = /^(.+?)\s*(?:\s[-–—]\s|:|,)\s*(.+)$/.exec(text2.trim());
@@ -10015,8 +10075,8 @@
   }
   function asJourney(words2, context2) {
     const { found, until: until2 } = findWhenAndUntil(words2, context2);
-    const name2 = sentence(journeyName(found?.rest ?? words2));
-    return { kind: "journey", text: name2 || "New journey", ...found ? { when: found.date, until: until2 ?? found.date } : {} };
+    const name3 = sentence(journeyName(found?.rest ?? words2));
+    return { kind: "journey", text: name3 || "New journey", ...found ? { when: found.date, until: until2 ?? found.date } : {} };
   }
   var DOCUMENT_WORD = new RegExp(String.raw`\b(?:${[...DOCUMENT_WORDS].sort((a, b) => b.length - a.length).join("|")})\b`, "i");
   var DOCUMENT_MARKER = new RegExp(String.raw`(?:\b(?:${anyOf(DOCUMENT_MARKERS)})\b|#)`, "i");
@@ -10057,9 +10117,9 @@
     const kept2 = KEPT.exec(words2);
     const said = tidy(kept2?.[1] ?? kept2?.[2] ?? words2).toLowerCase().replace(/^(?:my|the|some)\s+/, "");
     const habit = context2.habits.find((title) => {
-      const name2 = title.toLowerCase();
-      const same3 = said === name2 || said.startsWith(`${name2} `) || name2.startsWith(`${said} `);
-      return kept2 ? same3 : pastOf(said, name2);
+      const name3 = title.toLowerCase();
+      const same3 = said === name3 || said.startsWith(`${name3} `) || name3.startsWith(`${said} `);
+      return kept2 ? same3 : pastOf(said, name3);
     });
     if (!habit) return void 0;
     const day2 = found?.dayFrom ? dayGone(found, context2) : void 0;
@@ -10182,9 +10242,9 @@
   }
   function journeyIn(text2, context2) {
     for (const journey2 of [...context2.journeys].sort((a, b) => b.name.length - a.name.length)) {
-      const name2 = normalize(journey2.name);
-      if (!name2) continue;
-      const named2 = new RegExp(String.raw`\s+(?:in|on|for|during|at)\s+(?:the\s+|my\s+)?${escape(name2)}(?:\s+(?:trip|journey))?(?=\s|$)`, "i").exec(text2);
+      const name3 = normalize(journey2.name);
+      if (!name3) continue;
+      const named2 = new RegExp(String.raw`\s+(?:in|on|for|during|at)\s+(?:the\s+|my\s+)?${escape(name3)}(?:\s+(?:trip|journey))?(?=\s|$)`, "i").exec(text2);
       if (named2) return { tripId: journey2.id, words: `${text2.slice(0, named2.index)}${text2.slice(named2.index + named2[0].length)}`.trim() };
     }
     return { words: text2 };
@@ -10196,9 +10256,9 @@
     const place = APP_PLACES[words2];
     if (place) return { kind: "go", place };
     for (const journey2 of [...context2.journeys].sort((a, b) => b.name.length - a.name.length)) {
-      const name2 = normalize(journey2.name);
-      if (!name2 || !(words2 === name2 || words2.startsWith(`${name2} `) || words2.startsWith(`${name2}'s `))) continue;
-      const rest = words2.slice(name2.length).replace(/^'s/, "").trim();
+      const name3 = normalize(journey2.name);
+      if (!name3 || !(words2 === name3 || words2.startsWith(`${name3} `) || words2.startsWith(`${name3}'s `))) continue;
+      const rest = words2.slice(name3.length).replace(/^'s/, "").trim();
       if (!rest) return { kind: "go", tripId: journey2.id };
       const named2 = APP_PARTS[rest];
       if (named2) return { kind: "go", tripId: journey2.id, part: named2 };
@@ -10438,7 +10498,7 @@
     if (!names.length) return captureAs(text2, "person", context2);
     const list2 = names.map((piece2) => piece2.value.kind === "name" ? piece2.value.name : "");
     if ((contact2.phone || contact2.email) && !path.pieces.some((piece2) => meeting(piece2))) {
-      const said2 = path.pieces.filter((piece2) => piece2.value.kind === "word" && !piece2.value.grammar?.length && !CONTACT_WORDS.includes(piece2.value.word) && !names.some((name2) => name2.from <= piece2.from && piece2.to <= name2.to));
+      const said2 = path.pieces.filter((piece2) => piece2.value.kind === "word" && !piece2.value.grammar?.length && !CONTACT_WORDS.includes(piece2.value.word) && !names.some((name3) => name3.from <= piece2.from && piece2.to <= name3.to));
       const detail = titled(wordsOf3(lattice, said2)).replace(/^./, (first) => first.toLocaleLowerCase());
       return { kind: "person", text: list2.join(", "), names: list2, ...contact2, ...detail ? { detail } : {}, contactOnly: true };
     }
@@ -10646,11 +10706,11 @@
   }
   function keptOnly(kinds) {
     const kept2 = kinds.filter((kind) => kind.kind !== "ask");
-    const total = kept2.reduce((sum2, kind) => sum2 + kind.probability, 0);
+    const total = kept2.reduce((sum, kind) => sum + kind.probability, 0);
     return total > 0 && kept2.length < kinds.length ? kept2.map((kind) => ({ ...kind, probability: kind.probability / total })) : kept2;
   }
   function linksOf(lattice, intent) {
-    const own = new Set((intent.names ?? []).map((name2) => name2.toLowerCase()));
+    const own = new Set((intent.names ?? []).map((name3) => name3.toLowerCase()));
     const found = [];
     for (const piece2 of lattice.pieces) {
       if (piece2.value.kind === "record") {
@@ -10868,7 +10928,7 @@
     travel: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "journalEntries", "moneySettings", "whereabouts", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
     journey: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "journalEntries", "encounters", "placeVisits", "places", "moneySettings", "whereabouts", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"]
   });
-  var TRIP_SNAPSHOT_SHARED_FIELDS = /* @__PURE__ */ new Set(["items", "people", "places", "documents", "expenseCategories", "defaultCurrency"]);
+  var TRIP_SNAPSHOT_SHARED_FIELDS = /* @__PURE__ */ new Set(["items", "people", "places", "documents", "defaultCurrency"]);
   var TripSnapshotLoader = class {
     constructor(repositories) {
       this.repositories = repositories;
@@ -10923,7 +10983,6 @@
       load("people", () => this.repositories.people.list());
       load("places", () => this.repositories.places.list());
       load("documents", () => this.repositories.documents.list());
-      load("expenseCategories", () => this.repositories.expenseCategories.list());
       load("defaultCurrency", () => this.repositories.appSettings.getDefaultCurrency());
       await Promise.all(jobs);
       return shared;
@@ -10954,11 +11013,11 @@
       load("journalEntries", () => this.repositories.journal.listForTrip(tripId));
       load("encounters", () => this.repositories.encounters.listForTrip(tripId));
       load("placeVisits", () => this.repositories.placeVisits.listForTrip(tripId));
-      load("moneySettings", () => this.repositories.moneySettings.get(tripId));
       load("whereabouts", () => this.repositories.whereabouts.get(tripId));
-      load("categoryBudgets", () => this.repositories.categoryBudgets.listForTrip(tripId));
-      load("expenses", () => this.repositories.expenses.listForTrip(tripId));
-      load("payables", () => this.repositories.payables.listForTrip(tripId));
+      const moneyFields = ["moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables"];
+      if (moneyFields.some((field) => fields.has(field))) jobs.push(this.repositories.money.catalog(tripId).then((money2) => {
+        for (const field of moneyFields) if (fields.has(field)) Object.assign(snapshot, { [field]: money2[field] });
+      }));
       await Promise.all(jobs);
       return snapshot;
     }
@@ -10972,8 +11031,8 @@
     }
   };
   var ResourceValidation = Object.freeze({
-    unique(entries, name2, exceptId) {
-      const key3 = Text.key(name2);
+    unique(entries, name3, exceptId) {
+      const key3 = Text.key(name3);
       if (entries.some((entry) => entry.id !== exceptId && Text.key(entry.name) === key3))
         throw new ResourceValidationError("A permanent record with this name already exists.");
     },
@@ -11255,15 +11314,15 @@
       return this.tripItemRepository.get(id2);
     }
     async add(tripId, input) {
-      const name2 = this.validateName(input.name);
+      const name3 = this.validateName(input.name);
       const quantity = this.validateQuantity(input.quantity);
       const library2 = await this.itemRepository.list();
-      const guess = input.category?.trim() ? void 0 : this.grouping.groupsFor([name2], library2)[0];
+      const guess = input.category?.trim() ? void 0 : this.grouping.groupsFor([name3], library2)[0];
       const category = ItemCategories.normalize(input.category?.trim() || guess?.group, (message) => new PackingValidationError(message));
       const unsure = !input.category?.trim() && this.grouping.automatic && !guess?.sure;
-      const existing = Reusable.indexByName(library2, (candidate) => candidate.name).get(Text.key(name2));
+      const existing = Reusable.indexByName(library2, (candidate) => candidate.name).get(Text.key(name3));
       const timestamp = Records.now();
-      const item = existing ?? { id: Records.createId("item"), name: name2, category, createdAt: timestamp, updatedAt: timestamp, ...unsure ? { guessed: true } : {} };
+      const item = existing ?? { id: Records.createId("item"), name: name3, category, createdAt: timestamp, updatedAt: timestamp, ...unsure ? { guessed: true } : {} };
       const tripItems = await this.tripItemRepository.listForTrip(tripId);
       if (tripItems.some((candidate) => candidate.itemId === item.id)) throw new PackingValidationError("That item is already on this trip.");
       const tripItem = this.createTripItem(tripId, item.id, quantity, input.acquiredDuringTrip);
@@ -11356,19 +11415,19 @@
         let added = 0;
         let updated = 0;
         unique2.forEach((draft2, index) => {
-          const name2 = this.validateName(draft2.name);
+          const name3 = this.validateName(draft2.name);
           const at = times[index] ?? Records.now();
-          let item = itemsByKey.get(Text.key(name2));
+          let item = itemsByKey.get(Text.key(name3));
           if (!item) {
             const guess = guessed[index];
             const category = ItemCategories.normalize(groupName ?? guess?.group ?? (this.grouping.automatic ? draft2.category : void 0), fail);
             const unsure = !groupName && !draft2.category && this.grouping.automatic && !guess?.sure;
-            item = { id: Records.createId("item"), name: name2, category: matchCategory(category, items), createdAt: at, updatedAt: at, ...unsure ? { guessed: true } : {} };
-            itemsByKey.set(Text.key(name2), item);
+            item = { id: Records.createId("item"), name: name3, category: matchCategory(category, items), createdAt: at, updatedAt: at, ...unsure ? { guessed: true } : {} };
+            itemsByKey.set(Text.key(name3), item);
             itemWrites.set(item.id, item);
           } else if (groupName && Text.key(ItemCategories.value(item)) !== Text.key(groupName)) {
             item = Records.patch(item, { category: groupName, updatedAt: at });
-            itemsByKey.set(Text.key(name2), item);
+            itemsByKey.set(Text.key(name3), item);
             itemWrites.set(item.id, item);
           }
           const note = this.optional(draft2.note, 600, "Keep notes under 600 characters.");
@@ -11485,15 +11544,15 @@
       let position2 = 0;
       for (const { draft: draft2, group } of wanted.values()) {
         const at = times[position2] ?? Records.now();
-        const name2 = this.validateName(draft2.name);
-        let item = itemsByKey.get(Text.key(name2));
+        const name3 = this.validateName(draft2.name);
+        let item = itemsByKey.get(Text.key(name3));
         let regrouped = false;
         if (!item) {
-          const guess = guessed.get(Text.key(name2));
+          const guess = guessed.get(Text.key(name3));
           const category = ItemCategories.normalize(group ?? guess?.group ?? (this.grouping.automatic ? draft2.category : void 0), fail);
           const unsure = !group && !draft2.category && this.grouping.automatic && !guess?.sure;
-          item = { id: Records.createId("item"), name: name2, category: matchCategory(category, items), createdAt: at, updatedAt: at, ...unsure ? { guessed: true } : {} };
-          itemsByKey.set(Text.key(name2), item);
+          item = { id: Records.createId("item"), name: name3, category: matchCategory(category, items), createdAt: at, updatedAt: at, ...unsure ? { guessed: true } : {} };
+          itemsByKey.set(Text.key(name3), item);
           itemWrites.set(item.id, item);
         } else if (group && Text.key(ItemCategories.value(item)) !== Text.key(group)) {
           item = Records.patch(item, { category: group, updatedAt: at });
@@ -11675,22 +11734,22 @@
       await this.items.delete(id2);
     }
     async normalize(input, exceptId) {
-      const name2 = ResourceValidation.requiredName(input.name, 140, "Add an item name.");
+      const name3 = ResourceValidation.requiredName(input.name, 140, "Add an item name.");
       const library2 = await this.items.list();
-      const category = ItemCategories.normalize(input.category?.trim() || this.grouping.groupsFor([name2], library2)[0]?.group, (message) => new ResourceValidationError(message));
-      ResourceValidation.unique(library2.map((item) => ({ id: item.id, name: item.name })), name2, exceptId);
+      const category = ItemCategories.normalize(input.category?.trim() || this.grouping.groupsFor([name3], library2)[0]?.group, (message) => new ResourceValidationError(message));
+      ResourceValidation.unique(library2.map((item) => ({ id: item.id, name: item.name })), name3, exceptId);
       const quantity = input.defaultQuantity;
       if (quantity !== void 0 && (!Number.isInteger(quantity) || quantity < 1 || quantity > DATA_LIMITS.tripItemQuantity))
         throw new ResourceValidationError("Quantity must be a whole number from 1 to 9,999.");
-      return { name: name2, category, essential: input.essential ? true : void 0, defaultQuantity: quantity === 1 ? void 0 : quantity };
+      return { name: name3, category, essential: input.essential ? true : void 0, defaultQuantity: quantity === 1 ? void 0 : quantity };
     }
   };
-  function matchCategory(name2, items) {
-    const key3 = Text.key(name2);
-    return ItemCategories.list(items).find((category) => Text.key(category) === key3) ?? name2;
+  function matchCategory(name3, items) {
+    const key3 = Text.key(name3);
+    return ItemCategories.list(items).find((category) => Text.key(category) === key3) ?? name3;
   }
-  function capitalize(name2) {
-    return name2.charAt(0).toLocaleUpperCase() + name2.slice(1);
+  function capitalize(name3) {
+    return name3.charAt(0).toLocaleUpperCase() + name3.slice(1);
   }
 
   // src/application/services/itinerary.ts
@@ -11719,7 +11778,7 @@
       return this.itineraryRepository.get(id2);
     }
     async create(tripId, input) {
-      const { title, startsAt, personIds, documentIds, expenseIds, newDocuments, ...optional5 } = await this.normalize(input, tripId);
+      const { title, startsAt, personIds, documentIds, expenseIds, newDocuments, ...optional7 } = await this.normalize(input, tripId);
       const timestamp = Records.now();
       const event = Records.patch({
         id: Records.createId("event"),
@@ -11732,7 +11791,7 @@
         completed: false,
         createdAt: timestamp,
         updatedAt: timestamp
-      }, optional5);
+      }, optional7);
       await this.itineraryRepository.saveWithDocuments(event, newDocuments);
       return event;
     }
@@ -11802,9 +11861,9 @@
       const validPersonIds = new Set(snapshot.people.map((person2) => person2.id));
       if (personIds.some((id2) => !validPersonIds.has(id2)))
         throw new ItineraryValidationError("Choose saved people for this event.");
-      const validExpenseIds = new Set(snapshot.expenses.map((expense2) => expense2.id));
+      const validExpenseIds = /* @__PURE__ */ new Set([...snapshot.expenses.map((expense2) => expense2.id), ...snapshot.payables.map((payable) => payable.id)]);
       if (expenseIds.some((id2) => !validExpenseIds.has(id2)))
-        throw new ItineraryValidationError("Choose expenses from this trip.");
+        throw new ItineraryValidationError("Choose money from this journey.");
       return {
         title,
         startsAt,
@@ -11945,8 +12004,8 @@
       return this.encounters.delete(id2);
     }
     async createPlaceVisit(tripId, input) {
-      const { placeId, name: name2, ...details } = this.normalizePlaceVisit(input, await this.timeZoneForTrip(tripId));
-      const placeState = await this.resolvePlace(placeId, name2);
+      const { placeId, name: name3, ...details } = this.normalizePlaceVisit(input, await this.timeZoneForTrip(tripId));
+      const placeState = await this.resolvePlace(placeId, name3);
       const timestamp = Records.now();
       const visit = Records.patch(
         { id: Records.createId("visit"), tripId, placeId: placeState.record.id, createdAt: timestamp, updatedAt: timestamp },
@@ -11957,8 +12016,8 @@
     }
     async updatePlaceVisit(id2, input) {
       const existing = await Records.require(this.placeVisits.get(id2), "Place visit not found.");
-      const { placeId, name: name2, ...details } = this.normalizePlaceVisit(input, await this.timeZoneForTrip(existing.tripId));
-      const placeState = await this.resolvePlace(placeId, name2);
+      const { placeId, name: name3, ...details } = this.normalizePlaceVisit(input, await this.timeZoneForTrip(existing.tripId));
+      const placeState = await this.resolvePlace(placeId, name3);
       const visit = Records.patch(existing, { placeId: placeState.record.id, ...details, updatedAt: Records.now() });
       await this.placeVisits.saveWithLifecycle(visit, placeState.created ? placeState.record : void 0);
       return visit;
@@ -12022,30 +12081,30 @@
       };
     }
     async resolvePerson(input) {
-      const { personId, name: name2, ...details } = input;
+      const { personId, name: name3, ...details } = input;
       if (personId) {
         const person3 = await this.people.get(personId);
         if (!person3)
           throw new RememberValidationError("Choose a valid saved person or create a new one.");
         return { record: person3, created: false };
       }
-      const known = name2 ? (await this.people.list()).find((person3) => Text.key(person3.name) === Text.key(name2)) : void 0;
+      const known = name3 ? (await this.people.list()).find((person3) => Text.key(person3.name) === Text.key(name3)) : void 0;
       if (known) return { record: known, created: false };
       const timestamp = Records.now();
-      const person2 = Records.patch({ id: Records.createId("person"), name: name2 ?? "", createdAt: timestamp, updatedAt: timestamp }, details);
+      const person2 = Records.patch({ id: Records.createId("person"), name: name3 ?? "", createdAt: timestamp, updatedAt: timestamp }, details);
       return { record: person2, created: true };
     }
-    async resolvePlace(placeId, name2) {
+    async resolvePlace(placeId, name3) {
       if (placeId) {
         const place = await this.places.get(placeId);
         if (!place)
           throw new RememberValidationError("Choose a valid saved place or create a new one.");
         return { record: place, created: false };
       }
-      const matches = name2 ? (await this.places.list()).filter((place) => Text.key(place.name) === Text.key(name2)) : [];
+      const matches = name3 ? (await this.places.list()).filter((place) => Text.key(place.name) === Text.key(name3)) : [];
       if (matches.length === 1) return { record: matches[0], created: false };
       const timestamp = Records.now();
-      return { record: { id: Records.createId("place"), name: name2 ?? "", createdAt: timestamp, updatedAt: timestamp }, created: true };
+      return { record: { id: Records.createId("place"), name: name3 ?? "", createdAt: timestamp, updatedAt: timestamp }, created: true };
     }
     optionalDateTime(value, timeZone2) {
       return Dates.optionalLocalDateTimeToIso(value, timeZone2, "Choose a valid date and time for this trip's time zone.", (message) => new RememberValidationError(message));
@@ -12137,7 +12196,7 @@
       });
     }
     validateAndNormalize(input) {
-      const name2 = Text.required(input.name, 120, "Give this trip a name.", "Keep the trip name under 120 characters.", (message) => new TripValidationError(message));
+      const name3 = Text.required(input.name, 120, "Give this trip a name.", "Keep the trip name under 120 characters.", (message) => new TripValidationError(message));
       if (input.kind !== "short" && input.kind !== "extended")
         throw new TripValidationError("Choose a valid trip type.");
       const kind = input.kind;
@@ -12150,7 +12209,7 @@
       const timeZone2 = input.timeZone?.trim() || Temporal.systemTimeZone();
       if (!Temporal.isValidTimeZone(timeZone2))
         throw new TripValidationError("Choose a valid IANA time zone, such as Asia/Kolkata or Europe/London.");
-      return { name: name2, kind, ...startDate && endDate ? { startDate, endDate } : {}, timeZone: timeZone2, ...input.parentId ? { parentId: input.parentId } : {}, ...input.landscape ? { landscape: input.landscape } : {}, ...input.rates ? { rates: input.rates } : {} };
+      return { name: name3, kind, ...startDate && endDate ? { startDate, endDate } : {}, timeZone: timeZone2, ...input.parentId ? { parentId: input.parentId } : {}, ...input.landscape ? { landscape: input.landscape } : {}, ...input.rates ? { rates: input.rates } : {} };
     }
   };
 
@@ -12295,309 +12354,201 @@
   };
 
   // src/application/services/money.ts
-  var MoneyValidationError = class extends Error {
-    constructor(message) {
-      super(message);
-      this.name = "MoneyValidationError";
-    }
+  var optional6 = (key3, value) => value === void 0 ? {} : { [key3]: value };
+  var code = (value) => currency(value.trim().toUpperCase());
+  var name2 = (value, fallback) => Text.required(value || fallback, 500, "Add what this sum is for.", "Keep the name under 500 characters.", (message) => new ContractError(message));
+  var decimal = (value, currency2, positive = true) => {
+    const amount2 = amountFromDecimal(String(value).trim(), currency2);
+    if (positive && amount2.minor === 0) throw new ContractError("The amount must be greater than zero.");
+    return amount2;
   };
   var MoneyService = class {
-    constructor(settingsRepository, categoryRepository, categoryBudgetRepository, expenseRepository, payableRepository, appSettingsRepository, itineraryRepository, tripRepository) {
-      this.settingsRepository = settingsRepository;
-      this.categoryRepository = categoryRepository;
-      this.categoryBudgetRepository = categoryBudgetRepository;
-      this.expenseRepository = expenseRepository;
-      this.payableRepository = payableRepository;
-      this.appSettingsRepository = appSettingsRepository;
-      this.itineraryRepository = itineraryRepository;
-      this.tripRepository = tripRepository;
+    constructor(repository) {
+      this.repository = repository;
     }
     async catalog(tripId, now2 = /* @__PURE__ */ new Date()) {
-      const [moneySettings, expenseCategories, categoryBudgets, expenses, payables, defaultCurrency, trip] = await Promise.all([
-        this.settingsRepository.get(tripId),
-        this.categoryRepository.list(),
-        this.categoryBudgetRepository.listForTrip(tripId),
-        this.expenseRepository.listForTrip(tripId),
-        this.payableRepository.listForTrip(tripId),
-        this.appSettingsRepository.getDefaultCurrency(),
-        this.tripRepository.get(tripId)
-      ]);
-      return TripSelectors.selectMoneySummary({
-        tripId,
-        moneySettings,
-        expenseCategories,
-        categoryBudgets,
-        expenses,
-        payables,
-        defaultCurrency
-      }, now2, trip?.timeZone ?? Temporal.systemTimeZone());
+      const snapshot = await this.repository.catalog(tripId);
+      const budgets = snapshot.budgets.flatMap((record) => {
+        if (record.kind !== "budget") return [];
+        const categoryId = snapshot.categoryBudgets.find((row) => String(row.id) === record.id)?.categoryId;
+        const category = snapshot.expenseCategories.find((row) => row.id === categoryId), span = record.data.span, target = record.data.limit.currency;
+        const expenses = snapshot.expenses.filter((row) => (!categoryId || row.categoryId === categoryId) && (!span || String(row.occurredOn) >= String(span.first) && String(row.occurredOn) <= String(span.last)));
+        const total = totalMoney(expenses, { currency: target, rates: target === snapshot.moneySettings.currency ? snapshot.moneySettings.rates ?? [] : [] });
+        const remaining = budgetBalance(record.data.limit, total);
+        return [{ record, total, ...optional6("category", category), ...remaining === void 0 ? {} : { remaining } }];
+      });
+      return { ...TripSelectors.selectMoneySummary(snapshot, now2, snapshot.trip.timeZone), budgets };
+    }
+    entry(id2) {
+      return this.repository.payable(id2);
     }
     async saveSettings(tripId, input) {
-      const [existing, categoryBudgets, expenses, payables] = await Promise.all([
-        this.settingsRepository.get(tripId),
-        this.categoryBudgetRepository.listForTrip(tripId),
-        this.expenseRepository.listForTrip(tripId),
-        this.payableRepository.listForTrip(tripId)
-      ]);
-      const hasMoneyData = existing?.budgetAmount !== void 0 || categoryBudgets.length > 0 || expenses.length > 0 || payables.length > 0;
-      const currency2 = this.validateCurrency(input.currency);
-      if (hasMoneyData) {
-        const canonicalCurrency = existing?.currency ?? this.validateCurrency(await this.appSettingsRepository.getDefaultCurrency());
-        if (currency2 !== canonicalCurrency)
-          throw new MoneyValidationError(`Trip currency is locked to ${canonicalCurrency} while Money records exist. Clear the trip budget, category budgets, expenses and planned payments before changing it.`);
-      }
-      const timestamp = Records.now();
-      const next = Records.patch(
-        { ...existing, tripId, currency: currency2, createdAt: existing?.createdAt ?? timestamp, updatedAt: timestamp },
-        { budgetAmount: input.budgetAmount === void 0 ? void 0 : this.validateNonNegativeAmount(input.budgetAmount, "Trip budget") }
-      );
-      await this.settingsRepository.save(next);
-      return Records.require(this.settingsRepository.get(tripId), "Trip not found.");
+      const currency2 = code(input.currency ?? (await this.repository.catalog(tripId)).moneySettings.currency);
+      const limit = input.budgetAmount === void 0 ? void 0 : decimal(input.budgetAmount, currency2, false);
+      await this.repository.saveSettings(tripId, currency2, limit, input.expected);
+      return (await this.repository.catalog(tripId)).moneySettings;
+    }
+    async saveBudget(tripId, input) {
+      const home = tripId ? (await this.repository.catalog(tripId)).moneySettings.currency : input.currency;
+      if (!home) throw new ContractError("Choose the budget currency.");
+      const limit = decimal(input.amount, code(input.currency ?? home), false);
+      const span = input.first || input.last ? daySpan({ first: input.first, last: input.last ?? input.first }) : void 0;
+      const result = await this.repository.save("budget", { limit, ...optional6("span", span) }, { ...optional6("id", input.id), ...optional6("revision", input.revision), ...optional6("owner", tripId), links: { categoryName: input.categoryName?.trim() ?? "" } });
+      return { ...await this.repository.get(result.id), eventId: result.eventId };
     }
     async saveCategoryBudget(tripId, input) {
-      const categoryName = this.validateCategoryName(input.categoryName);
-      const amount2 = this.validatePositiveAmount(input.amount, "Category budget");
-      const [categoryState, settingsState, budgets] = await Promise.all([
-        this.prepareCategory(categoryName),
-        this.ensureCanonicalSettingsForWrite(tripId),
-        this.categoryBudgetRepository.listForTrip(tripId)
-      ]);
-      const category = categoryState.record;
-      const existing = budgets.find((budget2) => budget2.categoryId === category.id);
-      const timestamp = Records.now();
-      const budget = existing ? { ...existing, amount: amount2, updatedAt: timestamp } : { id: Records.createId("category-budget"), tripId, categoryId: category.id, amount: amount2, createdAt: timestamp, updatedAt: timestamp };
-      await this.settingsRepository.saveCategoryBudget(this.createdOnly(settingsState), this.createdOnly(categoryState), budget);
-      return budget;
+      const categoryName = name2(input.categoryName), snapshot = await this.repository.catalog(tripId);
+      const category = snapshot.expenseCategories.find((row) => Text.key(row.name) === Text.key(categoryName));
+      const existing = snapshot.categoryBudgets.find((row) => row.categoryId === category?.id && !row.span);
+      if (input.amount === void 0) throw new ContractError("Add the budget amount.");
+      const saved = await this.saveBudget(tripId, { amount: input.amount, categoryName, ...optional6("id", existing?.id), ...optional6("revision", existing?.revision) });
+      return (await this.repository.catalog(tripId)).categoryBudgets.find((row) => String(row.id) === saved.id);
     }
-    async deleteCategoryBudget(id2) {
-      const budget = await this.categoryBudgetRepository.get(id2);
-      if (!budget) return;
-      await this.categoryBudgetRepository.delete(id2);
+    async deleteCategoryBudget(id2, revision2) {
+      const record = await this.repository.get(id2);
+      if (record?.kind === "budget") return this.repository.remove(id2, revision2 ?? record.revision);
+      return void 0;
+    }
+    async saveEntry(tripId, input, id2) {
+      const snapshot = await this.repository.catalog(tripId), old = id2 ? await this.moneyRecord(id2) : void 0;
+      if (old && old.owner !== String(tripId)) throw new ContractError("This sum belongs to another journey.");
+      const home = snapshot.moneySettings.currency, currency2 = code(input.currency ?? home);
+      const data = input.state === "planned" ? this.planned(input, home, snapshot.trip.timeZone, old?.data) : RECORD_CODECS.money.decode({
+        ...old?.data,
+        name: name2(input.title),
+        value: { state: "done", direction: input.direction ?? "out", amount: input.amount === void 0 ? void 0 : decimal(input.amount, currency2) },
+        on: input.occurredOn || Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), snapshot.trip.timeZone),
+        due: void 0,
+        dueAt: void 0,
+        reminder: void 0,
+        method: input.paymentMethod?.trim() || void 0,
+        notes: input.notes?.trim() || void 0,
+        homeAmount: this.homeCost(input.homeCost, home)
+      });
+      return this.repository.save("money", data, { ...optional6("id", id2), ...optional6("revision", input.revision ?? old?.revision), owner: tripId, links: this.links(input) });
     }
     async createExpense(tripId, input) {
-      const trip = await Records.require(this.tripRepository.get(tripId), "Trip not found.");
-      const { categoryName, amount: amount2, occurredOn, ...details } = this.normalizeExpense(input, Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), trip.timeZone ?? Temporal.systemTimeZone()));
-      const [categoryState, settingsState] = await Promise.all([
-        categoryName ? this.prepareCategory(categoryName) : Promise.resolve(void 0),
-        this.ensureCanonicalSettingsForWrite(tripId)
-      ]);
-      const timestamp = Records.now();
-      const expense2 = Records.patch(
-        { id: Records.createId("expense"), tripId, amount: amount2, occurredOn, createdAt: timestamp, updatedAt: timestamp },
-        { categoryId: categoryState?.record.id, ...details }
-      );
-      await this.settingsRepository.saveExpense(this.createdOnly(settingsState), this.createdOnly(categoryState), expense2);
-      return expense2;
+      const snapshot = await this.repository.catalog(tripId), currency2 = code(input.currency ?? snapshot.moneySettings.currency);
+      if (input.amount === void 0) throw new ContractError("Add the amount.");
+      const sum = decimal(input.amount, currency2);
+      const data = {
+        name: name2(input.note, "Expense"),
+        value: { state: "done", direction: input.direction ?? "out", amount: sum },
+        on: Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), snapshot.trip.timeZone),
+        ...optional6("method", input.paymentMethod?.trim() || void 0),
+        ...optional6("notes", input.notes?.trim() || void 0),
+        ...optional6("homeAmount", this.homeCost(input.homeCost, snapshot.moneySettings.currency)),
+        ...input.occurredOn ? { on: input.occurredOn } : {}
+      };
+      const result = await this.repository.save("money", RECORD_CODECS.money.decode(data), { owner: tripId, links: this.links(input) });
+      return await this.repository.expense(result.id);
     }
     async updateExpense(id2, input) {
-      const existing = await Records.require(this.expenseRepository.get(id2), "Expense not found.");
-      const { categoryName, ...fields } = this.normalizeExpense(input, existing.occurredOn);
-      const [categoryState, settingsState] = await Promise.all([
-        categoryName ? this.prepareCategory(categoryName) : Promise.resolve(void 0),
-        this.ensureCanonicalSettingsForWrite(existing.tripId)
-      ]);
-      const expense2 = Records.patch(existing, { ...fields, categoryId: categoryState?.record.id, updatedAt: Records.now() });
-      await this.settingsRepository.saveExpense(this.createdOnly(settingsState), this.createdOnly(categoryState), expense2);
-      return expense2;
-    }
-    /** Removes spending, and says what went with it, so `restoreExpense` can put it back exactly. */
-    async deleteExpense(id2) {
-      const expense2 = await this.expenseRepository.get(id2);
-      if (!expense2)
-        return void 0;
-      const category = expense2.categoryId ? await this.categoryRepository.get(expense2.categoryId) : void 0;
-      const timestamp = Records.now();
-      const [events, payables] = await Promise.all([
-        this.itineraryRepository.listForTrip(expense2.tripId),
-        this.payableRepository.listForTrip(expense2.tripId)
-      ]);
-      const changedEvents = events.filter((event) => (event.expenseIds ?? []).includes(id2)).map((event) => Records.patch(event, { expenseIds: (event.expenseIds ?? []).filter((expenseId) => expenseId !== id2), updatedAt: timestamp }));
-      const changedPayables = payables.filter((payable) => payable.expenseId === id2).map((payable) => Records.patch(payable, { expenseId: void 0, updatedAt: timestamp }));
-      await this.expenseRepository.deleteWithReferenceUpdates(id2, changedEvents, changedPayables);
-      return { expense: expense2, ...category ? { category } : {}, eventIds: changedEvents.map((event) => event.id), payableIds: changedPayables.map((payable) => payable.id) };
-    }
-    /** Puts removed spending back with its own identity, its category and its links, in one write. */
-    async restoreExpense(removed) {
-      const { expense: expense2 } = removed;
-      const [category, events, payables] = await Promise.all([
-        removed.category && !await this.categoryRepository.get(removed.category.id) ? Promise.resolve(removed.category) : Promise.resolve(void 0),
-        this.itineraryRepository.listForTrip(expense2.tripId),
-        this.payableRepository.listForTrip(expense2.tripId)
-      ]);
-      const timestamp = Records.now();
-      const relinkedEvents = events.filter((event) => removed.eventIds.includes(event.id)).map((event) => Records.patch(event, { expenseIds: [.../* @__PURE__ */ new Set([...event.expenseIds ?? [], expense2.id])], updatedAt: timestamp }));
-      const relinkedPayables = payables.filter((payable) => removed.payableIds.includes(payable.id)).map((payable) => Records.patch(payable, { expenseId: expense2.id, updatedAt: timestamp }));
-      await this.expenseRepository.restoreWithReferences(expense2, category, relinkedEvents, relinkedPayables);
+      const existing = await Records.require(this.repository.expense(id2), "Expense not found."), record = await this.moneyRecord(id2);
+      const snapshot = await this.repository.catalog(existing.tripId), currency2 = code(input.currency ?? existing.currency ?? snapshot.moneySettings.currency);
+      if (input.amount === void 0) throw new ContractError("Add the amount.");
+      const data = {
+        ...record.data,
+        name: name2(input.note, "Expense"),
+        value: { state: "done", direction: input.direction ?? existing.direction ?? "out", amount: decimal(input.amount, currency2) },
+        on: input.occurredOn ?? existing.occurredOn,
+        notes: input.notes === void 0 ? record.data.notes : input.notes.trim() || void 0,
+        method: input.paymentMethod?.trim() || void 0,
+        homeAmount: input.homeCost === void 0 ? record.data.homeAmount : this.homeCost(input.homeCost, snapshot.moneySettings.currency)
+      };
+      const result = await this.repository.save("money", RECORD_CODECS.money.decode(data), { id: id2, revision: input.revision ?? existing.revision, owner: existing.tripId, links: this.links(input) });
+      return { ...await this.repository.expense(id2), ...optional6("eventId", result.eventId) };
     }
     async createPayable(tripId, input) {
-      const { categoryName, title, ...details } = this.normalizePayable(input);
-      const [categoryState, settingsState] = await Promise.all([
-        categoryName ? this.prepareCategory(categoryName) : Promise.resolve(void 0),
-        this.ensureCanonicalSettingsForWrite(tripId)
-      ]);
-      const timestamp = Records.now();
-      const payable = Records.patch(
-        { id: Records.createId("payable"), tripId, title, paid: false, createdAt: timestamp, updatedAt: timestamp },
-        { categoryId: categoryState?.record.id, ...details }
-      );
-      await this.settingsRepository.savePayable(this.createdOnly(settingsState), this.createdOnly(categoryState), payable);
-      return payable;
+      const snapshot = await this.repository.catalog(tripId);
+      const data = this.planned(input, snapshot.moneySettings.currency, snapshot.trip.timeZone);
+      const result = await this.repository.save("money", data, { owner: tripId, links: this.links(input) });
+      return await this.repository.payable(result.id);
     }
-    /** Changes a payment still to make (or already made): what, how much, when, its category and notes. */
     async updatePayable(id2, input) {
-      const existing = await Records.require(this.payableRepository.get(id2), "Payment not found.");
-      const { categoryName, title, ...details } = this.normalizePayable(input);
-      const categoryState = categoryName ? await this.prepareCategory(categoryName) : void 0;
-      const next = Records.patch(existing, {
-        title,
-        amount: details.amount,
-        dueDate: details.dueDate,
-        notes: details.notes,
-        categoryId: categoryState?.record.id,
-        updatedAt: Records.now()
-      });
-      await this.settingsRepository.savePayable(void 0, this.createdOnly(categoryState), next);
-      return next;
+      const existing = await Records.require(this.repository.payable(id2), "Payment not found."), record = await this.moneyRecord(id2);
+      const snapshot = await this.repository.catalog(existing.tripId);
+      const next = this.planned({ ...input, currency: input.currency ?? existing.currency ?? snapshot.moneySettings.currency }, snapshot.moneySettings.currency, snapshot.trip.timeZone, record.data);
+      const data = existing.paid ? { ...next, value: { ...next.value, state: "done" }, due: void 0, dueAt: void 0, reminder: void 0, on: existing.occurredOn } : next;
+      const result = await this.repository.save("money", RECORD_CODECS.money.decode(data), { id: id2, revision: input.revision ?? existing.revision, owner: existing.tripId, links: this.links(input) });
+      return { ...await this.repository.payable(id2), ...optional6("eventId", result.eventId) };
     }
-    /** Removes money to pay, and says what went with it, so `restorePayable` can put it back exactly. */
-    async deletePayable(id2) {
-      const payable = await this.payableRepository.get(id2);
+    async setPayablePaid(id2, paid, options = {}) {
+      const record = await this.moneyRecord(id2), existing = await Records.require(this.repository.payable(id2), "Payment not found.");
+      if (existing.paid === paid) return existing;
+      if (paid && options.amount === void 0 && !record.data.value.amount) throw new ContractError("Add an amount before recording this payment.");
+      const snapshot = await this.repository.catalog(existing.tripId);
+      const data = {
+        ...record.data,
+        value: { ...record.data.value, state: paid ? "done" : "planned", ...options.amount === void 0 ? {} : { amount: decimal(options.amount, existing.currency) } },
+        on: paid ? Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), snapshot.trip.timeZone) : void 0,
+        due: void 0,
+        dueAt: void 0,
+        reminder: void 0
+      };
+      const result = await this.repository.save("money", RECORD_CODECS.money.decode(data), { id: id2, revision: options.revision ?? record.revision, owner: existing.tripId });
+      return { ...await this.repository.payable(id2), ...optional6("eventId", result.eventId) };
+    }
+    async deleteExpense(id2) {
+      const expense2 = await this.repository.expense(id2);
+      if (!expense2) return void 0;
+      const eventId = await this.repository.remove(id2, expense2.revision);
+      return eventId ? { expense: expense2, eventId } : void 0;
+    }
+    async deletePayable(id2, revision2) {
+      const payable = await this.repository.payable(id2);
       if (!payable) return void 0;
-      const category = payable.categoryId ? await this.categoryRepository.get(payable.categoryId) : void 0;
-      await this.payableRepository.delete(id2);
-      return { payable, ...category ? { category } : {} };
+      const eventId = await this.repository.remove(id2, revision2 ?? payable.revision);
+      return eventId ? { payable, eventId } : void 0;
+    }
+    async restoreExpense(removed) {
+      await this.repository.undo(removed.eventId);
     }
     async restorePayable(removed) {
-      const category = removed.category && !await this.categoryRepository.get(removed.category.id) ? removed.category : void 0;
-      await this.payableRepository.restore(removed.payable, category);
+      await this.repository.undo(removed.eventId);
     }
-    async setPayablePaid(id2, paid, createExpense = false) {
-      const existing = await Records.require(this.payableRepository.get(id2), "Payment not found.");
-      if (!paid && existing.expenseId && await this.expenseRepository.get(existing.expenseId)) {
-        throw new MoneyValidationError("This payment is linked to an expense. Remove that expense before marking it unpaid.");
-      }
-      const settingsState = await this.ensureCanonicalSettingsForWrite(existing.tripId);
-      const timestamp = Records.now();
-      const next = Records.patch(existing, { paid, updatedAt: timestamp });
-      if (paid && createExpense && !next.expenseId) {
-        if (next.amount === void 0)
-          throw new MoneyValidationError("Add an amount before recording this payment as an expense.");
-        const trip = await this.tripRepository.get(next.tripId);
-        const expense2 = Records.patch({
-          id: Records.createId("expense"),
-          tripId: next.tripId,
-          amount: next.amount,
-          occurredOn: Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), trip?.timeZone ?? Temporal.systemTimeZone()),
-          note: `Paid: ${next.title}`,
-          createdAt: timestamp,
-          updatedAt: timestamp
-        }, { categoryId: next.categoryId });
-        const linked = Records.patch(next, { expenseId: expense2.id });
-        if (settingsState.created)
-          await this.settingsRepository.savePaidExpense(settingsState.record, linked, expense2);
-        else
-          await this.payableRepository.savePaidWithExpense(linked, expense2);
-        return linked;
-      }
-      if (settingsState.created)
-        await this.settingsRepository.savePayable(settingsState.record, void 0, next);
-      else
-        await this.payableRepository.save(next);
-      return next;
+    async undo(eventId) {
+      await this.repository.undo(eventId);
     }
-    async renameCategory(categoryId, name2) {
-      const existing = await Records.require(this.categoryRepository.get(categoryId), "Expense category not found.");
-      const normalized = this.validateCategoryName(name2);
-      const targetKey = Text.key(normalized);
-      const collision = (await this.categoryRepository.list()).find((category) => category.id !== categoryId && Text.key(category.name) === targetKey);
-      if (collision)
-        throw new MoneyValidationError(`A category named ${collision.name} already exists.`);
-      if (existing.name === normalized)
-        return existing;
-      const next = Records.patch(existing, { name: normalized, updatedAt: Records.now() });
-      await this.categoryRepository.save(next);
-      return Records.require(this.categoryRepository.get(next.id), "Category not found.");
+    async renameCategory(id2, value) {
+      return this.repository.renameCategory(id2, name2(value));
     }
-    async deleteCategory(categoryId) {
-      await Records.require(this.categoryRepository.get(categoryId), "Expense category not found.");
-      const referenceCount = await this.categoryReferenceCount(categoryId);
-      if (referenceCount > 0)
-        throw new MoneyValidationError(`This category is still used by ${referenceCount} Money record${referenceCount === 1 ? "" : "s"}. Remove or reassign those references first.`);
-      await this.categoryRepository.delete(categoryId);
+    async deleteCategory(id2) {
+      const record = await this.repository.get(id2);
+      if (record?.kind === "category") await this.repository.remove(id2, record.revision);
     }
-    async ensureCanonicalSettingsForWrite(tripId) {
-      const existing = await this.settingsRepository.get(tripId);
-      if (existing) return { record: existing, created: false };
-      const currency2 = this.validateCurrency(await this.appSettingsRepository.getDefaultCurrency());
-      const timestamp = Records.now();
-      return { record: { tripId, currency: currency2, createdAt: timestamp, updatedAt: timestamp }, created: true };
+    /** The full money contract also supports everyday sums and graph relationships without a journey. */
+    saveSum(data, options) {
+      return this.repository.save("money", data, options);
     }
-    /** The record to write alongside the main one: only when it was created for this write. */
-    createdOnly(state) {
-      return state?.created ? state.record : void 0;
+    async moneyRecord(id2) {
+      const record = await this.repository.get(id2);
+      if (record?.kind !== "money") throw new ContractError("The sum no longer exists.");
+      return record;
     }
-    normalizePayable(input) {
-      const categoryName = input.categoryName?.trim();
-      return {
-        title: Text.required(input.title, 180, "Add what needs to be paid.", "Keep the payment title under 180 characters.", (message) => new MoneyValidationError(message)),
-        amount: input.amount === void 0 ? void 0 : this.validatePositiveAmount(input.amount, "Payment amount"),
-        categoryName: categoryName ? this.validateCategoryName(categoryName) : void 0,
-        dueDate: input.dueDate?.trim() ? this.validateDate(input.dueDate) : void 0,
-        notes: this.optionalText(input.notes, 1200, "Keep payment notes under 1,200 characters.", false)
-      };
+    homeCost(value, home) {
+      return value == null || value === "" ? void 0 : decimal(value, home);
     }
-    normalizeExpense(input, defaultOccurredOn) {
-      const categoryName = input.categoryName?.trim();
-      return {
-        amount: this.validatePositiveAmount(input.amount, "Expense amount"),
-        occurredOn: this.validateDate(input.occurredOn ?? defaultOccurredOn),
-        categoryName: categoryName ? this.validateCategoryName(categoryName) : void 0,
-        place: this.optionalText(input.place, 180, "Keep the place under 180 characters."),
-        note: this.optionalText(input.note, 1200, "Keep the expense note under 1,200 characters.", false),
-        paymentMethod: this.optionalText(input.paymentMethod, 100, "Keep the payment method under 100 characters.")
-      };
+    links(input) {
+      return { categoryName: input.categoryName?.trim() ?? "", placeName: input.place?.trim() ?? "", ...optional6("forId", input.forId), ...optional6("people", input.people) };
     }
-    async categoryReferenceCount(categoryId) {
-      const [budgets, expenses, payables] = await Promise.all([
-        this.categoryBudgetRepository.listForCategory(categoryId),
-        this.expenseRepository.listForCategory(categoryId),
-        this.payableRepository.listForCategory(categoryId)
-      ]);
-      return budgets.length + expenses.length + payables.length;
-    }
-    async prepareCategory(name2) {
-      const index = Reusable.indexByName(await this.categoryRepository.list(), (category) => category.name);
-      const existing = index.get(Text.key(name2));
-      if (existing) return { record: existing, created: false };
-      const timestamp = Records.now();
-      return { record: { id: Records.createId("expense-category"), name: name2, createdAt: timestamp, updatedAt: timestamp }, created: true };
-    }
-    validateCategoryName(value) {
-      return Text.required(value, 80, "Add a category name.", "Keep the category under 80 characters.", (message) => new MoneyValidationError(message));
-    }
-    validateCurrency(value) {
-      const normalized = normalizeTwoDecimalCurrencyCode(value);
-      if (!normalized)
-        throw new MoneyValidationError("Use a supported three-letter currency with two decimal places, such as INR, USD or EUR.");
-      return normalized;
-    }
-    validatePositiveAmount(value, label2) {
-      if (value === void 0 || !Number.isFinite(value) || value <= 0 || value > DATA_LIMITS.moneyAmount)
-        throw new MoneyValidationError(`${label2} must be greater than zero.`);
-      return Math.round(value * 100) / 100;
-    }
-    validateNonNegativeAmount(value, label2) {
-      if (!Number.isFinite(value) || value < 0 || value > DATA_LIMITS.moneyAmount)
-        throw new MoneyValidationError(`${label2} must be zero or greater.`);
-      return Math.round(value * 100) / 100;
-    }
-    validateDate(value) {
-      if (!Dates.isIsoDate(value))
-        throw new MoneyValidationError("Choose a valid expense date.");
-      return value;
-    }
-    optionalText(value, max, message, collapseWhitespace = true) {
-      return Text.optional(value, max, message, (error) => new MoneyValidationError(error), collapseWhitespace);
+    planned(input, home, zone, old) {
+      const currency2 = code(input.currency ?? home), amount2 = input.amount === void 0 || input.amount === "" ? void 0 : decimal(input.amount, currency2);
+      const dueAt = input.dueAtLocal === void 0 ? old?.dueAt : input.dueAtLocal ? clockTime({ day: input.dueAtLocal.slice(0, 10), time: input.dueAtLocal.slice(11), zone: input.timeZone ?? zone, disambiguation: "compatible" }) : void 0;
+      const sameLead = old?.reminder && input.reminderMinutesBefore === old.reminder.lead.value * (old.reminder.lead.unit === "days" ? 1440 : 1);
+      const reminder2 = input.reminderMinutesBefore === void 0 || sameLead ? old?.reminder : input.reminderMinutesBefore === null ? void 0 : { lead: { unit: "minutes", value: input.reminderMinutesBefore } };
+      return RECORD_CODECS.money.decode({
+        ...old,
+        name: name2(input.title),
+        value: { state: "planned", direction: input.direction ?? old?.value.direction ?? "out", ...optional6("amount", amount2) },
+        on: void 0,
+        due: input.dueDate || void 0,
+        dueAt,
+        reminder: reminder2,
+        notes: input.notes?.trim() || void 0,
+        method: input.paymentMethod === void 0 ? old?.method : input.paymentMethod.trim() || void 0,
+        homeAmount: !amount2 ? void 0 : input.homeCost === void 0 ? old?.homeAmount : this.homeCost(input.homeCost, home)
+      });
     }
   };
 
@@ -12632,9 +12583,9 @@
       }).sort((a, b) => Text.compare(a.person.name, b.person.name));
     }
     async create(input) {
-      const { name: name2, details } = this.normalize(input);
+      const { name: name3, details } = this.normalize(input);
       const timestamp = Records.now();
-      const person2 = Records.patch({ id: Records.createId("person"), name: name2, createdAt: timestamp, updatedAt: timestamp }, details);
+      const person2 = Records.patch({ id: Records.createId("person"), name: name3, createdAt: timestamp, updatedAt: timestamp }, details);
       await this.people.save(person2);
       return Records.require(this.people.get(person2.id), "Person not found.");
     }
@@ -12643,24 +12594,24 @@
       const known = await this.people.list();
       const ids = [];
       for (const raw of names) {
-        const name2 = ResourceValidation.requiredName(raw, 120, "Add the person's name.");
-        const match = known.find((person3) => Text.key(person3.name) === Text.key(name2));
-        const person2 = match ?? await this.create({ name: name2 });
+        const name3 = ResourceValidation.requiredName(raw, 120, "Add the person's name.");
+        const match = known.find((person3) => Text.key(person3.name) === Text.key(name3));
+        const person2 = match ?? await this.create({ name: name3 });
         if (!match) known.push(person2);
         if (!ids.includes(person2.id)) ids.push(person2.id);
       }
       return ids;
     }
     /** Someone's phone number or email, kept with them: someone known is found again, anyone new is added. */
-    async keepContact(name2, contact2, detail) {
-      const [id2] = await this.idsFor([name2]);
+    async keepContact(name3, contact2, detail) {
+      const [id2] = await this.idsFor([name3]);
       const { id: _, createdAt: __, updatedAt: ___, ...kept2 } = await Records.require(this.people.get(id2), "Person not found.");
       return this.update(id2, { ...kept2, ...contact2, ...detail && !kept2.notes ? { notes: detail } : {} });
     }
     async update(id2, input) {
       const existing = await Records.require(this.people.get(id2), "Person not found.");
-      const { name: name2, details } = this.normalize(input);
-      const person2 = Records.patch(existing, { name: name2, ...details, updatedAt: Records.now() });
+      const { name: name3, details } = this.normalize(input);
+      const person2 = Records.patch(existing, { name: name3, ...details, updatedAt: Records.now() });
       await this.people.save(person2);
       return Records.require(this.people.get(person2.id), "Person not found.");
     }
@@ -12671,13 +12622,13 @@
       await this.people.delete(id2);
     }
     normalize(input) {
-      const name2 = ResourceValidation.requiredName(input.name, 120, "Add the person's name.");
+      const name3 = ResourceValidation.requiredName(input.name, 120, "Add the person's name.");
       const email = ResourceValidation.optionalText(input.email, 180, "Keep the email under 180 characters.");
       if (email && !/^\S+@\S+\.\S+$/.test(email)) throw new ResourceValidationError("Enter a valid email address or leave it blank.");
       const socialLink = ResourceValidation.optionalText(input.socialLink, 500, "Keep the social link under 500 characters.", false);
       if (socialLink && !/^https?:\/\//i.test(socialLink)) throw new ResourceValidationError("Social links must start with http:// or https://.");
       return {
-        name: name2,
+        name: name3,
         details: {
           phone: ResourceValidation.optionalText(input.phone, 80, "Keep the phone number under 80 characters."),
           email,
@@ -12860,8 +12811,8 @@
       return this.settings.getDefaultCurrency();
     }
     async setDefaultCurrency(value) {
-      const currency2 = normalizeTwoDecimalCurrencyCode(value);
-      if (!currency2) throw new ResourceValidationError("Use a supported three-letter currency with two decimal places, such as INR, USD or EUR.");
+      const currency2 = normalizeSupportedCurrencyCode(value);
+      if (!currency2) throw new ResourceValidationError("Use a supported three-letter currency, such as INR, USD or EUR.");
       await this.settings.setDefaultCurrency(currency2);
       return currency2;
     }
@@ -12903,8 +12854,8 @@
     }
     inspectBackup(text2) {
       const backup = this.parse(text2);
-      const defaultCurrency = normalizeTwoDecimalCurrencyCode(backup.settings.defaultCurrency);
-      if (!defaultCurrency) throw new Error("Backup default currency is not supported by the current two-decimal Money model.");
+      const defaultCurrency = normalizeSupportedCurrencyCode(backup.settings.defaultCurrency);
+      if (!defaultCurrency) throw new Error("Backup default currency is not supported by the money model.");
       const recordCount = Object.values(backup.data).reduce((total, records2) => total + records2.length, 0) + backup.graph.records.filter(isLive).length;
       return {
         backup,
@@ -13115,16 +13066,20 @@
         const guessed = words2 && !byName2 ? spendingCategoryOf(words2) : void 0;
         const category = byName2 ?? (guessed ? money2.categories.find((entry) => entry.name === guessed) : void 0);
         const expenses = money2.expenses.filter(({ expense: expense2, category: filed }) => (!ask.day || expense2.occurredOn === ask.day) && (!words2 || (category ? filed?.id === category.id : (expense2.note ?? "").toLocaleLowerCase().includes(words2))));
-        const sums = /* @__PURE__ */ new Map();
-        for (const { expense: expense2, category: filed } of expenses) sums.set(filed?.name ?? "Other", (sums.get(filed?.name ?? "Other") ?? 0) + expense2.amount);
+        const names = new Set(expenses.map(({ category: category2 }) => category2?.name ?? "Other"));
+        const sum = totalMoney(expenses.map(({ expense: expense2 }) => expense2), money2.settings);
         return {
           kind: "spent",
-          total: expenses.reduce((sum2, { expense: expense2 }) => sum2 + expense2.amount, 0),
+          sum,
+          total: homeDecimal(sum),
           currency: money2.settings.currency,
           count: expenses.length,
           ...ask.on ? { on: category?.name ?? ask.on } : {},
           ...ask.day ? { day: ask.day } : {},
-          categories: [...sums].map(([name2, amount2]) => ({ name: name2, amount: amount2 })).sort((a, b) => b.amount - a.amount)
+          categories: [...names].map((name3) => {
+            const sum2 = totalMoney(expenses.filter(({ category: category2 }) => (category2?.name ?? "Other") === name3).map(({ expense: expense2 }) => expense2), money2.settings);
+            return { name: name3, sum: sum2, amount: homeDecimal(sum2) };
+          }).sort((a, b) => (b.amount ?? 0) - (a.amount ?? 0))
         };
       }
       case "day":
@@ -13143,7 +13098,8 @@
         return {
           kind: "owed",
           currency: money2.settings.currency,
-          total: open2.reduce((sum2, { payable }) => sum2 + (payable.amount ?? 0), 0),
+          sum: totalMoney(open2.map(({ payable }) => payable), money2.settings),
+          total: homeDecimal(totalMoney(open2.map(({ payable }) => payable), money2.settings)),
           entries: open2.map(({ payable }) => ({ title: payable.title, ...payable.amount !== void 0 ? { amount: payable.amount } : {}, ...payable.dueDate ? { dueDate: payable.dueDate } : {} }))
         };
       }
@@ -13248,19 +13204,21 @@
         case "expense":
           if (intent.budget) {
             const { settings: settings2 } = await this.money.catalog(trip.id, now2);
-            await this.money.saveSettings(trip.id, { currency: settings2.currency, budgetAmount: intent.amount ?? 0 });
+            const captured = capturedMoney(original, intent.amount);
+            if (captured.currency && captured.currency !== settings2.currency) throw new Error("The whole-journey budget uses its home currency. Use the money editor for a budget in another currency.");
+            await this.money.saveSettings(trip.id, { currency: settings2.currency, budgetAmount: captured.amount ?? 0 });
             return { kind: "expense", label: "Budget set", tripId: trip.id };
           }
           if (intent.planned) {
             await this.money.createPayable(trip.id, {
               title: intent.text,
-              ...intent.amount ? { amount: intent.amount } : {},
-              ...intent.when ? { dueDate: intent.when.slice(0, 10) } : {}
+              ...capturedMoney(original, intent.amount),
+              ...intent.when ? intent.hasTime ? { dueAtLocal: intent.when, timeZone: trip.timeZone, ...intent.remind === void 0 ? {} : { reminderMinutesBefore: intent.remind } } : { dueDate: intent.when.slice(0, 10) } : {}
             });
             return { kind: "expense", label: `To pay · ${intent.text}`, tripId: trip.id };
           }
           await this.money.createExpense(trip.id, {
-            amount: intent.amount ?? 0,
+            ...capturedMoney(original, intent.amount),
             note: intent.text,
             occurredOn: intent.when?.slice(0, 10) ?? Temporal.dateInTimeZone(now2, trip.timeZone),
             ...intent.category ? { categoryName: intent.category } : {}
@@ -13308,9 +13266,9 @@
           if (intent.phone || intent.email) await this.people.keepContact(names[0] ?? intent.text, contact2, intent.contactOnly ? intent.detail : void 0);
           if (intent.contactOnly) return { kind: "person", label: `${names[0] ?? intent.text}: ${[intent.phone, intent.email].filter(Boolean).join(", ")}`, tripId: trip.id };
           if (!intent.expected) {
-            for (const name2 of names) {
+            for (const name3 of names) {
               await this.remember.createEncounter(trip.id, {
-                name: name2,
+                name: name3,
                 ...intent.place ? { place: intent.place } : {},
                 ...intent.detail ? { context: intent.detail } : {},
                 ...intent.when ? { occurredAtLocal: intent.when } : {}
@@ -13349,9 +13307,9 @@
   // src/application/services/act.ts
   var words = (text2) => text2.toLowerCase().replace(/[’]/g, "'").replace(/^(?:the|my|our|a|an)\s+/, "").replace(/[^\p{L}\p{N}' ]+/gu, " ").replace(/\s+/g, " ").trim();
   var same2 = (a, b) => a === b || a === `${b}s` || b === `${a}s` || a === `${b}es` || b === `${a}es`;
-  function matchScore(target, name2) {
+  function matchScore(target, name3) {
     const t = words(target);
-    const n = words(name2);
+    const n = words(name3);
     if (!t || !n) return 0;
     const tw = t.split(" ");
     const nw = n.split(" ");
@@ -13390,81 +13348,77 @@
       return journey2 ? keptIn(journey2) : [];
     }
     async apply(candidate, tripId, now2 = /* @__PURE__ */ new Date()) {
-      const { change, name: name2 } = candidate;
+      const { change, name: name3 } = candidate;
       const journey2 = await this.journeys.journey(tripId, now2);
       if (!journey2) throw new Error("Journey not found.");
       switch (candidate.record) {
         case "thing": {
           const entry = journey2.packing.entries.find((each) => each.tripItem.id === candidate.id);
-          if (!entry) throw new Error(`${name2} is no longer on this journey.`);
+          if (!entry) throw new Error(`${name3} is no longer on this journey.`);
           const { tripItem, item } = entry;
           const fields = { quantity: tripItem.quantity, state: tripItem.state, acquiredDuringTrip: tripItem.acquiredDuringTrip, ...tripItem.bag ? { bag: tripItem.bag } : {}, ...tripItem.location ? { location: tripItem.location } : {}, ...tripItem.notes ? { notes: tripItem.notes } : {} };
           const id2 = tripItem.id;
           if (change.kind === "state") {
             await this.packing.setState(id2, change.to);
-            return { label: `${name2} · ${STATE_WORDS[change.to]}`, undo: async () => {
+            return { label: `${name3} · ${STATE_WORDS[change.to]}`, undo: async () => {
               await this.packing.setState(id2, change.from);
             } };
           }
           if (change.kind === "quantity") {
             await this.packing.updateTripItem(id2, { ...fields, quantity: change.to });
-            return { label: `${name2} × ${change.to}`, undo: async () => {
+            return { label: `${name3} × ${change.to}`, undo: async () => {
               await this.packing.updateTripItem(id2, fields);
             } };
           }
           if (change.kind === "rename" || change.kind === "group") {
             const before = { name: item.name, ...item.category ? { category: item.category } : {} };
             await this.library.update(item.id, change.kind === "rename" ? { ...before, name: change.to } : { name: item.name, category: change.to });
-            return { label: change.kind === "rename" ? `${name2} → ${change.to}` : `${name2} → ${change.to}`, undo: async () => {
+            return { label: change.kind === "rename" ? `${name3} → ${change.to}` : `${name3} → ${change.to}`, undo: async () => {
               await this.library.update(item.id, before);
             } };
           }
           const removal = await this.packing.removeFromTrip(id2);
-          return { label: `${name2} removed`, undo: () => this.packing.restoreTripItem(removal) };
+          return { label: `${name3} removed`, undo: () => this.packing.restoreTripItem(removal) };
         }
         case "expense": {
           const entry = journey2.money.expenses.find((each) => each.expense.id === candidate.id);
-          if (!entry) throw new Error(`${name2} is no longer here.`);
+          if (!entry) throw new Error(`${name3} is no longer here.`);
           const { expense: expense2, category } = entry;
-          const fields = { amount: expense2.amount, occurredOn: expense2.occurredOn, ...category ? { categoryName: category.name } : {}, ...expense2.note ? { note: expense2.note } : {}, ...expense2.place ? { place: expense2.place } : {}, ...expense2.paymentMethod ? { paymentMethod: expense2.paymentMethod } : {} };
+          const fields = { amount: amountToDecimal(expense2.sum), occurredOn: expense2.occurredOn, ...category ? { categoryName: category.name } : {}, ...expense2.note ? { note: expense2.note } : {}, ...expense2.place ? { place: expense2.place } : {}, ...expense2.paymentMethod ? { paymentMethod: expense2.paymentMethod } : {} };
           if (change.kind === "amount") {
-            await this.money.updateExpense(expense2.id, { ...fields, amount: change.to });
-            return { label: `${name2} corrected`, undo: async () => {
-              await this.money.updateExpense(expense2.id, fields);
+            const edited = await this.money.updateExpense(expense2.id, { ...fields, amount: change.to, ...expense2.revision ? { revision: expense2.revision } : {} });
+            return { label: `${name3} corrected`, undo: async () => {
+              if (edited.eventId) await this.money.undo(edited.eventId);
             } };
           }
           const removed = await this.money.deleteExpense(expense2.id);
-          return { label: `${name2} removed`, undo: async () => {
+          return { label: `${name3} removed`, undo: async () => {
             if (removed) await this.money.restoreExpense(removed);
           } };
         }
         case "payable": {
           const entry = journey2.money.payables.find((each) => each.payable.id === candidate.id);
-          if (!entry) throw new Error(`${name2} is no longer here.`);
+          if (!entry) throw new Error(`${name3} is no longer here.`);
           const { payable, category } = entry;
           const id2 = payable.id;
-          const fields = { title: payable.title, ...payable.amount !== void 0 ? { amount: payable.amount } : {}, ...category ? { categoryName: category.name } : {}, ...payable.dueDate ? { dueDate: payable.dueDate } : {}, ...payable.notes ? { notes: payable.notes } : {} };
+          const fields = { title: payable.title, ...payable.sum ? { amount: amountToDecimal(payable.sum) } : {}, ...category ? { categoryName: category.name } : {}, ...payable.dueDate ? { dueDate: payable.dueDate } : {}, ...payable.notes ? { notes: payable.notes } : {}, ...payable.place ? { place: payable.place } : {}, ...payable.paymentMethod ? { paymentMethod: payable.paymentMethod } : {} };
           if (change.kind === "amount") {
-            await this.money.updatePayable(id2, { ...fields, amount: change.to });
-            return { label: `${name2} corrected`, undo: async () => {
-              await this.money.updatePayable(id2, fields);
+            const edited = await this.money.updatePayable(id2, { ...fields, amount: change.to, ...payable.revision ? { revision: payable.revision } : {} });
+            return { label: `${name3} corrected`, undo: async () => {
+              if (edited.eventId) await this.money.undo(edited.eventId);
             } };
           }
           if (change.kind === "paid") {
-            if (change.amount !== void 0 && change.amount !== payable.amount) await this.money.updatePayable(id2, { ...fields, amount: change.amount });
-            const amount2 = change.amount ?? payable.amount;
-            const paid = await this.money.setPayablePaid(id2, true, amount2 !== void 0);
+            const paid = await this.money.setPayablePaid(id2, true, { ...change.amount === void 0 || change.amount === payable.amount ? {} : { amount: change.amount }, ...payable.revision ? { revision: payable.revision } : {} });
             return {
-              label: `${name2} paid`,
+              label: `${name3} paid`,
               undo: async () => {
-                if (paid.expenseId) await this.money.deleteExpense(paid.expenseId);
-                await this.money.setPayablePaid(id2, false);
-                await this.money.updatePayable(id2, fields);
+                if (paid.eventId) await this.money.undo(paid.eventId);
               }
             };
           }
           const removed = await this.money.deletePayable(id2);
-          return { label: `${name2} removed`, undo: async () => {
+          return { label: `${name3} removed`, undo: async () => {
             if (removed) await this.money.restorePayable(removed);
           } };
         }
@@ -13472,57 +13426,57 @@
         case "person": {
           const id2 = candidate.id;
           const event = await this.itinerary.get(id2);
-          if (!event) throw new Error(`${name2} is no longer planned.`);
+          if (!event) throw new Error(`${name3} is no longer planned.`);
           if (change.kind === "done" || change.kind === "met") {
             await this.itinerary.setCompleted(id2, true);
-            return { label: change.kind === "met" ? `Met ${name2}` : `${name2} · done`, undo: async () => {
+            return { label: change.kind === "met" ? `Met ${name3}` : `${name3} · done`, undo: async () => {
               await this.itinerary.setCompleted(id2, false);
             } };
           }
           if (change.kind === "when") {
             await this.itinerary.reschedule(id2, change.to, change.allDay);
-            return { label: `${name2} moved`, undo: async () => {
+            return { label: `${name3} moved`, undo: async () => {
               await this.itinerary.reschedule(id2, change.from, Boolean(event.allDay));
             } };
           }
           await this.itinerary.delete(id2);
-          return { label: `${name2} removed`, undo: async () => {
+          return { label: `${name3} removed`, undo: async () => {
             await this.itinerary.restore(event);
           } };
         }
         case "task": {
           const id2 = candidate.id;
           const task = await this.tasks.get(id2);
-          if (!task) throw new Error(`${name2} is no longer on your list.`);
+          if (!task) throw new Error(`${name3} is no longer on your list.`);
           const zone = journey2.trip.timeZone ?? Temporal.systemTimeZone();
           const fields = { title: task.title, priority: task.priority ?? "normal", ...task.dueAt ? { dueAtLocal: Temporal.instantToTripLocal(task.dueAt, zone) } : {}, ...task.note ? { note: task.note } : {} };
           if (change.kind === "done") {
             await this.tasks.setCompleted(id2, true);
-            return { label: `${name2} · done`, undo: async () => {
+            return { label: `${name3} · done`, undo: async () => {
               await this.tasks.setCompleted(id2, false);
             } };
           }
           if (change.kind === "when") {
             await this.tasks.update(id2, { ...fields, dueAtLocal: change.to });
-            return { label: `${name2} moved`, undo: async () => {
+            return { label: `${name3} moved`, undo: async () => {
               await this.tasks.update(id2, fields);
             } };
           }
           await this.tasks.delete(id2);
-          return { label: `${name2} removed`, undo: () => this.tasks.restore(task) };
+          return { label: `${name3} removed`, undo: () => this.tasks.restore(task) };
         }
         case "prep": {
           const id2 = candidate.id;
           const prep = await this.preparation.get(id2);
-          if (!prep) throw new Error(`${name2} is no longer on your list.`);
+          if (!prep) throw new Error(`${name3} is no longer on your list.`);
           if (change.kind === "done") {
             await this.preparation.setCompleted(id2, true);
-            return { label: `${name2} · done`, undo: async () => {
+            return { label: `${name3} · done`, undo: async () => {
               await this.preparation.setCompleted(id2, false);
             } };
           }
           await this.preparation.delete(id2);
-          return { label: `${name2} removed`, undo: () => this.preparation.restore(prep) };
+          return { label: `${name3} removed`, undo: () => this.preparation.restore(prep) };
         }
       }
     }
@@ -13561,14 +13515,15 @@
     const timeline = journey2.timeline.flatMap((group) => group.entries).filter((entry) => !seen.has(entry.id) && Boolean(seen.add(entry.id)));
     const plans = timeline.filter((entry) => entry.kind === "event").map((entry) => ({ name: entry.title, entry }));
     const todos = timeline.filter((entry) => entry.kind === "task" || entry.kind === "prep").map((entry) => ({ name: entry.title, entry }));
-    const make = (record, id2, name2, change) => ({ record, id: id2, name: name2, change, currency: currency2 });
+    const currencies = new Map([...journey2.money.expenses.map(({ expense: expense2 }) => [String(expense2.id), expense2.currency]), ...journey2.money.payables.map(({ payable }) => [String(payable.id), payable.currency])]);
+    const make = (record, id2, name3, change) => ({ record, id: id2, name: name3, change, currency: currencies.get(id2) ?? currency2 });
     const thing2 = (change) => best(act.target, things, (option) => option.entry.tripItem.id).flatMap(({ entry }) => {
       const next = change(entry);
       return next ? [make("thing", entry.tripItem.id, entry.item.name, next)] : [];
     });
     const removing = () => [
       ...thing2(() => ({ kind: "remove" })),
-      ...best(act.target, expenses, (option) => option.entry.expense.id).map(({ entry, name: name2 }) => make("expense", entry.expense.id, name2, { kind: "remove" })),
+      ...best(act.target, expenses, (option) => option.entry.expense.id).map(({ entry, name: name3 }) => make("expense", entry.expense.id, name3, { kind: "remove" })),
       ...best(act.target, payables, (option) => option.entry.payable.id).map(({ entry }) => make("payable", entry.payable.id, entry.payable.title, { kind: "remove" })),
       ...best(act.target, plans, (option) => option.entry.id).map(({ entry }) => make("plan", entry.id, entry.title, { kind: "remove" })),
       ...best(act.target, todos, (option) => option.entry.id).map(({ entry }) => make(entry.kind === "prep" ? "prep" : "task", entry.id, entry.title, { kind: "remove" }))
@@ -13602,7 +13557,7 @@
       }
       case "amount":
         return [
-          ...best(act.target, expenses, (option) => option.entry.expense.id).map(({ entry, name: name2 }) => make("expense", entry.expense.id, name2, { kind: "amount", from: entry.expense.amount, to: act.amount ?? 0 })),
+          ...best(act.target, expenses, (option) => option.entry.expense.id).map(({ entry, name: name3 }) => make("expense", entry.expense.id, name3, { kind: "amount", from: entry.expense.amount, to: act.amount ?? 0 })),
           ...best(act.target, payables, (option) => option.entry.payable.id).map(({ entry }) => make("payable", entry.payable.id, entry.payable.title, { kind: "amount", ...entry.payable.amount !== void 0 ? { from: entry.payable.amount } : {}, to: act.amount ?? 0 }))
         ];
       case "done":
@@ -13741,8 +13696,8 @@
   function resolveRoute(hash) {
     const normalized = hash === "" || hash === "#" ? "#/" : hash;
     if (normalized in SIMPLE_ROUTES) {
-      const name2 = SIMPLE_ROUTES[normalized];
-      return { name: name2, hash: normalized };
+      const name3 = SIMPLE_ROUTES[normalized];
+      return { name: name3, hash: normalized };
     }
     const section = TRIP_SECTION_ROUTE.exec(normalized);
     if (section?.[1] && section[2]) {
@@ -13792,11 +13747,11 @@
     return value.split(/\n/).filter((line) => line.trim()).map((line) => {
       const match = /^\s*([A-Za-z]{3})\s*(?:=\s*)?([0-9]+(?:\.[0-9]{1,12})?)(?:\s*\/\s*([0-9]+))?\s*$/.exec(line);
       if (!match) throw new Error("Write each rate like USD 83.50, one per line.");
-      const code = currency(match[1].toUpperCase()), decimal = match[2], fraction = decimal.split(".")[1] ?? "";
-      if (code === home || seen.has(code)) throw new Error("Give each foreign currency one rate.");
-      seen.add(code);
-      let numerator = BigInt(decimal.replace(".", "")) * 10n ** BigInt(minorDigits(home));
-      let denominator = BigInt(match[3] ?? "1") * 10n ** BigInt(fraction.length + minorDigits(code));
+      const code2 = currency(match[1].toUpperCase()), decimal2 = match[2], fraction = decimal2.split(".")[1] ?? "";
+      if (code2 === home || seen.has(code2)) throw new Error("Give each foreign currency one rate.");
+      seen.add(code2);
+      let numerator = BigInt(decimal2.replace(".", "")) * 10n ** BigInt(minorDigits(home));
+      let denominator = BigInt(match[3] ?? "1") * 10n ** BigInt(fraction.length + minorDigits(code2));
       if (numerator <= 0n || denominator <= 0n) throw new Error("Exchange rates must be positive.");
       let a = numerator, b = denominator;
       while (b) {
@@ -13807,7 +13762,7 @@
       numerator /= a;
       denominator /= a;
       if (numerator > BigInt(Number.MAX_SAFE_INTEGER) || denominator > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("That exchange rate is too precise to keep.");
-      return { currency: code, numerator: Number(numerator), denominator: Number(denominator) };
+      return { currency: code2, numerator: Number(numerator), denominator: Number(denominator) };
     });
   }
   function writeJourneyRates(rates, home) {
@@ -13985,12 +13940,12 @@
   var keyOf = (node3) => node3 instanceof Element ? node3.getAttribute("data-key") : null;
   var sameKind = (a, b) => a.nodeType === b.nodeType && (!(a instanceof Element) || b instanceof Element && a.tagName === b.tagName);
   function patchAttributes(current2, next) {
-    for (const { name: name2 } of [...current2.attributes]) {
-      if (!next.hasAttribute(name2) && !name2.startsWith("data-live-") && !(name2 === "open" && current2.hasAttribute("data-keep-open"))) current2.removeAttribute(name2);
+    for (const { name: name3 } of [...current2.attributes]) {
+      if (!next.hasAttribute(name3) && !name3.startsWith("data-live-") && !(name3 === "open" && current2.hasAttribute("data-keep-open"))) current2.removeAttribute(name3);
     }
-    for (const { name: name2, value } of [...next.attributes]) {
-      if (name2 === "open" && current2.hasAttribute("data-keep-open")) continue;
-      if (current2.getAttribute(name2) !== value) current2.setAttribute(name2, value);
+    for (const { name: name3, value } of [...next.attributes]) {
+      if (name3 === "open" && current2.hasAttribute("data-keep-open")) continue;
+      if (current2.getAttribute(name3) !== value) current2.setAttribute(name3, value);
     }
     if (current2 instanceof HTMLInputElement && next instanceof HTMLInputElement) {
       if (document.activeElement !== current2 && current2.value !== next.value) current2.value = next.value;
@@ -14151,12 +14106,12 @@
     const target = event.target;
     return target instanceof Element ? target.closest(`[${attribute}]`) : null;
   }
-  function formValue(form2, name2) {
-    const field = form2.elements.namedItem(name2);
+  function formValue(form2, name3) {
+    const field = form2.elements.namedItem(name3);
     return field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement ? field.value : "";
   }
-  function formChecked(form2, name2) {
-    const field = form2.elements.namedItem(name2);
+  function formChecked(form2, name3) {
+    const field = form2.elements.namedItem(name3);
     return field instanceof HTMLInputElement ? field.checked : false;
   }
   function errorMessage(error) {
@@ -14403,7 +14358,7 @@
       compact: !!options.compact,
       dark: !!options.dark,
       tempo: 1.7,
-      id: (name2) => `${prefix}${name2}`
+      id: (name3) => `${prefix}${name3}`
     };
   }
   function ridge(rand, kind, n) {
@@ -14412,12 +14367,12 @@
     const v = [];
     for (let i = 0; i <= n; i += 1) {
       const x = i / n;
-      let sum2 = 0;
+      let sum = 0;
       for (const c of comps) {
         const t = 2 * Math.PI * c.f * x + c.ph;
-        sum2 += kind === "mountains" ? c.a * Math.pow(1 - Math.abs(Math.sin(t / 2)), 1.7) : kind === "dunes" ? c.a * Math.pow((Math.sin(t) + 1) / 2, 2.2) * (1 + 0.3 * Math.sin(t + 0.8)) : c.a * Math.sin(t);
+        sum += kind === "mountains" ? c.a * Math.pow(1 - Math.abs(Math.sin(t / 2)), 1.7) : kind === "dunes" ? c.a * Math.pow((Math.sin(t) + 1) / 2, 2.2) * (1 + 0.3 * Math.sin(t + 0.8)) : c.a * Math.sin(t);
       }
-      v.push(sum2);
+      v.push(sum);
     }
     const lo = Math.min(...v), hi = Math.max(...v);
     return v.map((x) => (x - lo) / (hi - lo || 1));
@@ -14594,7 +14549,7 @@
     const lightX = scene.sunVisible || !memory && sunAlt > -3 ? scene.sunPos.x : scene.moonVisible && !memory && scene.moonPos ? scene.moonPos.x : W / 2;
     const lightStrength = memory ? 0 : scene.sunVisible ? smooth(-2, 20, sunAlt) * 0.9 + 0.1 : scene.moonUp ? 0.25 * theSky.moon.lit : 0;
     let n_ = 0;
-    const uid = (name2) => id2(`${name2}${n_++}`);
+    const uid = (name3) => id2(`${name3}${n_++}`);
     const lit = (base, ri) => {
       let col = mix(base, hueRgb, 0.06);
       const night2 = mix(hex("#0a0f22"), col, 0.16 + moonLift);
@@ -15333,7 +15288,7 @@
       const land = drawLand(scene);
       const veil = scene.dark ? `<rect width="${scene.W}" height="${scene.H}" fill="#000" fill-opacity=".09"/>` : "";
       const box = `viewBox="0 0 ${scene.W} ${scene.H}" width="${scene.W}" height="${scene.H}" aria-hidden="true" focusable="false"`;
-      const layer = (name2, inner, at = 0, front = false) => inner ? `<svg class="hero__picture hero__layer hero__layer--${name2}${front ? " hero__front" : ""}" ${box} data-at="${at}">${inner}</svg>` : "";
+      const layer = (name3, inner, at = 0, front = false) => inner ? `<svg class="hero__picture hero__layer hero__layer--${name3}${front ? " hero__front" : ""}" ${box} data-at="${at}">${inner}</svg>` : "";
       const life = drawLife(scene);
       const svg = [
         layer("sky", sky.svg),
@@ -15381,12 +15336,19 @@
     return cached;
   }
   function money(amount2, currency2) {
-    const whole = Math.abs(amount2 % 1) < 5e-3;
-    try {
-      return numberFormat({ style: "currency", currency: currency2, minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 }).format(amount2);
-    } catch {
-      return `${currency2} ${amount2.toFixed(whole ? 0 : 2)}`;
-    }
+    if (amount2 === void 0) return "Currencies separate";
+    const digits = minorDigits(currency2), whole = Number.isInteger(amount2);
+    return numberFormat({ style: "currency", currency: currency2, minimumFractionDigits: whole ? 0 : digits, maximumFractionDigits: digits }).format(amount2);
+  }
+  function moneyAmount(value) {
+    const digits = minorDigits(value.currency), units = String(Math.abs(value.minor)).padStart(digits + 1, "0");
+    const decimal2 = `${value.minor < 0 ? "-" : ""}${digits ? `${units.slice(0, -digits)}.${units.slice(-digits)}` : units}`;
+    return numberFormat({ style: "currency", currency: value.currency, minimumFractionDigits: value.minor % 10 ** digits ? digits : 0, maximumFractionDigits: digits }).format(decimal2);
+  }
+  function moneyTotal(total) {
+    if (!total.currencies.length && total.unknown) return `${total.unknown} amount${total.unknown === 1 ? "" : "s"} unknown`;
+    const text2 = total.home ? moneyAmount(total.home) : total.currencies.map(moneyAmount).join(" + ");
+    return `${text2 || "Amount unknown"}${total.converted ? " converted" : ""}${total.unknown ? ` · ${total.unknown} unknown` : ""}`;
   }
   function dateRange(start, end) {
     if (!start || !end) return "Dates open";
@@ -15796,8 +15758,8 @@
     bowl: '<path d="M4 11h16a8 8 0 0 1-16 0z"/><path d="M9 7.5c0-1 1-1.5 1-2.5M13 7.5c0-1 1-1.5 1-2.5"/>',
     bed: '<path d="M3.5 18.5V6.5M3.5 14h17v4.5M20.5 14v-2.5a2.5 2.5 0 0 0-2.5-2.5h-7.5V14"/><circle cx="7" cy="11" r="1.6"/>'
   };
-  function icon(name2, className = "icon") {
-    return trusted(`<svg class="${className}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${PATHS[name2]}</svg>`);
+  function icon(name3, className = "icon") {
+    return trusted(`<svg class="${className}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${PATHS[name3]}</svg>`);
   }
 
   // src/presentation/location.ts
@@ -16682,7 +16644,7 @@
     { name: "rules", label: "First reader", hint: "Ordered rules, the first that fits wins: kept to compare" }
   ];
   var readerChoice = () => preference("reader");
-  var writeReaderChoice = (name2) => writePreference("reader", name2);
+  var writeReaderChoice = (name3) => writePreference("reader", name3);
 
   // src/presentation/views/answers.ts
   var PART_NAMES = {
@@ -16747,8 +16709,8 @@
       case "spent": {
         const label2 = ["Spent", answer.on ? `on ${answer.on.toLocaleLowerCase()}` : "", answer.day ? `· ${dayName(answer.day, today).toLocaleLowerCase()}` : ""].filter(Boolean).join(" ");
         if (!answer.count) return { icon: "wallet", label: label2, body: html`<strong>Nothing yet</strong>` };
-        const shape = !answer.on && answer.categories.length > 1 ? few(answer.categories.map((entry) => `${entry.name} ${money(entry.amount, answer.currency)}`), 2) : plural2(answer.count, "payment");
-        return { icon: "wallet", label: label2, body: html`<strong>${money(answer.total, answer.currency)}</strong><small>${shape}</small>` };
+        const shape = !answer.on && answer.categories.length > 1 ? few(answer.categories.map((entry) => `${entry.name} ${moneyTotal(entry.sum)}`), 2) : plural2(answer.count, "payment");
+        return { icon: "wallet", label: label2, body: html`<strong>${moneyTotal(answer.sum)}</strong><small>${shape}</small>` };
       }
       case "day": {
         const label2 = dayName(answer.date, today);
@@ -16769,7 +16731,7 @@
       }
       case "owed":
         if (!answer.entries.length) return { icon: "wallet", label: "Still to pay", body: html`<strong>Nothing to pay</strong>` };
-        return { icon: "wallet", label: "Still to pay", body: html`<strong>${money(answer.total, answer.currency)}</strong><small>${few(answer.entries.map((entry) => entry.title))}</small>` };
+        return { icon: "wallet", label: "Still to pay", body: html`<strong>${moneyTotal(answer.sum)}</strong><small>${few(answer.entries.map((entry) => entry.title))}</small>` };
       case "todo":
         if (!answer.entries.length) return { icon: "task", label: "To do", body: html`<strong>Nothing to do</strong>` };
         return { icon: "task", label: "To do", body: html`<strong>${plural2(answer.entries.length, "to-do")}</strong><small>${few(answer.entries.map((entry) => entry.title))}</small>` };
@@ -16798,16 +16760,15 @@
   };
   function chapterIndex(journey2, order2) {
     const g = journey2.glance;
-    const currency2 = journey2.money.settings.currency;
     const habitsKept = g.rhythm.habits.filter((habit) => habit.status.satisfied).length;
     const things = journey2.things;
     const thingsWord = { pack: "packed", away: "with you", return: "for home", home: "home" };
-    const planned = g.days.filter((day2) => !day2.isPast).reduce((sum2, day2) => sum2 + day2.count, 0);
+    const planned = g.days.filter((day2) => !day2.isPast).reduce((sum, day2) => sum + day2.count, 0);
     const next = journey2.next;
     const detail = {
       things: things.total ? `${things.done.length}/${things.total} ${thingsWord[things.mode]}` : "",
       days: next?.at && !next.allDay && next.timeZone ? `next ${clock(next.at, next.timeZone)}` : planned ? `${planned} planned` : "",
-      money: g.money.spent ? `${money(g.money.spent, currency2)} spent` : g.money.toPay ? `${money(g.money.toPay, currency2)} to pay` : "",
+      money: g.money.spent ? `${moneyTotal(g.money.total)} spent` : journey2.money.summary.payableCount ? `${moneyTotal(g.money.pending)} pending` : "",
       journal: journey2.more.journal ? plural2(journey2.more.journal, "entry", "entries") : "",
       rhythm: g.rhythm.habits.length ? `${habitsKept}/${g.rhythm.habits.length} today` : g.rhythm.goals.length ? `${g.rhythm.goals.filter((goal) => goal.done).length}/${g.rhythm.goals.length} goals` : "",
       company: g.company.expected.some((person2) => person2.isToday) ? "someone today" : journey2.phase === "before" && g.company.expected.length ? `${g.company.expected.length} to meet` : g.company.people.length ? `${g.company.people.length} met` : g.company.expected.length ? `${g.company.expected.length} to meet` : g.company.places.length ? plural2(g.company.places.length, "place") : ""
@@ -16884,7 +16845,7 @@
     </div>`;
   }
   function momentRow(entry, currency2, onRail = false) {
-    const time = entry.kind === "payment" ? entry.amount !== void 0 ? money(entry.amount, currency2) : "" : entry.span && entry.allDay ? `${entry.span.day} of ${entry.span.of}` : entry.at && entry.timeZone && !entry.allDay ? clock(entry.at, entry.timeZone) : "";
+    const time = entry.kind === "payment" ? entry.sum ? moneyAmount(entry.sum) : entry.amount !== void 0 ? money(entry.amount, entry.currency ?? currency2) : "" : entry.span && entry.allDay ? `${entry.span.day} of ${entry.span.of}` : entry.at && entry.timeZone && !entry.allDay ? clock(entry.at, entry.timeZone) : "";
     const glyph = entry.kind === "payment" ? icon("wallet", "icon icon--xs") : entry.important ? icon("sparkle", "icon icon--xs") : "";
     return html`<li class="moment moment--${entry.kind} ${entry.done || entry.cancelled ? "is-done" : ""} ${onRail ? "moment--rail" : ""}" data-key="${entry.kind}-${entry.id}-${entry.nominal?.day ?? ""}-${entry.nominal?.time ?? ""}">
         ${onRail ? html`<span class="moment__clock">${time || (entry.allDay ? "all day" : "")}</span>` : ""}
@@ -16902,25 +16863,26 @@
   function moneyCard(journey2) {
     const g = journey2.glance.money;
     const currency2 = journey2.money.settings.currency;
-    const remaining = g.budget !== void 0 ? g.budget - g.spent : void 0;
-    const sub = remaining !== void 0 ? remaining < 0 ? html`<span class="is-over">${money(-remaining, currency2)} over budget</span>` : `${money(remaining, currency2)} left of ${money(g.budget ?? 0, currency2)}` : g.spent ? `Spent over ${plural2(journey2.glance.days.filter((day2) => day2.spent > 0).length, "day")}` : "Log spending, or set a budget";
-    const spentCategories = g.categories.filter((category) => category.amount > 0);
-    const scale = Math.max(g.spent, g.budget ?? 0) || 1;
-    const days = journey2.glance.days.length <= 21 ? journey2.glance.days : journey2.glance.days.filter((day2) => day2.spent > 0 || day2.isToday);
-    const peak = Math.max(...days.map((day2) => day2.spent), 1);
+    const limit = journey2.money.settings.budgetLimit, balance = limit ? budgetBalance(limit, g.total) : void 0;
+    const remaining = journey2.money.summary.remaining;
+    const sub = remaining !== void 0 ? remaining < 0 ? html`<span class="is-over">${balance ? moneyAmount({ ...balance, minor: -balance.minor }) : money(-remaining, currency2)} over budget</span>` : `${balance ? moneyAmount(balance) : money(remaining, currency2)} left of ${limit ? moneyAmount(limit) : money(g.budget ?? 0, currency2)}` : g.spent === void 0 ? "Currencies shown separately" : g.spent ? `Spent over ${plural2(journey2.glance.days.filter((day2) => (day2.spent ?? 0) > 0).length, "day")}` : "Log spending, or set a budget";
+    const spentCategories = g.categories.filter((category) => (category.amount ?? 0) > 0);
+    const scale = Math.max(g.spent ?? 0, g.budget ?? 0) || 1;
+    const days = journey2.glance.days.length <= 21 ? journey2.glance.days : journey2.glance.days.filter((day2) => (day2.spent ?? 0) > 0 || day2.isToday);
+    const peak = Math.max(...days.map((day2) => day2.spent ?? 0), 1);
     return html`<section class="card chapter chapter--money ${remaining !== void 0 && remaining < 0 ? "is-over" : ""}" id="chapter-money" aria-labelledby="chapter-money-title">
         ${chapterHead("money", "Money", sub, html`<button class="icon-btn icon-btn--sm" type="button" data-act="money" aria-label="Open money">${icon("arrow", "icon icon--sm")}</button>`)}
-        <button class="purse" type="button" data-act="money" aria-label="Open money: ${money(g.spent, currency2)} spent">
-            <span class="purse__figure">${money(g.spent, currency2)}<small>spent</small></span>
+        <button class="purse" type="button" data-act="money" aria-label="Open money: ${moneyTotal(g.total)} spent">
+            <span class="purse__figure">${moneyTotal(g.total)}<small>net spent</small></span>
             ${spentCategories.length || g.budget !== void 0 ? html`<span class="spendbar" aria-hidden="true">
-                ${spentCategories.map((category, index) => html`<i style="flex-grow:${category.amount / scale};--shift:${index * 47}"></i>`)}
+                ${spentCategories.map((category, index) => html`<i style="flex-grow:${(category.amount ?? 0) / scale};--shift:${index * 47}"></i>`)}
                 ${remaining !== void 0 && remaining > 0 ? html`<i class="spendbar__rest" style="flex-grow:${remaining / scale}"></i>` : ""}
             </span>` : ""}
-            ${spentCategories.length ? html`<span class="purse__legend">${spentCategories.slice(0, 3).map((category, index) => html`<span style="--shift:${index * 47}"><i></i>${category.name} <b>${money(category.amount, currency2)}</b></span>`)}</span>` : ""}
-            ${g.spent > 0 && days.length > 1 ? html`<span class="spenddays" aria-hidden="true">
-                ${days.map((day2) => html`<span class="spenddays__day ${day2.isToday ? "is-today" : ""} ${day2.isPast || day2.isToday ? "" : "is-ahead"}"><i style="--h:${(day2.spent / peak).toFixed(3)}"></i><small>${weekday2(day2.date).charAt(0)}</small></span>`)}
+            ${spentCategories.length ? html`<span class="purse__legend">${spentCategories.slice(0, 3).map((category, index) => html`<span style="--shift:${index * 47}"><i></i>${category.name} <b>${moneyTotal(category.total)}</b></span>`)}</span>` : ""}
+            ${(g.spent ?? 0) > 0 && days.length > 1 ? html`<span class="spenddays" aria-hidden="true">
+                ${days.map((day2) => html`<span class="spenddays__day ${day2.isToday ? "is-today" : ""} ${day2.isPast || day2.isToday ? "" : "is-ahead"}"><i style="--h:${((day2.spent ?? 0) / peak).toFixed(3)}"></i><small>${weekday2(day2.date).charAt(0)}</small></span>`)}
             </span>` : ""}
-            ${g.toPay ? html`<span class="purse__due">${icon("wallet", "icon icon--xs")} ${money(g.toPay, currency2)} still to pay</span>` : ""}
+            ${journey2.money.summary.payableCount ? html`<span class="purse__due">${icon("wallet", "icon icon--xs")} ${moneyTotal(g.pending)} pending</span>` : ""}
         </button>
     </section>`;
   }
@@ -16968,7 +16930,7 @@
   var FOCUS_GROUP_KEY = STORAGE.session.group;
   function homeTiles(journey2) {
     const g = journey2.glance;
-    const currency2 = journey2.money.settings.currency;
+    const balance = journey2.money.settings.budgetLimit ? budgetBalance(journey2.money.settings.budgetLimit, g.money.total) : void 0;
     const things = journey2.things;
     const tile = (chapter, value, detail, visual = "", action = "") => html`
         <article class="tile tile--${chapter}" data-key="tile-${chapter}">
@@ -17002,9 +16964,9 @@
       ),
       money: tile(
         "money",
-        money(g.money.spent, currency2),
-        g.money.budget !== void 0 ? `${money(Math.max(0, g.money.budget - g.money.spent), currency2)} left` : g.money.toPay ? `${money(g.money.toPay, currency2)} to pay` : "spent",
-        g.money.spent ? html`<span class="tile__bars">${g.days.slice(-10).map((day2) => html`<i class="${day2.isToday ? "is-today" : day2.isPast ? "" : "is-ahead"}" style="--h:${(day2.spent / Math.max(...g.days.map((each) => each.spent), 1)).toFixed(3)}"></i>`)}</span>` : ""
+        moneyTotal(g.money.total),
+        balance ? `${moneyAmount({ ...balance, minor: Math.max(0, balance.minor) })} left` : journey2.money.summary.payableCount ? `${moneyTotal(g.money.pending)} pending` : "spent",
+        g.money.spent ? html`<span class="tile__bars">${g.days.slice(-10).map((day2) => html`<i class="${day2.isToday ? "is-today" : day2.isPast ? "" : "is-ahead"}" style="--h:${((day2.spent ?? 0) / Math.max(...g.days.map((each) => each.spent ?? 0), 1)).toFixed(3)}"></i>`)}</span>` : ""
       ),
       journal: tile(
         "journal",
@@ -17028,9 +16990,9 @@
     };
     return html`<div class="tiles" aria-label="This journey">${CHAPTERS.map((chapter) => tiles[chapter])}</div>`;
   }
-  var hueOf = (text2) => [...text2].reduce((sum2, char) => (sum2 * 31 + char.charCodeAt(0)) % 360, 17);
-  function faceMark(name2, expected = false) {
-    return html`<i class="face-mark ${expected ? "is-expected" : ""}" style="--face:${hueOf(name2)}" aria-hidden="true">${name2.charAt(0).toLocaleUpperCase()}</i>`;
+  var hueOf = (text2) => [...text2].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) % 360, 17);
+  function faceMark(name3, expected = false) {
+    return html`<i class="face-mark ${expected ? "is-expected" : ""}" style="--face:${hueOf(name3)}" aria-hidden="true">${name3.charAt(0).toLocaleUpperCase()}</i>`;
   }
   function companyCard(journey2) {
     const { people, places, expected } = journey2.glance.company;
@@ -17541,8 +17503,8 @@
       const kept2 = new Map(this.examples.map((item) => [item.name.toLocaleLowerCase(), item.category]));
       const guesses2 = this.deps.grouping.groupsFor(names, this.examples);
       const groups2 = [];
-      names.forEach((name2, index) => {
-        const own = kept2.get(name2.toLocaleLowerCase());
+      names.forEach((name3, index) => {
+        const own = kept2.get(name3.toLocaleLowerCase());
         const guess = guesses2[index];
         const fallback = automatic ? drafts[index]?.category : void 0;
         const group = own?.trim() || (guess ? `${guess.group}${guess.sure ? "" : "?"}` : fallback);
@@ -18079,8 +18041,8 @@
         ${content2}
     </div>`;
   }
-  function adder(name2, placeholder, label2) {
-    return html`<form class="add-thing add-thing--flush" data-form="${name2}" autocomplete="off">
+  function adder(name3, placeholder, label2) {
+    return html`<form class="add-thing add-thing--flush" data-form="${name3}" autocomplete="off">
         <span class="add-thing__plus" aria-hidden="true">${icon("plus", "icon icon--sm")}</span>
         <input name="line" maxlength="600" placeholder="${placeholder}" aria-label="${label2}" enterkeyhint="done">
     </form>`;
@@ -18116,10 +18078,10 @@
         event.preventDefault();
         const form2 = event.target;
         if (!(form2 instanceof HTMLFormElement)) return;
-        const { name: name2, detail } = splitDetail(formValue(form2, "line"));
-        if (!name2) return;
+        const { name: name3, detail } = splitDetail(formValue(form2, "line"));
+        if (!name3) return;
         try {
-          await this.context.deps.people.create({ name: name2, ...detail ? { notes: detail } : {} });
+          await this.context.deps.people.create({ name: name3, ...detail ? { notes: detail } : {} });
           haptic(6);
           this.context.changed();
           await this.refresh();
@@ -18223,11 +18185,11 @@
         event.preventDefault();
         const form2 = event.target;
         if (!(form2 instanceof HTMLFormElement)) return;
-        const { name: name2, detail } = splitDetail(formValue(form2, "line"));
-        if (!name2) return;
-        const kind = guessDocumentKind(name2);
+        const { name: name3, detail } = splitDetail(formValue(form2, "line"));
+        if (!name3) return;
+        const kind = guessDocumentKind(name3);
         try {
-          await this.context.deps.documents.create({ title: name2, kind, reusable: true, ...detail ? { referenceNumber: detail } : {} });
+          await this.context.deps.documents.create({ title: name3, kind, reusable: true, ...detail ? { referenceNumber: detail } : {} });
           haptic(6);
           this.context.changed();
           await this.refresh();
@@ -18302,11 +18264,11 @@
           }
           if (action.dataset.act === "kind") {
             kind = action.dataset.kind;
-            const values = Object.fromEntries(["title", "reference", "url", "notes"].map((name2) => [name2, formValue(sheet.element.querySelector("form"), name2)]));
+            const values = Object.fromEntries(["title", "reference", "url", "notes"].map((name3) => [name3, formValue(sheet.element.querySelector("form"), name3)]));
             sheet.update(body());
             const next = sheet.element.querySelector("form");
-            if (next) for (const [name2, value] of Object.entries(values)) {
-              const field = next.elements.namedItem(name2);
+            if (next) for (const [name3, value] of Object.entries(values)) {
+              const field = next.elements.namedItem(name3);
               if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) field.value = value;
             }
             return false;
@@ -18624,7 +18586,7 @@
                 <label class="field"><span class="field__label">Part of a longer journey</span><select name="parentId"><option value="">On its own</option>${trips.filter((trip) => trip.id !== existing?.id).map((trip) => html`<option value="${trip.id}" ${trip.id === existing?.parentId ? "selected" : ""}>${trip.name}</option>`)}</select></label>
                 <label class="toggle"><input type="checkbox" name="extended" ${existing?.kind === "extended" ? "checked" : ""}><span>Extended stay (weeks or months)</span></label>
                 <label class="field"><span class="field__label">Local time zone</span>
-                    <select name="timeZone">${timeZones(zone).map((name2) => html`<option value="${name2}" ${name2 === zone ? "selected" : ""}>${name2.replace(/_/g, " ")}</option>`)}</select>
+                    <select name="timeZone">${timeZones(zone).map((name3) => html`<option value="${name3}" ${name3 === zone ? "selected" : ""}>${name3.replace(/_/g, " ")}</option>`)}</select>
                 </label>
                 ${html`<label class="field"><span class="field__label">Landscape</span>
                     <select name="landscape"><option value="" ${landscape ? "" : "selected"}>Automatic</option>${LANDSCAPE_WORDS.map(([value, words2]) => html`<option value="${value}" ${value === landscape ? "selected" : ""}>${words2}</option>`)}</select>
@@ -19080,8 +19042,8 @@
       if (!trip) return "";
       const date = Temporal.instantToTripLocal(instant, trip.timeZone).slice(0, 10);
       const number = trip.startDate ? Temporal.dayDistance(trip.startDate, date) + 1 : 0;
-      const name2 = dayName(date, today);
-      return number >= 1 && trip.endDate && date <= trip.endDate ? `Day ${number} · ${name2}` : name2;
+      const name3 = dayName(date, today);
+      return number >= 1 && trip.endDate && date <= trip.endDate ? `Day ${number} · ${name3}` : name3;
     }
     /** Entries by the day they happened, newest first; anything kept in view sits on top. */
     days(entries, today) {
@@ -19273,6 +19235,132 @@
     }
   };
 
+  // src/presentation/views/money-entry-sheet.ts
+  async function openMoneyEntrySheet(context2, trip, id2, done) {
+    const [catalog, plans] = await Promise.all([context2.deps.money.catalog(trip.id), context2.deps.itinerary.catalog(trip.id)]);
+    const sum = id2 ? await context2.deps.money.entry(id2) : void 0;
+    if (id2 && !sum) return;
+    const category = catalog.categories.find((row) => row.id === sum?.categoryId);
+    let state = sum ? sum.paid ? "done" : "planned" : "done";
+    let values = {
+      title: sum?.title ?? "",
+      amount: sum?.sum ? amountToDecimal(sum.sum) : "",
+      currency: sum?.currency ?? catalog.settings.currency,
+      direction: sum?.direction ?? "out",
+      date: sum?.occurredOn ?? Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), trip.timeZone),
+      due: sum?.dueDate ?? "",
+      clock: sum?.dueAt ? `${sum.dueAt.day}T${sum.dueAt.time}` : "",
+      zone: sum?.dueAt?.zone ?? trip.timeZone,
+      remind: sum?.reminder ? String(sum.reminder.lead.value * (sum.reminder.lead.unit === "days" ? 1440 : 1)) : "",
+      category: category?.name ?? "",
+      home: sum?.homeAmount ? amountToDecimal(sum.homeAmount) : "",
+      method: sum?.paymentMethod ?? "",
+      place: sum?.place ?? "",
+      notes: sum?.notes ?? "",
+      for: sum?.forId ?? ""
+    };
+    const related = [...plans.entries.map(({ event }) => ({ id: String(event.id), title: event.title })), ...catalog.payables.map(({ payable }) => ({ id: String(payable.id), title: payable.title })), ...catalog.expenses.map(({ expense: expense2 }) => ({ id: String(expense2.id), title: expense2.note ?? "Expense" }))].filter((row) => row.id !== id2);
+    if (sum?.forId && !related.some((row) => row.id === sum.forId)) related.push({ id: sum.forId, title: "Linked record" });
+    const capture = (form2) => {
+      values = { ...values, ...Object.fromEntries([...new FormData(form2).entries()].map(([key3, value]) => [key3, String(value)])) };
+    };
+    const body = (message = "") => html`<form class="form">
+        <div class="choices" aria-label="Money state">${["done", "planned"].map((choice) => html`<button class="chip ${state === choice ? "is-on" : ""}" type="button" data-act="state" data-state="${choice}">${choice === "done" ? "Recorded" : "Planned"}</button>`)}</div>
+        <label class="field field--hero"><span class="field__label">What for</span><input name="title" required maxlength="500" value="${values["title"]}"></label>
+        <div class="field-row">
+            <label class="field"><span class="field__label">Amount</span><input name="amount" inputmode="decimal" ${state === "done" ? "required" : ""} placeholder="${state === "planned" ? "Not known yet" : "0"}" value="${values["amount"]}"></label>
+            <label class="field"><span class="field__label">Currency</span><input name="currency" maxlength="3" required autocapitalize="characters" value="${values["currency"]}"></label>
+        </div>
+        <label class="field"><span class="field__label">Direction</span><select name="direction"><option value="out" ${values["direction"] === "out" ? "selected" : ""}>Outgoing</option><option value="in" ${values["direction"] === "in" ? "selected" : ""}>Incoming · refund or receipt</option></select></label>
+        ${state === "done" ? html`<label class="field"><span class="field__label">Day</span><input name="date" type="date" required value="${values["date"]}"></label>` : html`
+            <label class="field"><span class="field__label">Due on a day</span><input name="due" type="date" value="${values["due"]}"></label>
+            <details class="fold" ${values["clock"] ? "open" : ""}><summary>Use a clock deadline instead</summary>
+                <label class="field"><span class="field__label">Due at · clear the day above</span><input name="clock" type="datetime-local" step="0.001" value="${values["clock"]}"></label>
+                <label class="field"><span class="field__label">Time zone</span><input name="zone" value="${values["zone"]}"></label>
+                <label class="field"><span class="field__label">Remind me before · minutes</span><input name="remind" type="number" min="0" placeholder="No reminder" value="${values["remind"]}"></label>
+            </details>`}
+        <label class="field"><span class="field__label">Category</span><input name="category" maxlength="80" list="sum-categories" value="${values["category"]}"></label>
+        <datalist id="sum-categories">${catalog.categories.map((row) => html`<option value="${row.name}"></option>`)}</datalist>
+        <details class="fold" ${values["home"] ? "open" : ""}><summary>Payment details</summary>
+            <label class="field"><span class="field__label">Actual cost in ${catalog.settings.currency} · for foreign money</span><input name="home" inputmode="decimal" placeholder="Use the journey rate" value="${values["home"]}"></label>
+            <label class="field"><span class="field__label">Paid with</span><input name="method" maxlength="100" placeholder="Cash, card, UPI…" value="${values["method"]}"></label>
+            <label class="field"><span class="field__label">Where</span><input name="place" value="${values["place"]}"></label>
+            <label class="field"><span class="field__label">For a plan or another sum</span><select name="for"><option value="">None</option>
+                ${related.map((row) => html`<option value="${row.id}" ${values["for"] === row.id ? "selected" : ""}>${row.title}</option>`)}
+            </select></label>
+            <label class="field"><span class="field__label">Notes</span><textarea name="notes" rows="2">${values["notes"]}</textarea></label>
+        </details>
+        <p class="form__error" role="alert">${message}</p>
+        <div class="sheet__actions">${id2 ? html`<button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>` : ""}<button class="btn btn--primary" type="submit">Save</button></div>
+    </form>`;
+    openSheet({
+      title: id2 ? "Money" : "Add money",
+      body: body(),
+      async onSubmit(form2, sheet) {
+        capture(form2);
+        try {
+          const result = await context2.deps.money.saveEntry(trip.id, {
+            state,
+            title: values["title"],
+            amount: values["amount"],
+            currency: values["currency"],
+            direction: values["direction"] === "in" ? "in" : "out",
+            occurredOn: values["date"],
+            dueDate: values["due"],
+            dueAtLocal: values["clock"],
+            timeZone: values["zone"],
+            reminderMinutesBefore: values["remind"] === "" ? null : Number(values["remind"]),
+            homeCost: values["home"] || null,
+            categoryName: values["category"],
+            paymentMethod: values["method"],
+            place: values["place"],
+            notes: values["notes"],
+            forId: values["for"] || null,
+            ...sum?.revision ? { revision: sum.revision } : {}
+          }, id2);
+          context2.changed();
+          await done();
+          toast("Money saved", result.eventId ? { label: "Undo", run: async () => {
+            await context2.deps.money.undo(result.eventId);
+            context2.changed();
+            await done();
+          } } : void 0, "good");
+          return true;
+        } catch (error) {
+          sheet.update(body(errorMessage(error)));
+          return false;
+        }
+      },
+      async onAction(action, sheet) {
+        if (action.dataset.act === "state") {
+          const form2 = sheet.element.querySelector("form");
+          if (form2) capture(form2);
+          state = action.dataset.state === "planned" ? "planned" : "done";
+          sheet.update(body());
+          return false;
+        }
+        if (action.dataset.act === "delete" && sum) {
+          if (!await confirmSheet("Delete this sum?", "It will be removed from this journey's money.", "Delete", true)) return false;
+          try {
+            const removed = await context2.deps.money.deletePayable(sum.id, sum.revision);
+            context2.changed();
+            await done();
+            toast("Money deleted", removed ? { label: "Undo", run: async () => {
+              await context2.deps.money.restorePayable(removed);
+              context2.changed();
+              await done();
+            } } : void 0);
+            return true;
+          } catch (error) {
+            sheet.update(body(errorMessage(error)));
+            return false;
+          }
+        }
+        return false;
+      }
+    });
+  }
+
   // src/presentation/views/intent-sheet.ts
   var writeOccurrence = (value) => `${value.day}${value.time ? `T${value.time.slice(0, 5)}` : ""}`;
   var readOccurrence = (value) => {
@@ -19421,15 +19509,6 @@
     const [date = "", time = ""] = local.split("T");
     return { date, time: time.slice(0, 5) };
   }
-  async function removeWithUndo(label2, remove, context2, done) {
-    const sure = await confirmSheet(`Delete ${label2}?`, "This can't be undone, though a snapshot is kept for a while.", "Delete", true);
-    if (!sure) return false;
-    await remove();
-    context2.changed();
-    await done();
-    toast("Deleted");
-    return true;
-  }
   async function openTaskSheet(context2, trip, id2, done) {
     const task = await context2.deps.tasks.get(id2);
     if (!task) return;
@@ -19524,7 +19603,6 @@
     const chosenPeople = new Set(event.personIds);
     const chosenExpenses = new Set(event.expenseIds);
     const documentNames = documents.filter((document2) => event.documentIds.includes(document2.id)).map((document2) => document2.title).join(", ");
-    const currency2 = moneyCatalog.settings.currency;
     const body = (message = "") => html`<form class="form plan-form">
         <label class="field field--hero"><span class="field__label">What</span><input name="title" maxlength="180" required value="${event.title}"></label>
         <div class="field-row">
@@ -19549,11 +19627,11 @@
             <summary>Documents, spending, time zone</summary>
             <label class="field"><span class="field__label">Documents</span><input name="documents" maxlength="700" placeholder="Train ticket, hotel booking" value="${documentNames}"></label>
             ${moneyCatalog.expenses.length ? html`<fieldset class="choices"><legend class="field__label">Spending for this</legend>
-                ${moneyCatalog.expenses.slice(0, 20).map(({ expense: expense2 }) => html`<button class="chip ${chosenExpenses.has(expense2.id) ? "is-on" : ""}" type="button" data-act="expense" data-id="${expense2.id}">${expense2.note ?? "Expense"} · ${money(expense2.amount, currency2)}</button>`)}
+                ${moneyCatalog.expenses.slice(0, 20).map(({ expense: expense2 }) => html`<button class="chip ${chosenExpenses.has(expense2.id) ? "is-on" : ""}" type="button" data-act="expense" data-id="${expense2.id}">${expense2.note ?? "Expense"} · ${moneyAmount(expense2.sum)}</button>`)}
             </fieldset>` : ""}
             <label class="field"><span class="field__label">Time zone</span><input name="timeZone" list="time-zones" maxlength="64" autocomplete="off" spellcheck="false" value="${zone}"></label>
             <p class="muted small">The day and time above are read in this zone, so a flight can keep the clock of where it lands.</p>
-            <datalist id="time-zones">${zoneOptions().map((name2) => html`<option value="${name2}"></option>`)}</datalist>
+            <datalist id="time-zones">${zoneOptions().map((name3) => html`<option value="${name3}"></option>`)}</datalist>
         </details>
         <p class="form__error" role="alert">${message}</p>
         <div class="sheet__actions">
@@ -19567,7 +19645,7 @@
       body: body(),
       async onSubmit(form2, sheet) {
         try {
-          const newNames = formValue(form2, "newPeople").split(/\s*(?:,|&|\band\b)\s*/i).map((name2) => name2.trim()).filter(Boolean);
+          const newNames = formValue(form2, "newPeople").split(/\s*(?:,|&|\band\b)\s*/i).map((name3) => name3.trim()).filter(Boolean);
           for (const personId of newNames.length ? await context2.deps.people.idsFor(newNames) : []) chosenPeople.add(personId);
           await context2.deps.itinerary.update(id2, {
             title: formValue(form2, "title"),
@@ -19616,11 +19694,11 @@
         }
         haptic(4);
         const form2 = sheet.element.querySelector("form");
-        const values = form2 ? Object.fromEntries(["title", "date", "time", "location", "notes", "documents", "timeZone"].map((name2) => [name2, formValue(form2, name2)])) : {};
+        const values = form2 ? Object.fromEntries(["title", "date", "time", "location", "notes", "documents", "timeZone"].map((name3) => [name3, formValue(form2, name3)])) : {};
         sheet.update(body());
         const next = sheet.element.querySelector("form");
-        if (next) for (const [name2, value] of Object.entries(values)) {
-          const field = next.elements.namedItem(name2);
+        if (next) for (const [name3, value] of Object.entries(values)) {
+          const field = next.elements.namedItem(name3);
           if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) field.value = value;
         }
         return false;
@@ -19628,80 +19706,7 @@
     });
   }
   async function openPayableSheet(context2, trip, id2, done) {
-    const catalog = await context2.deps.money.catalog(trip.id);
-    const entry = catalog.payables.find((candidate) => candidate.payable.id === id2);
-    if (!entry) return;
-    const { payable, category } = entry;
-    const currency2 = catalog.settings.currency;
-    const body = (message = "") => html`<form class="form">
-        <div class="pay-now">
-            ${payable.paid ? html`<p class="pay-now__done">${icon("check", "icon icon--sm")} Paid</p><button class="btn btn--quiet btn--small" type="button" data-act="unpaid">Mark unpaid</button>` : html`<button class="btn btn--primary btn--small" type="button" data-act="paid">Paid</button>
-                    ${payable.amount !== void 0 ? html`<button class="btn btn--soft btn--small" type="button" data-act="paid-log">${icon("wallet", "icon icon--sm")} Paid, log ${money(payable.amount, currency2)}</button>` : ""}`}
-        </div>
-        <label class="field field--hero"><span class="field__label">To pay</span><input name="title" maxlength="180" required value="${payable.title}"></label>
-        <div class="field-row">
-            <label class="field"><span class="field__label">Amount</span><input name="amount" inputmode="decimal" value="${payable.amount ?? ""}" placeholder="${currency2}"></label>
-            <label class="field"><span class="field__label">Due</span><input type="date" name="due" value="${payable.dueDate ?? ""}"></label>
-        </div>
-        <label class="field"><span class="field__label">Category</span><input name="category" maxlength="80" list="pay-categories" value="${category?.name ?? ""}" placeholder="Stay, Transport…"></label>
-        <datalist id="pay-categories">${catalog.categories.map((option) => html`<option value="${option.name}"></option>`)}</datalist>
-        <label class="field"><span class="field__label">Notes</span><textarea name="notes" rows="2" maxlength="1200" placeholder="Account, reference…">${payable.notes ?? ""}</textarea></label>
-        <p class="form__error" role="alert">${message}</p>
-        <div class="sheet__actions">
-            <button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>
-            <button class="btn btn--quiet" type="submit">Save</button>
-        </div>
-    </form>`;
-    openSheet({
-      title: "Payment",
-      body: body(),
-      async onSubmit(form2, sheet) {
-        const raw = formValue(form2, "amount").replace(/[^\d.]/g, "");
-        try {
-          await context2.deps.money.updatePayable(id2, {
-            title: formValue(form2, "title"),
-            ...raw ? { amount: Number(raw) } : {},
-            dueDate: formValue(form2, "due"),
-            categoryName: formValue(form2, "category"),
-            notes: formValue(form2, "notes")
-          });
-          context2.changed();
-          await done();
-          return true;
-        } catch (error) {
-          sheet.update(body(errorMessage(error)));
-          return false;
-        }
-      },
-      async onAction(action) {
-        try {
-          switch (action.dataset.act) {
-            case "paid":
-              await context2.deps.money.setPayablePaid(id2, true);
-              break;
-            case "paid-log":
-              await context2.deps.money.setPayablePaid(id2, true, true);
-              break;
-            case "unpaid":
-              await context2.deps.money.setPayablePaid(id2, false);
-              break;
-            case "delete":
-              return removeWithUndo("this payment", async () => {
-                await context2.deps.money.deletePayable(id2);
-              }, context2, done);
-            default:
-              return false;
-          }
-          haptic();
-          context2.changed();
-          await done();
-          return true;
-        } catch (error) {
-          toast(errorMessage(error), void 0, "bad");
-          return false;
-        }
-      }
-    });
+    await openMoneyEntrySheet(context2, trip, id2, done);
   }
 
   // src/presentation/screens/people.ts
@@ -19802,14 +19807,14 @@
     async onSubmit(form2) {
       const text2 = formValue(form2, "line").trim();
       if (!text2) return;
-      const { name: name2, detail } = splitDetail(text2);
+      const { name: name3, detail } = splitDetail(text2);
       try {
-        const existingPerson = this.catalog?.peopleOptions.find((person2) => person2.name.toLocaleLowerCase() === name2.toLocaleLowerCase());
-        const existingPlace = this.catalog?.placeOptions.find((place) => place.name.toLocaleLowerCase() === name2.toLocaleLowerCase());
+        const existingPerson = this.catalog?.peopleOptions.find((person2) => person2.name.toLocaleLowerCase() === name3.toLocaleLowerCase());
+        const existingPlace = this.catalog?.placeOptions.find((place) => place.name.toLocaleLowerCase() === name3.toLocaleLowerCase());
         if (form2.dataset.form === "person") {
-          await this.context.deps.remember.createEncounter(this.tripId, { ...existingPerson ? { personId: existingPerson.id } : { name: name2 }, ...detail ? { context: detail } : {} });
+          await this.context.deps.remember.createEncounter(this.tripId, { ...existingPerson ? { personId: existingPerson.id } : { name: name3 }, ...detail ? { context: detail } : {} });
         } else {
-          await this.context.deps.remember.createPlaceVisit(this.tripId, { ...existingPlace ? { placeId: existingPlace.id } : { name: name2 }, ...detail ? { context: detail } : {} });
+          await this.context.deps.remember.createPlaceVisit(this.tripId, { ...existingPlace ? { placeId: existingPlace.id } : { name: name3 }, ...detail ? { context: detail } : {} });
         }
         haptic(6);
         this.context.changed();
@@ -20221,8 +20226,8 @@
       const repaint = (sheet, message = "") => {
         const typed = [...sheet.element.querySelectorAll("input[name], textarea[name]")].map((field) => [field.name, field.value]);
         sheet.update(body(message));
-        for (const [name2, value] of typed) {
-          const field = sheet.element.querySelector(`[name="${name2}"]`);
+        for (const [name3, value] of typed) {
+          const field = sheet.element.querySelector(`[name="${name3}"]`);
           if (field) field.value = value;
         }
       };
@@ -20987,10 +20992,10 @@
         </section>`;
     }
     async add(form2) {
-      const name2 = formValue(form2, "name").trim();
-      if (!name2) return;
+      const name3 = formValue(form2, "name").trim();
+      if (!name3) return;
       try {
-        const item = await this.context.deps.library.create({ name: name2 });
+        const item = await this.context.deps.library.create({ name: name3 });
         form2.reset();
         this.context.changed();
         await this.refresh();
@@ -21131,7 +21136,7 @@
   }
   function showItemSheet(context2, entry, groups2, onChange, choices2) {
     let current2 = entry;
-    const choose = (name2, label2, value, options) => html`<label class="field"><span class="field__label">${label2}</span><select name="${name2}"><option value="">None</option>${options.map((option) => html`<option value="${option.id}" ${option.id === value ? "selected" : ""}>${option.name}</option>`)}</select></label>`;
+    const choose = (name3, label2, value, options) => html`<label class="field"><span class="field__label">${label2}</span><select name="${name3}"><option value="">None</option>${options.map((option) => html`<option value="${option.id}" ${option.id === value ? "selected" : ""}>${option.name}</option>`)}</select></label>`;
     const atHome = () => current2.tripItem.state === "need" || current2.tripItem.state === "ready";
     const body = (message = "") => html`
         <form class="form" data-item-form>
@@ -21200,8 +21205,8 @@
             const typed = [...sheet.element.querySelectorAll("input[name]:not([type=checkbox]), select[name]")].map((input) => [input.name, input.value]);
             const checked = [...sheet.element.querySelectorAll("input[name=intent]:checked")].map((input) => input.value);
             sheet.update(body(message));
-            for (const [name2, value] of typed) {
-              const input = sheet.element.querySelector(`[name="${name2}"]`);
+            for (const [name3, value] of typed) {
+              const input = sheet.element.querySelector(`[name="${name3}"]`);
               if (input) input.value = value;
             }
             sheet.element.querySelectorAll("input[name=intent]").forEach((input) => {
@@ -21301,7 +21306,7 @@
     const body = () => {
       const key3 = filter.trim().toLocaleLowerCase();
       const visible = key3 ? entries.filter((entry) => entry.item.name.toLocaleLowerCase().includes(key3)) : entries;
-      const groups2 = ItemCategories.list(visible.map((entry) => entry.item)).map((name2) => ({ name: name2, entries: visible.filter((entry) => ItemCategories.value(entry.item) === name2) })).filter((group) => group.entries.length);
+      const groups2 = ItemCategories.list(visible.map((entry) => entry.item)).map((name3) => ({ name: name3, entries: visible.filter((entry) => ItemCategories.value(entry.item) === name3) })).filter((group) => group.entries.length);
       const chip = (entry) => {
         const on = added.has(entry.item.id);
         return html`<button class="chip ${on ? "is-on" : ""}" type="button" data-act="add" data-id="${entry.item.id}" ${on ? "disabled" : ""} data-key="lib-${entry.item.id}">
@@ -21344,11 +21349,59 @@
     });
   }
 
+  // src/presentation/views/budget-sheet.ts
+  function openBudgetSheet(context2, trip, currency2, report, done) {
+    const record = report?.record;
+    let values = { amount: record ? amountToDecimal(record.data.limit) : "", currency: record?.data.limit.currency ?? currency2, category: report?.category?.name ?? "", first: record?.data.span?.first ?? "", last: record?.data.span?.last ?? "" };
+    const body = (message = "") => html`<form class="form">
+        <div class="field-row"><label class="field"><span class="field__label">Limit</span><input name="amount" inputmode="decimal" required value="${values.amount}"></label><label class="field"><span class="field__label">Currency</span><input name="currency" maxlength="3" required value="${values.currency}"></label></div>
+        <label class="field"><span class="field__label">Category</span><input name="category" placeholder="All categories" value="${values.category}"></label>
+        <div class="field-row"><label class="field"><span class="field__label">From</span><input name="first" type="date" value="${values.first}"></label><label class="field"><span class="field__label">Through</span><input name="last" type="date" value="${values.last}"></label></div>
+        <p class="muted">Leave dates empty for the whole journey. Choose the same date for a day, or the first and last dates of a month.</p>
+        <p class="form__error" role="alert">${message}</p><div class="sheet__actions">${record ? html`<button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>` : ""}<button class="btn btn--primary" type="submit">Save</button></div>
+    </form>`;
+    openSheet({
+      title: record ? "Budget" : "Add a budget",
+      body: body(),
+      async onSubmit(form2, sheet) {
+        values = { amount: formValue(form2, "amount"), currency: formValue(form2, "currency"), category: formValue(form2, "category"), first: formValue(form2, "first"), last: formValue(form2, "last") };
+        try {
+          const saved = await context2.deps.money.saveBudget(trip.id, { amount: values.amount, currency: values.currency, categoryName: values.category, first: values.first, last: values.last, ...record ? { id: record.id, revision: record.revision } : {} });
+          context2.changed();
+          await done();
+          toast("Budget saved", saved.eventId ? { label: "Undo", run: async () => {
+            await context2.deps.money.undo(saved.eventId);
+            context2.changed();
+            await done();
+          } } : void 0, "good");
+          return true;
+        } catch (error) {
+          sheet.update(body(errorMessage(error)));
+          return false;
+        }
+      },
+      async onAction(action, sheet) {
+        if (action.dataset.act !== "delete" || !record) return false;
+        try {
+          const eventId = await context2.deps.money.deleteCategoryBudget(record.id, record.revision);
+          context2.changed();
+          await done();
+          toast("Budget deleted", eventId ? { label: "Undo", run: async () => {
+            await context2.deps.money.undo(eventId);
+            context2.changed();
+            await done();
+          } } : void 0);
+          return true;
+        } catch (error) {
+          sheet.update(body(errorMessage(error)));
+          return false;
+        }
+      }
+    });
+  }
+
   // src/presentation/views/money-sheet.ts
-  var amountOf2 = (raw) => {
-    const cleaned = raw.replace(/[^\d.]/g, "");
-    return cleaned ? Number(cleaned) : void 0;
-  };
+  var amountOf2 = (raw) => raw.trim() || void 0;
   function openMoneySheet(context2, trip, today, onChange) {
     const load = () => context2.deps.money.catalog(trip.id);
     let latest;
@@ -21362,64 +21415,68 @@
     const body = (catalog, message = "") => {
       const currency2 = catalog.settings.currency;
       const summary = catalog.summary;
+      const balance = catalog.settings.budgetLimit ? budgetBalance(catalog.settings.budgetLimit, summary.total) : void 0;
       const byDay = /* @__PURE__ */ new Map();
       for (const entry of catalog.expenses) byDay.set(entry.expense.occurredOn, [...byDay.get(entry.expense.occurredOn) ?? [], entry]);
-      const spentPercent = summary.planned ? Math.min(100, Math.round(summary.actual / summary.planned * 100)) : 0;
+      const spentPercent = summary.planned && summary.actual !== void 0 ? Math.max(0, Math.min(100, Math.round(summary.actual / summary.planned * 100))) : 0;
       const unpaid = catalog.payables.filter((entry) => !entry.payable.paid);
-      const paid = catalog.payables.filter((entry) => entry.payable.paid);
       return html`
             <div class="money-sheet">
                 <div class="money-sheet__figure">
-                    <p class="figure">${money(Math.abs(summary.remaining ?? summary.actual), currency2)}</p>
-                    <p class="figure__label">${summary.remaining !== void 0 ? summary.remaining < 0 ? "over budget" : "left to spend" : "spent so far"}${summary.payableAmount ? ` · ${money(summary.payableAmount, currency2)} still to pay` : ""}</p>
+                    <p class="figure">${summary.remaining === void 0 ? moneyTotal(summary.total) : balance ? moneyAmount({ ...balance, minor: Math.abs(balance.minor) }) : money(Math.abs(summary.remaining), currency2)}</p>
+                    <p class="figure__label">${summary.remaining !== void 0 ? summary.remaining < 0 ? "over budget" : "left to spend" : "net spent so far"}${summary.payableCount ? ` · ${moneyTotal(summary.pending)} pending` : ""}</p>
                 </div>
                 ${summary.planned !== void 0 ? html`<div class="meter ${summary.remaining !== void 0 && summary.remaining < 0 ? "is-over" : ""}"><span style="width:${spentPercent}%"></span></div>
-                    <p class="muted">${money(summary.actual, currency2)} of ${money(summary.planned, currency2)} · ${money(summary.spentToday, currency2)} today</p>` : ""}
+                    <p class="muted">${moneyTotal(summary.total)} of ${catalog.settings.budgetLimit ? moneyAmount(catalog.settings.budgetLimit) : money(summary.planned, currency2)} · ${moneyTotal(summary.today)} today</p>` : ""}
                 <form class="form form--inline" data-form="budget">
-                    <label class="field"><span class="field__label">Budget</span><input name="budget" inputmode="decimal" placeholder="No budget" value="${summary.planned ?? ""}"></label>
+                    <label class="field"><span class="field__label">Budget</span><input name="budget" inputmode="decimal" placeholder="No budget" value="${catalog.settings.budgetLimit ? amountToDecimal(catalog.settings.budgetLimit) : summary.planned ?? ""}"></label>
                     <label class="field field--narrow"><span class="field__label">Currency</span><input name="currency" maxlength="3" value="${currency2}" ${catalog.currencyLocked ? "readonly" : ""}></label>
                     <button class="btn btn--quiet" type="submit">Save</button>
                 </form>
-                ${catalog.currencyLocked ? html`<p class="muted small">Currency is fixed once money is recorded.</p>` : ""}
+                ${catalog.currencyLocked ? html`<p class="muted small">Clear rates and actual home costs before changing the home currency.</p>` : ""}
                 <p class="form__error" role="alert">${message}</p>
 
                 <section class="money-block">
-                    <h3 class="section-label">To pay</h3>
+                    <h3 class="section-label">Pending</h3>
                     ${unpaid.length ? html`<ul class="ledger">${unpaid.map(({ payable, category }) => html`<li class="ledger__row" data-key="${payable.id}">
                         <button class="moment__tick" type="button" data-act="pay" data-id="${payable.id}" aria-label="Mark ${payable.title} paid"><span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span></button>
-                        <button class="ledger__what" type="button" data-act="payable" data-id="${payable.id}">${payable.title}<small>${[payable.dueDate ? `due ${dayName(payable.dueDate, today)}` : "", category?.name ?? ""].filter(Boolean).join(" · ")}</small></button>
-                        <span class="ledger__amount">${payable.amount !== void 0 ? money(payable.amount, currency2) : ""}</span>
+                        <button class="ledger__what" type="button" data-act="payable" data-id="${payable.id}">${payable.title}<small>${payable.direction === "in" ? "Incoming · " : ""}${[payable.dueDate ? `due ${dayName(payable.dueDate, today)}` : "", category?.name ?? ""].filter(Boolean).join(" · ")}</small></button>
+                        <span class="ledger__amount">${payable.sum ? moneyAmount(payable.sum) : "Amount unknown"}</span>
                     </li>`)}</ul>` : ""}
                     <form class="add-thing add-thing--flush" data-form="payable" autocomplete="off">
                         <span class="add-thing__plus" aria-hidden="true">${icon("plus", "icon icon--sm")}</span>
                         <input name="line" maxlength="200" placeholder="Hotel balance 5000 by friday" aria-label="Add something to pay">
                     </form>
-                    ${paid.length ? html`<p class="muted small">${paid.length} paid</p>` : ""}
                 </section>
 
                 <section class="money-block">
-                    <h3 class="section-label">Spending</h3>
+                    <h3 class="section-label">Recorded</h3><button class="btn btn--quiet" type="button" data-act="add-money">Add money · outgoing or incoming</button>
                     <form class="add-thing add-thing--flush" data-form="expense" autocomplete="off">
                         <span class="add-thing__plus" aria-hidden="true">${icon("plus", "icon icon--sm")}</span>
                         <input name="line" maxlength="200" inputmode="text" placeholder="450 taxi" aria-label="Add spending">
                     </form>
                     ${catalog.expenses.length === 0 ? "" : [...byDay.entries()].map(([day2, entries]) => html`
                             <div class="ledger-day" data-key="day-${day2}">
-                                <p class="ledger-day__label">${dayName(day2, today)}<span>${money(entries.reduce((sum2, entry) => sum2 + entry.expense.amount, 0), currency2)}</span></p>
+                                <p class="ledger-day__label">${dayName(day2, today)}<span>${moneyTotal(totalMoney(entries.map((row) => row.expense), catalog.settings))}</span></p>
                                 <ul class="ledger">${entries.map((entry) => html`<li class="ledger__row" data-key="${entry.expense.id}">
-                                    <button class="ledger__what" type="button" data-act="expense" data-id="${entry.expense.id}">${entry.expense.note ?? entry.category?.name ?? "Expense"}<small>${[entry.category?.name, entry.expense.place, entry.expense.paymentMethod].filter(Boolean).join(" · ")}</small></button>
-                                    <span class="ledger__amount">${money(entry.expense.amount, currency2)}</span>
+                                    <button class="ledger__what" type="button" data-act="expense" data-id="${entry.expense.id}">${entry.expense.note ?? entry.category?.name ?? "Expense"}<small>${entry.expense.direction === "in" ? "Incoming · " : ""}${[entry.category?.name, entry.expense.place, entry.expense.paymentMethod].filter(Boolean).join(" · ")}</small></button>
+                                    <span class="ledger__amount">${entry.expense.sum ? moneyAmount(entry.expense.sum) : money(entry.expense.amount, entry.expense.currency ?? currency2)}</span>
                                 </li>`)}</ul>
                             </div>`)}
                 </section>
 
+                <section class="money-block">
+                    <h3 class="section-label">Budgets</h3>
+                    ${(catalog.budgets ?? []).map((report) => html`<button class="ledger__row" type="button" data-act="budget" data-id="${report.record.id}"><span class="ledger__what">${report.category?.name ?? "All categories"}<small>${report.record.data.span ? `${report.record.data.span.first} – ${report.record.data.span.last}` : "Whole journey"}</small></span><span class="ledger__amount">${moneyAmount(report.record.data.limit)}<small>${report.remaining ? `${moneyAmount(report.remaining)} left${report.total.converted ? " · converted" : ""}` : "Rates needed"}</small></span></button>`)}
+                    <button class="btn btn--quiet" type="button" data-act="add-budget">Add a budget for a day, month or category</button>
+                </section>
                 <details class="fold" data-keep-open>
                     <summary>Categories & budgets <span class="fold__count">${catalog.categoryManagement.length}</span></summary>
                     <ul class="ledger">${catalog.categoryManagement.map(({ category, referenceCount }) => {
         const summaryRow = catalog.categorySummaries.find((row) => row.category.id === category.id);
         return html`<li class="ledger__row" data-key="cat-${category.id}">
-                            <button class="ledger__what" type="button" data-act="category" data-id="${category.id}">${category.name}<small>${summaryRow ? `${money(summaryRow.actual, currency2)} spent${summaryRow.budget ? ` of ${money(summaryRow.budget.amount, currency2)}` : ""}` : referenceCount ? "" : "unused"}</small></button>
-                            ${summaryRow?.remaining !== void 0 ? html`<span class="ledger__amount ${summaryRow.remaining < 0 ? "is-over" : ""}">${money(summaryRow.remaining, currency2)} left</span>` : ""}
+                            <button class="ledger__what" type="button" data-act="category" data-id="${category.id}">${category.name}<small>${summaryRow ? `${moneyTotal(summaryRow.total)} spent${summaryRow.budget ? ` of ${moneyAmount(summaryRow.budget.limit)}` : ""}` : referenceCount ? "" : "unused"}</small></button>
+                            ${summaryRow?.remaining !== void 0 ? html`<span class="ledger__amount ${summaryRow.remaining < 0 ? "is-over" : ""}">${moneyAmount(budgetBalance(summaryRow.budget.limit, summaryRow.total))} left</span>` : ""}
                         </li>`;
       })}</ul>
                     <form class="add-thing add-thing--flush" data-form="category" autocomplete="off">
@@ -21429,67 +21486,13 @@
                 </details>
             </div>`;
     };
-    const openExpense = (id2) => {
-      const entry = latest?.expenses.find((candidate) => candidate.expense.id === id2);
-      if (!entry || !latest) return;
-      const { expense: expense2 } = entry;
-      const categories = latest.categories.map((category) => category.name);
-      const form2 = (message = "") => html`<form class="form">
-            <div class="field-row">
-                <label class="field"><span class="field__label">Amount</span><input name="amount" inputmode="decimal" required value="${expense2.amount}"></label>
-                <label class="field"><span class="field__label">Day</span><input type="date" name="date" required value="${expense2.occurredOn}"></label>
-            </div>
-            <label class="field"><span class="field__label">What for</span><input name="note" maxlength="1200" value="${expense2.note ?? ""}"></label>
-            <label class="field"><span class="field__label">Category</span><input name="category" maxlength="80" list="money-categories" value="${entry.category?.name ?? ""}" placeholder="Food, Transport…"></label>
-            <datalist id="money-categories">${categories.map((name2) => html`<option value="${name2}"></option>`)}</datalist>
-            <div class="field-row">
-                <label class="field"><span class="field__label">Where</span><input name="place" maxlength="180" value="${expense2.place ?? ""}"></label>
-                <label class="field"><span class="field__label">Paid with</span><input name="method" maxlength="100" value="${expense2.paymentMethod ?? ""}" placeholder="Card, cash…"></label>
-            </div>
-            <p class="form__error" role="alert">${message}</p>
-            <div class="sheet__actions">
-                <button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>
-                <button class="btn btn--primary" type="submit">Save</button>
-            </div>
-        </form>`;
-      openSheet({
-        title: "Spending",
-        body: form2(),
-        async onSubmit(element, inner) {
-          try {
-            const amount2 = amountOf2(formValue(element, "amount"));
-            await context2.deps.money.updateExpense(id2, {
-              ...amount2 !== void 0 ? { amount: amount2 } : {},
-              occurredOn: formValue(element, "date"),
-              note: formValue(element, "note"),
-              categoryName: formValue(element, "category"),
-              place: formValue(element, "place"),
-              paymentMethod: formValue(element, "method")
-            });
-            await refresh2();
-            return true;
-          } catch (error) {
-            inner.update(form2(errorMessage(error)));
-            return false;
-          }
-        },
-        async onAction(action) {
-          if (action.dataset.act !== "delete") return false;
-          if (!await confirmSheet("Delete this expense?", "It will be removed from the trip's spending.", "Delete", true)) return false;
-          await context2.deps.money.deleteExpense(id2);
-          await refresh2();
-          toast("Expense deleted");
-          return true;
-        }
-      });
-    };
     const openCategory = (id2) => {
       const row = latest?.categoryManagement.find((candidate) => candidate.category.id === id2);
       if (!row || !latest) return;
       const budget = latest.categorySummaries.find((candidate) => candidate.category.id === id2)?.budget;
       const form2 = (message = "") => html`<form class="form">
             <label class="field"><span class="field__label">Name</span><input name="name" maxlength="80" required value="${row.category.name}"></label>
-            <label class="field"><span class="field__label">Budget on this trip</span><input name="budget" inputmode="decimal" placeholder="None" value="${budget?.amount ?? ""}"></label>
+            <label class="field"><span class="field__label">Budget on this trip</span><input name="budget" inputmode="decimal" placeholder="None" value="${budget ? amountToDecimal(budget.limit) : ""}"></label>
             <p class="form__error" role="alert">${message}</p>
             <div class="sheet__actions">
                 ${row.referenceCount === 0 ? html`<button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>` : ""}
@@ -21502,10 +21505,10 @@
         body: form2(),
         async onSubmit(element, inner) {
           try {
-            const name2 = formValue(element, "name").trim();
-            if (name2 && name2 !== row.category.name) await context2.deps.money.renameCategory(id2, name2);
+            const name3 = formValue(element, "name").trim();
+            if (name3 && name3 !== row.category.name) await context2.deps.money.renameCategory(id2, name3);
             const amount2 = amountOf2(formValue(element, "budget"));
-            if (amount2) await context2.deps.money.saveCategoryBudget(trip.id, { categoryName: name2 || row.category.name, amount: amount2 });
+            if (amount2) await context2.deps.money.saveCategoryBudget(trip.id, { categoryName: name3 || row.category.name, amount: amount2 });
             else if (budget) await context2.deps.money.deleteCategoryBudget(budget.id);
             await refresh2();
             return true;
@@ -21531,10 +21534,10 @@
           try {
             if (form2.dataset.form === "category") {
               const text2 = formValue(form2, "line").trim();
-              const match = /^(.*?)[\s:–-]*([\d][\d,]*(?:\.\d{1,2})?)\s*$/.exec(text2.replace(/[₹$€£¥]/g, ""));
-              const name2 = match?.[1]?.trim();
-              if (!name2 || !match?.[2]) throw new Error("A category and an amount, like “Food 3000”.");
-              await context2.deps.money.saveCategoryBudget(trip.id, { categoryName: name2, amount: Number(match[2].replace(/,/g, "")) });
+              const match = /^(.*?)[\s:–-]*([\d][\d,]*(?:\.\d{1,4})?)\s*$/.exec(text2.replace(/[₹$€£¥]/g, ""));
+              const name3 = match?.[1]?.trim();
+              if (!name3 || !match?.[2]) throw new Error("A category and an amount, like “Food 3000”.");
+              await context2.deps.money.saveCategoryBudget(trip.id, { categoryName: name3, amount: match[2].replace(/,/g, "") });
               haptic(6);
               await refresh2();
               sheet?.element.querySelector('[data-form="category"] input')?.focus();
@@ -21557,11 +21560,7 @@
               if (!text2) return false;
               const intent = await context2.deps.capture.understand(`pay ${text2}`, trip.id);
               if (intent?.kind === "expense") {
-                await context2.deps.money.createPayable(trip.id, {
-                  title: intent.text,
-                  ...intent.amount ? { amount: intent.amount } : {},
-                  ...intent.when ? { dueDate: intent.when.slice(0, 10) } : {}
-                });
+                await context2.deps.capture.save({ ...intent, planned: true }, trip.id, `pay ${text2}`);
               }
               haptic(6);
               await refresh2();
@@ -21571,6 +21570,7 @@
             const raw = amountOf2(formValue(form2, "budget"));
             await context2.deps.money.saveSettings(trip.id, {
               currency: formValue(form2, "currency").toUpperCase(),
+              ...latest ? { expected: latest.settings } : {},
               ...raw !== void 0 ? { budgetAmount: raw } : {}
             });
             await refresh2();
@@ -21582,28 +21582,46 @@
         },
         async onAction(action) {
           const id2 = action.dataset.id ?? "";
-          switch (action.dataset.act) {
-            case "expense":
-              openExpense(id2);
-              break;
-            case "category":
-              openCategory(id2);
-              break;
-            case "payable":
-              await openPayableSheet(context2, trip, id2, () => refresh2());
-              break;
-            case "pay":
-              haptic();
-              await context2.deps.money.setPayablePaid(id2, true);
-              await refresh2();
-              toast("Marked paid", {
-                label: "Undo",
-                run: async () => {
-                  await context2.deps.money.setPayablePaid(id2, false);
-                  await refresh2();
+          try {
+            switch (action.dataset.act) {
+              case "expense":
+                await openMoneyEntrySheet(context2, trip, id2, () => refresh2());
+                break;
+              case "add-money":
+                await openMoneyEntrySheet(context2, trip, void 0, () => refresh2());
+                break;
+              case "budget":
+                openBudgetSheet(context2, trip, latest.settings.currency, latest?.budgets?.find((row) => row.record.id === id2), () => refresh2());
+                break;
+              case "add-budget":
+                openBudgetSheet(context2, trip, latest.settings.currency, void 0, () => refresh2());
+                break;
+              case "category":
+                openCategory(id2);
+                break;
+              case "payable":
+                await openPayableSheet(context2, trip, id2, () => refresh2());
+                break;
+              case "pay": {
+                if (!latest?.payables.find((row) => row.payable.id === id2)?.payable.sum) {
+                  await openMoneyEntrySheet(context2, trip, id2, () => refresh2());
+                  break;
                 }
-              });
-              break;
+                haptic();
+                const paid = await context2.deps.money.setPayablePaid(id2, true);
+                await refresh2();
+                toast("Marked paid", {
+                  label: "Undo",
+                  run: async () => {
+                    if (paid.eventId) await context2.deps.money.undo(paid.eventId);
+                    await refresh2();
+                  }
+                });
+                break;
+              }
+            }
+          } catch (error) {
+            if (latest) sheet?.update(body(latest, errorMessage(error)));
           }
           return false;
         }
@@ -21612,7 +21630,7 @@
   }
 
   // src/presentation/views/spread.ts
-  var slug = (name2) => name2.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  var slug = (name3) => name3.toLowerCase().replace(/[^a-z0-9]+/g, "-");
   function spread2(things, state) {
     const groups2 = [...things.groups];
     if (state.draftGroup && !groups2.some((group) => group.name.toLowerCase() === state.draftGroup?.toLowerCase())) {
@@ -21784,8 +21802,8 @@
         </a>`)}
     </div>`;
   }
-  function scrollToGroup(root, name2, smooth2) {
-    const target = root.querySelector(`#pouch-${slug(name2)}`);
+  function scrollToGroup(root, name3, smooth2) {
+    const target = root.querySelector(`#pouch-${slug(name3)}`);
     if (!target) return;
     target.scrollIntoView({ behavior: smooth2 ? "smooth" : "auto", block: "center" });
     target.classList.remove("is-found");
@@ -22145,7 +22163,7 @@
                 ${journey2.trip.parentId ? html`<a class="list-link" href="${Routes.trip(journey2.trip.parentId)}">${icon("back")} Back to the longer journey</a>` : ""}
                 ${locationAsk()}
                 ${chapterIndex(journey2, CHAPTERS)}
-                ${journey2.sideTrips?.length ? html`<section aria-label="Side trips"><h2 class="section-label">Side trips</h2><div class="journey-grid">${journey2.sideTrips.map((child) => html`<a class="postcard" href="${Routes.trip(child.trip.id)}" style="--hue:${tripHue(child.trip.id)}"><strong class="postcard__name">${child.trip.name}</strong><span>${plural2(child.packing.entries.length, "thing")} · ${money(child.money.summary.actual, child.money.settings.currency)}</span></a>`)}</div></section>` : ""}
+                ${journey2.sideTrips?.length ? html`<section aria-label="Side trips"><h2 class="section-label">Side trips</h2><div class="journey-grid">${journey2.sideTrips.map((child) => html`<a class="postcard" href="${Routes.trip(child.trip.id)}" style="--hue:${tripHue(child.trip.id)}"><strong class="postcard__name">${child.trip.name}</strong><span>${plural2(child.packing.entries.length, "thing")} · ${moneyTotal(child.money.summary.total)}</span></a>`)}</div></section>` : ""}
                 ${tip("journey", html`Every part of the journey has a card: a glance, a line to add, and an arrow to everything. The row above jumps to any part. <a href="#/guide" data-guide="home">How Ayana works</a>`)}
                 ${this.attention(journey2)}
                 ${this.leaving(journey2)}
@@ -22195,8 +22213,8 @@
               toast(outcome.label, void 0, "good");
               break;
             }
-            const { name: name2, detail } = splitDetail(text2);
-            await deps.remember.createEncounter(tripId, { name: name2, ...detail ? { context: detail } : {} });
+            const { name: name3, detail } = splitDetail(text2);
+            await deps.remember.createEncounter(tripId, { name: name3, ...detail ? { context: detail } : {} });
             break;
           }
           default:
@@ -22232,9 +22250,9 @@
       const line = parseThingsLine(text2);
       try {
         if (group === "" && !line) {
-          const name2 = text2.charAt(0).toLocaleUpperCase() + text2.slice(1);
-          this.draftGroup = name2;
-          this.adding = name2;
+          const name3 = text2.charAt(0).toLocaleUpperCase() + text2.slice(1);
+          this.draftGroup = name3;
+          this.adding = name3;
           input.value = "";
           this.paint();
           return;
@@ -22257,18 +22275,18 @@
         toast(errorMessage(error), void 0, "bad");
       }
     }
-    renameGroup(name2) {
+    renameGroup(name3) {
       openSheet({
-        title: `Rename ${name2}`,
+        title: `Rename ${name3}`,
         className: "sheet--compact",
-        body: html`<form class="form"><label class="field"><span class="field__label">Group name</span><input name="name" maxlength="80" value="${name2}" autofocus></label>
+        body: html`<form class="form"><label class="field"><span class="field__label">Group name</span><input name="name" maxlength="80" value="${name3}" autofocus></label>
                 <p class="muted small">Renaming changes it on every journey. Use another group's name to merge them.</p>
                 <div class="sheet__actions"><button class="btn btn--primary" type="submit">Rename</button></div></form>`,
         onSubmit: async (form2) => {
           const next = formValue(form2, "name").trim();
-          if (!next || next === name2) return true;
+          if (!next || next === name3) return true;
           try {
-            const result = await this.context.deps.library.renameGroup(name2, next);
+            const result = await this.context.deps.library.renameGroup(name3, next);
             this.context.changed();
             await this.refresh();
             toast(`Now called ${result.group}`, void 0, "good");
@@ -22426,13 +22444,12 @@
       const check = journey2.leaving;
       if (!check) return html``;
       if (check.clear) return html`<p class="leaving leaving--clear">${icon("check", "icon icon--sm")} All clear to leave. Safe travels home.</p>`;
-      const currency2 = journey2.money.settings.currency;
       const line = (act, text2, mode) => html`<li><button class="leaving__line" type="button" data-act="${act}" ${mode ? html`data-mode="${mode}"` : ""}>${text2}${icon("arrow", "icon icon--xs")}</button></li>`;
       return html`<section class="card leaving" aria-labelledby="leaving-title">
             <h2 class="leaving__title" id="leaving-title">Before you leave</h2>
             <ul role="list">
                 ${check.toPack ? line("sweep", `${plural2(check.toPack, "thing")} to pack for home`, "return") : ""}
-                ${check.unpaid ? line("money", check.unpaidAmount ? `${money(check.unpaidAmount, currency2)} still to pay` : `${plural2(check.unpaid, "payment")} to make`) : ""}
+                ${check.unpaid ? line("money", `${moneyTotal(check.pending)} pending`) : ""}
                 ${check.openTasks ? line("to-plan", `${plural2(check.openTasks, "to-do")} still open`) : ""}
             </ul>
         </section>`;
@@ -22774,7 +22791,7 @@
       const next = document.createElement("div");
       next.className = "screen";
       next.dataset.screen = route.name;
-      const depth = (name2) => name2 === "home" ? 0 : name2 === "trip" ? 1 : name2 === "trip-section" ? 2 : 1;
+      const depth = (name3) => name3 === "home" ? 0 : name3 === "trip" ? 1 : name3 === "trip-section" ? 2 : 1;
       const forward = depth(route.name) >= depth(previous?.name);
       document.documentElement.dataset.nav = forward ? "forward" : "back";
       this.mounting = true;
@@ -22835,7 +22852,7 @@
         if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
         const current2 = event.target instanceof HTMLElement ? event.target.closest(".ribbon__day, .chapters__item, .segmented__item, .tile__link") : null;
         if (!current2?.parentElement) return;
-        const kind = [...current2.classList].find((name2) => /^(ribbon__day|chapters__item|segmented__item|tile__link)$/.test(name2)) ?? "";
+        const kind = [...current2.classList].find((name3) => /^(ribbon__day|chapters__item|segmented__item|tile__link)$/.test(name3)) ?? "";
         const scope = kind === "tile__link" ? current2.closest(".tiles") : current2.parentElement;
         const row = [...scope?.querySelectorAll(`.${kind}`) ?? []];
         const next = row[row.indexOf(current2) + (event.key === "ArrowRight" ? 1 : -1)];
@@ -23033,13 +23050,9 @@
     const placeVisitRepository = new PlaceVisitRepository(database);
     const journalRepository = new JournalRepository(database);
     const documentRepository = new DocumentRepository(database);
-    const moneySettingsRepository = new TripMoneySettingsRepository(database);
     const whereaboutsRepository = new TripWhereaboutsRepository(database);
     const appSettingsRepository = new AppSettingsRepository(database);
-    const expenseCategoryRepository = new ExpenseCategoryRepository(database);
-    const categoryBudgetRepository = new CategoryBudgetRepository(database);
-    const expenseRepository = new ExpenseRepository(database);
-    const payableRepository = new PayableRepository(database);
+    const moneyRepository = new MoneyRepository(database);
     const snapshotLoader = new TripSnapshotLoader({
       workItems: workItemRepository,
       items: itemRepository,
@@ -23053,12 +23066,8 @@
       placeVisits: placeVisitRepository,
       places: placeRepository,
       documents: documentRepository,
-      moneySettings: moneySettingsRepository,
+      money: moneyRepository,
       whereabouts: whereaboutsRepository,
-      expenseCategories: expenseCategoryRepository,
-      categoryBudgets: categoryBudgetRepository,
-      expenses: expenseRepository,
-      payables: payableRepository,
       appSettings: appSettingsRepository
     });
     const preparationService = new PreparationService(preparationRepository);
@@ -23070,16 +23079,7 @@
       habitRepository,
       habitCheckInRepository
     );
-    const moneyService = new MoneyService(
-      moneySettingsRepository,
-      expenseCategoryRepository,
-      categoryBudgetRepository,
-      expenseRepository,
-      payableRepository,
-      appSettingsRepository,
-      itineraryRepository,
-      tripRepository
-    );
+    const moneyService = new MoneyService(moneyRepository);
     const documentService = new DocumentService(
       documentRepository,
       itineraryRepository,

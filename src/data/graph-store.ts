@@ -92,13 +92,15 @@ export class GraphRepository {
         return entry.promise;
     }
     collection<K extends LibraryCollection>(name: K): Promise<LibraryViews[K]> {
-        const kinds: Record<LibraryCollection, readonly Kind[]> = { items: ["thing", "group"], tripMoneySettings: ["journey", "budget"], tripItems: ["carried", "thing"], tripWhereabouts: ["journey", "trail"], trips: ["journey"], people: ["person"], places: ["place"], documents: ["document"], expenseCategories: ["category"], workItems: ["intent", "journey", "place", "trail"], habits: ["intent", "journey"], habitCheckIns: ["intent", "journey", "moment"], itineraryEvents: ["intent", "journey", "place", "document"], encounters: ["moment", "intent", "journey", "place", "person"] };
+        const kinds: Record<LibraryCollection, readonly Kind[]> = { expenses: ["money", "journey", "place"], payables: ["money", "journey", "place"], categoryBudgets: ["budget"], items: ["thing", "group"], tripMoneySettings: ["journey", "budget"], tripItems: ["carried", "thing"], tripWhereabouts: ["journey", "trail"], trips: ["journey"], people: ["person"], places: ["place"], documents: ["document"], expenseCategories: ["category"], workItems: ["intent", "journey", "place", "trail"], habits: ["intent", "journey"], habitCheckIns: ["intent", "journey", "moment"], itineraryEvents: ["intent", "journey", "place", "document", "money"], encounters: ["moment", "intent", "journey", "place", "person"] };
         return this.remembered(`collection:${name}`, async (database) => {
-            const result = await readLibrary(database, kinds[name], ["workItems", "habits", "habitCheckIns", "itineraryEvents", "encounters"].includes(name) ? ["at", "with", "from", "for"] : name === "tripItems" ? ["in", "at", "with", "for"] : name === "items" || name === "tripMoneySettings" || name === "trips" ? ["in"] : []);
+            const result = await readLibrary(database, kinds[name], ["workItems", "habits", "habitCheckIns", "itineraryEvents", "encounters"].includes(name) ? ["at", "with", "from", "for"] : ["expenses", "payables", "categoryBudgets"].includes(name) ? ["in", "at", "for"] : name === "tripItems" ? ["in", "at", "with", "for"] : name === "items" || name === "tripMoneySettings" || name === "trips" ? ["in"] : []);
             const value = Object.freeze(projectLibrary(result.value)[name].map((record) => Object.freeze(record))) as LibraryViews[K];
             return { value, dependencies: result.dependencies };
         });
     }
+    /** Money, budgets, categories and journey rates from one indexed snapshot. */
+    moneyDirectory() { return this.remembered("money:directory", (database) => readLibrary(database, ["money", "budget", "journey", "category", "place"], ["in", "at", "for"])); }
     /** Synchronous planning under the same lock and transaction as the graph and remaining features. */
     editFeatures(decide: (snapshot: GraphSnapshot, rows: Readonly<Record<string, readonly unknown[]>>) => { readonly action?: unknown; readonly undo?: UUID; readonly undos?: readonly UUID[]; readonly writes: readonly AtomicWrite[] }): Promise<ActionResult> {
         let writes: readonly AtomicWrite[] = [];

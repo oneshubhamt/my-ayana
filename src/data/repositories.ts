@@ -4,22 +4,15 @@ import { libraryName } from "./library-model";
 import type { UUID } from "../domain/graph/identity";
 import type { PortableSettings, SettingKey } from "../domain/graph/settings";
 import type {
-  CategoryBudget,
   DomainEntityMap,
   Document,
   Encounter,
-  Expense,
-  ExpenseCategory,
-  ExpenseCategoryId,
-  ExpenseId,
   HabitCheckIn,
   HabitId,
   ItineraryEvent,
-  Payable,
   Place,
   PlaceVisit,
   TripId,
-  TripMoneySettings,
   StorageHealthProvider,
   Item,
   TripItem,
@@ -406,12 +399,6 @@ export class ItineraryRepository extends TripScopedRepository<
   }
 }
 
-type MoneyRecordStore =
-  | typeof STORES.expenses
-  | typeof STORES.categoryBudgets
-  | typeof STORES.payables;
-type MoneyRecord = Expense | CategoryBudget | Payable;
-
 function persistedPut<K extends UserStoreName>(
   storeName: K,
   record: DomainEntityMap[K],
@@ -440,197 +427,6 @@ export class TripWhereaboutsRepository {
       if (!journey || !isLive(journey) || journey.kind !== "journey") return { writes: [] };
       return { writes: [], action: { expect: [{ id: journey.id, revision: journey.revision }], put: [{ id: journey.id, kind: "journey", inbox: journey.inbox, data: { ...journey.data, landscape } }] } };
     });
-  }
-}
-
-export class TripMoneySettingsRepository {
-  constructor(private readonly database: AppDatabase) {}
-
-  async get(tripId: TripId): Promise<TripMoneySettings | undefined> {
-    const record = await this.database.getRecord(STORES.tripMoneySettings, tripId);
-    return record === undefined
-      ? undefined
-      : PersistedRecordAdapters.toDomain(STORES.tripMoneySettings, record);
-  }
-
-  async save(settings: TripMoneySettings): Promise<void> {
-    await this.database.putRecord(
-      STORES.tripMoneySettings,
-      PersistedRecordAdapters.toPersisted(STORES.tripMoneySettings, settings),
-    );
-  }
-
-  private commitMoneyRecord(
-    storeName: MoneyRecordStore,
-    record: MoneyRecord,
-    settings?: TripMoneySettings,
-    category?: ExpenseCategory,
-  ): Promise<void> {
-    const operations: AtomicWrite[] = [];
-    if (settings) {
-      operations.push(persistedPut(STORES.tripMoneySettings, settings));
-    }
-    if (category) {
-      operations.push(persistedPut(STORES.expenseCategories, category));
-    }
-    operations.push(persistedPut(storeName, record as DomainEntityMap[MoneyRecordStore]));
-    return this.database.writeAtomically(operations);
-  }
-
-  saveExpense(
-    settings: TripMoneySettings | undefined,
-    category: ExpenseCategory | undefined,
-    expense: Expense,
-  ): Promise<void> {
-    return this.commitMoneyRecord(STORES.expenses, expense, settings, category);
-  }
-
-  saveCategoryBudget(
-    settings: TripMoneySettings | undefined,
-    category: ExpenseCategory | undefined,
-    budget: CategoryBudget,
-  ): Promise<void> {
-    return this.commitMoneyRecord(
-      STORES.categoryBudgets,
-      budget,
-      settings,
-      category,
-    );
-  }
-
-  savePayable(
-    settings: TripMoneySettings | undefined,
-    category: ExpenseCategory | undefined,
-    payable: Payable,
-  ): Promise<void> {
-    return this.commitMoneyRecord(STORES.payables, payable, settings, category);
-  }
-
-  savePaidExpense(
-    settings: TripMoneySettings | undefined,
-    payable: Payable,
-    expense: Expense,
-  ): Promise<void> {
-    const operations: AtomicWrite[] = [];
-    if (settings) {
-      operations.push(persistedPut(STORES.tripMoneySettings, settings));
-    }
-    operations.push(
-      persistedPut(STORES.payables, payable),
-      persistedPut(STORES.expenses, expense),
-    );
-    return this.database.writeAtomically(operations);
-  }
-}
-
-export class ExpenseCategoryRepository extends EntityRepository<
-  typeof STORES.expenseCategories
-> {
-  constructor(database: AppDatabase) {
-    super(database, STORES.expenseCategories);
-  }
-}
-
-export class CategoryBudgetRepository extends TripScopedRepository<
-  typeof STORES.categoryBudgets
-> {
-  constructor(database: AppDatabase) {
-    super(database, STORES.categoryBudgets);
-  }
-
-  async listForCategory(categoryId: ExpenseCategoryId): Promise<CategoryBudget[]> {
-    return PersistedRecordAdapters.listToDomain(
-      STORES.categoryBudgets,
-      await this.database.getAllFromIndex(
-        STORES.categoryBudgets,
-        "byCategoryId",
-        categoryId,
-      ),
-    );
-  }
-}
-
-export class ExpenseRepository extends TripScopedRepository<
-  typeof STORES.expenses
-> {
-  constructor(database: AppDatabase) {
-    super(database, STORES.expenses);
-  }
-
-  async listForCategory(categoryId: ExpenseCategoryId): Promise<Expense[]> {
-    return PersistedRecordAdapters.listToDomain(
-      STORES.expenses,
-      await this.database.getAllFromIndex(
-        STORES.expenses,
-        "byCategoryId",
-        categoryId,
-      ),
-    );
-  }
-
-  /** Spending put back as it was, with its category if that went with it, and its links to plans and payments. */
-  restoreWithReferences(
-    expense: Expense,
-    category: ExpenseCategory | undefined,
-    itineraryEvents: readonly ItineraryEvent[],
-    payables: readonly Payable[],
-  ): Promise<void> {
-    return this.database.restoreCollections([
-      ...(category ? [persistedPut(STORES.expenseCategories, category)] : []),
-      persistedPut(STORES.expenses, expense),
-      ...itineraryEvents.map((event): AtomicWrite => persistedPut(STORES.itineraryEvents, event)),
-      ...payables.map((payable): AtomicWrite => persistedPut(STORES.payables, payable)),
-    ]);
-  }
-
-  deleteWithReferenceUpdates(
-    id: ExpenseId,
-    itineraryEvents: readonly ItineraryEvent[],
-    payables: readonly Payable[],
-  ): Promise<void> {
-    return this.database.writeAtomically([
-      { kind: "delete", storeName: STORES.expenses, key: id },
-      ...itineraryEvents.map(
-        (event): AtomicWrite => (persistedPut(STORES.itineraryEvents, event)),
-      ),
-      ...payables.map(
-        (payable): AtomicWrite => (persistedPut(STORES.payables, payable)),
-      ),
-    ]);
-  }
-}
-
-export class PayableRepository extends TripScopedRepository<
-  typeof STORES.payables
-> {
-  constructor(database: AppDatabase) {
-    super(database, STORES.payables);
-  }
-
-  async listForCategory(categoryId: ExpenseCategoryId): Promise<Payable[]> {
-    return PersistedRecordAdapters.listToDomain(
-      STORES.payables,
-      await this.database.getAllFromIndex(
-        STORES.payables,
-        "byCategoryId",
-        categoryId,
-      ),
-    );
-  }
-
-  /** Money to pay put back as it was, with its category if that went with it. */
-  restore(payable: Payable, category: ExpenseCategory | undefined): Promise<void> {
-    return this.database.restoreCollections([
-      ...(category ? [persistedPut(STORES.expenseCategories, category)] : []),
-      persistedPut(STORES.payables, payable),
-    ]);
-  }
-
-  savePaidWithExpense(payable: Payable, expense: Expense): Promise<void> {
-    return this.database.writeAtomically([
-      persistedPut(STORES.expenses, expense),
-      persistedPut(STORES.payables, payable),
-    ]);
   }
 }
 

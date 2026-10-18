@@ -67,7 +67,6 @@ const REFERENCE_RELATIONSHIPS: readonly ReferenceRelationship[] =
       requiredWhen: (record) => record.reusable === false,
     },
     { name: "itineraryEvents.documentIds[]→documents.id", fromStore: STORES.itineraryEvents, fromField: "documentIds", toStore: STORES.documents, toField: "id", array: true },
-    { name: "itineraryEvents.expenseIds[]→expenses.id", fromStore: STORES.itineraryEvents, fromField: "expenseIds", toStore: STORES.expenses, toField: "id", array: true },
     { name: "journalEntries.tripId→trips.id", fromStore: STORES.journalEntries, fromField: "tripId", toStore: STORES.trips, toField: "id" },
     { name: "placeVisits.tripId→trips.id", fromStore: STORES.placeVisits, fromField: "tripId", toStore: STORES.trips, toField: "id" },
     { name: "placeVisits.placeId→places.id", fromStore: STORES.placeVisits, fromField: "placeId", toStore: STORES.places, toField: "id" },
@@ -79,13 +78,11 @@ const REFERENCE_RELATIONSHIPS: readonly ReferenceRelationship[] =
     { name: "expenses.categoryId→expenseCategories.id", fromStore: STORES.expenses, fromField: "categoryId", toStore: STORES.expenseCategories, toField: "id", optional: true },
     { name: "payables.tripId→trips.id", fromStore: STORES.payables, fromField: "tripId", toStore: STORES.trips, toField: "id" },
     { name: "payables.categoryId→expenseCategories.id", fromStore: STORES.payables, fromField: "categoryId", toStore: STORES.expenseCategories, toField: "id", optional: true },
-    { name: "payables.expenseId→expenses.id", fromStore: STORES.payables, fromField: "expenseId", toStore: STORES.expenses, toField: "id", optional: true },
     { name: "workItems.tripId→trips.id", fromStore: STORES.workItems, fromField: "tripId", toStore: STORES.trips, toField: "id" },
   ]);
 
 const UNIQUE_INTEGRITY_CONSTRAINTS: readonly UniqueConstraint[] = Object.freeze([
   { name: "tripItems.tripId+itemId", store: STORES.tripItems, fields: ["tripId", "itemId"] },
-  { name: "categoryBudgets.tripId+categoryId", store: STORES.categoryBudgets, fields: ["tripId", "categoryId"] },
 ]);
 
 const labelKey = (value: unknown): string =>
@@ -270,7 +267,6 @@ export function analyzeIntegrity(data: IntegrityData = {}): IntegrityResult {
   }
 
   counts["itineraryEvents.documentTripConsistency"] = 0;
-  counts["itineraryEvents.expenseTripConsistency"] = 0;
   for (const event of records(data, STORES.itineraryEvents)) {
     for (const documentId of Array.isArray(event.documentIds)
       ? event.documentIds
@@ -287,35 +283,6 @@ export function analyzeIntegrity(data: IntegrityData = {}): IntegrityResult {
           "cross-trip-reference",
         );
       }
-    }
-    for (const expenseId of Array.isArray(event.expenseIds)
-      ? event.expenseIds
-      : []) {
-      const expense = maps[STORES.expenses].get(expenseId);
-      if (expense && expense.tripId !== event.tripId) {
-        add(
-          "itineraryEvents.expenseTripConsistency",
-          event.id,
-          expenseId,
-          "cross-trip-reference",
-        );
-      }
-    }
-  }
-
-  counts["payables.expenseTripConsistency"] = 0;
-  for (const payable of records(data, STORES.payables)) {
-    if (!payable.expenseId) {
-      continue;
-    }
-    const expense = maps[STORES.expenses].get(payable.expenseId);
-    if (expense && expense.tripId !== payable.tripId) {
-      add(
-        "payables.expenseTripConsistency",
-        payable.id,
-        payable.expenseId,
-        "cross-trip-reference",
-      );
     }
   }
 

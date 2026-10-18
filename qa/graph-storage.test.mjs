@@ -169,8 +169,8 @@ describe("settings and recoverable snapshots", () => {
   });
   test("every accepted default currency remains readable by the current money screens and backup contract", async () => {
     const app = fresh();
-    for (const code of ["JPY", "KWD", "AFN"]) await assert.rejects(app.graph.setSetting("defaultCurrency", code), G.ContractError);
-    for (const code of ["INR", "EUR", "USD"]) {
+    for (const code of ["ZZZ", "usd", "INVALID"]) await assert.rejects(app.graph.setSetting("defaultCurrency", code), G.ContractError);
+    for (const code of ["INR", "EUR", "USD", "JPY", "KWD", "CLF", "AFN"]) {
       await app.graph.setSetting("defaultCurrency", code);
       assert.equal(app.backup.parse(JSON.stringify(await app.backup.exportBackup())).settings.defaultCurrency, code);
     }

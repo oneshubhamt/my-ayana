@@ -1,3 +1,5 @@
+import { minorDigits, type Amount, type CurrencyTotal } from "../domain/graph/values";
+import type { SumTotal } from "../domain/graph/money";
 import { Temporal } from "../application";
 
 const noon = (date: string) => Temporal.isoDateAtNoon(date);
@@ -10,14 +12,21 @@ function numberFormat(options: Intl.NumberFormatOptions): Intl.NumberFormat {
     return cached;
 }
 
-export function money(amount: number, currency: string): string {
-    const whole = Math.abs(amount % 1) < 0.005;
-    try {
-        return numberFormat({ style: "currency", currency, minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 }).format(amount);
-    }
-    catch {
-        return `${currency} ${amount.toFixed(whole ? 0 : 2)}`;
-    }
+export function money(amount: number | undefined, currency: string): string {
+    if (amount === undefined) return "Currencies separate";
+    const digits = minorDigits(currency), whole = Number.isInteger(amount);
+    return numberFormat({ style: "currency", currency, minimumFractionDigits: whole ? 0 : digits, maximumFractionDigits: digits }).format(amount);
+}
+/** Intl accepts exact decimal strings in our supported runtime; never divide an integer sum by a float. */
+export function moneyAmount(value: Amount | CurrencyTotal): string {
+    const digits = minorDigits(value.currency), units = String(Math.abs(value.minor)).padStart(digits + 1, "0");
+    const decimal = `${value.minor < 0 ? "-" : ""}${digits ? `${units.slice(0, -digits)}.${units.slice(-digits)}` : units}`;
+    return numberFormat({ style: "currency", currency: value.currency, minimumFractionDigits: value.minor % (10 ** digits) ? digits : 0, maximumFractionDigits: digits }).format(decimal as unknown as number);
+}
+export function moneyTotal(total: SumTotal): string {
+    if (!total.currencies.length && total.unknown) return `${total.unknown} amount${total.unknown === 1 ? "" : "s"} unknown`;
+    const text = total.home ? moneyAmount(total.home) : total.currencies.map(moneyAmount).join(" + ");
+    return `${text || "Amount unknown"}${total.converted ? " converted" : ""}${total.unknown ? ` · ${total.unknown} unknown` : ""}`;
 }
 
 

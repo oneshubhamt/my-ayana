@@ -1,6 +1,7 @@
+import { moneyTotal } from "../format";
 import { Routes, Temporal, type AppPlace, type Answer, type Ask, type JourneyPart, type ThingsMode, type TimelineEntry } from "../../application";
 import { html, type SafeHtml } from "../dom";
-import { clock, dayName, money, plural } from "../format";
+import { clock, dayName,  plural } from "../format";
 import type { IconName } from "../icons";
 import type { Chapter } from "./chapters";
 
@@ -70,8 +71,8 @@ export function answerView(answer: Answer, today: string): AskView {
         case "spent": {
             const label = ["Spent", answer.on ? `on ${answer.on.toLocaleLowerCase()}` : "", answer.day ? `· ${dayName(answer.day, today).toLocaleLowerCase()}` : ""].filter(Boolean).join(" ");
             if (!answer.count) return { icon: "wallet", label, body: html`<strong>Nothing yet</strong>` };
-            const shape = !answer.on && answer.categories.length > 1 ? few(answer.categories.map((entry) => `${entry.name} ${money(entry.amount, answer.currency)}`), 2) : plural(answer.count, "payment");
-            return { icon: "wallet", label, body: html`<strong>${money(answer.total, answer.currency)}</strong><small>${shape}</small>` };
+            const shape = !answer.on && answer.categories.length > 1 ? few(answer.categories.map((entry) => `${entry.name} ${moneyTotal(entry.sum)}`), 2) : plural(answer.count, "payment");
+            return { icon: "wallet", label, body: html`<strong>${moneyTotal(answer.sum)}</strong><small>${shape}</small>` };
         }
         case "day": {
             const label = dayName(answer.date, today);
@@ -92,7 +93,7 @@ export function answerView(answer: Answer, today: string): AskView {
         }
         case "owed":
             if (!answer.entries.length) return { icon: "wallet", label: "Still to pay", body: html`<strong>Nothing to pay</strong>` };
-            return { icon: "wallet", label: "Still to pay", body: html`<strong>${money(answer.total, answer.currency)}</strong><small>${few(answer.entries.map((entry) => entry.title))}</small>` };
+            return { icon: "wallet", label: "Still to pay", body: html`<strong>${moneyTotal(answer.sum)}</strong><small>${few(answer.entries.map((entry) => entry.title))}</small>` };
         case "todo":
             if (!answer.entries.length) return { icon: "task", label: "To do", body: html`<strong>Nothing to do</strong>` };
             return { icon: "task", label: "To do", body: html`<strong>${plural(answer.entries.length, "to-do")}</strong><small>${few(answer.entries.map((entry) => entry.title))}</small>` };

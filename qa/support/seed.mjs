@@ -175,3 +175,13 @@ export function intentJourney() {
     return { trip, task, plan, today: day(0) };
   });
 }
+
+export function moneyJourney() {
+  return build(async (app) => {
+    const trip = await app.trips.create({ name: "Kyoto", kind: "short", startDate: day(-2), endDate: day(5), timeZone: "Asia/Tokyo", rates: [{ currency: "JPY", numerator: 50, denominator: 1 }] });
+    await app.money.saveSettings(trip.id, { currency: "INR", budgetAmount: "10000" });
+    const payable = await app.money.createPayable(trip.id, { title: "Ryokan", amount: "1200", currency: "JPY", categoryName: "Stay", dueDate: day(1) });
+    const unknown = await app.money.createPayable(trip.id, { title: "Guide", dueDate: day(1) });
+    return { trip, payable, unknown };
+  });
+}

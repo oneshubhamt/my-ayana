@@ -63,7 +63,7 @@ export function projectIntents(snapshot: Pick<GraphSnapshot, "records" | "links"
                 const place = byId.get(recordId(targets(row.id, "at")[0] ?? row.id));
                 const start = intentStart(when, zone)!;
                 itineraryEvents.push({ ...common, id: as(row.id), startsAt: iso(start), timeZone: as(zone), personIds: targets(row.id, "with").map((id) => as(id)),
-                    documentIds: links.filter((link) => link.to === row.id && link.role === "for" && byId.get(recordId(link.from))?.kind === "document").map((link) => as(link.from)), expenseIds: [],
+                    documentIds: links.filter((link) => link.to === row.id && link.role === "for" && byId.get(recordId(link.from))?.kind === "document").map((link) => as(link.from)), expenseIds: links.filter((link) => link.to === row.id && link.role === "for" && byId.get(recordId(link.from))?.kind === "money").map((link) => as(link.from)),
                     ...optional("location", place?.kind === "place" ? place.data.name : undefined), ...optional("notes", data.notes),
                     ...(when.type !== "clock" ? { allDay: true } : {}), ...(when.type === "days" ? { endDate: as<NonNullable<ItineraryEvent["endDate"]>>(when.span.last) } : when.type === "clock" && when.end && clockAt(recordedInstant({ ...resolveClock(when.end), zone: when.start.zone })).day > when.start.day ? { endDate: as<NonNullable<ItineraryEvent["endDate"]>>(clockAt(recordedInstant({ ...resolveClock(when.end), zone: when.start.zone })).day) } : {}),
                     ...(data.reminder?.lead.unit === "minutes" ? { reminderMinutesBefore: data.reminder.lead.value as NonNullable<ItineraryEvent["reminderMinutesBefore"]> } : {}) });
@@ -92,7 +92,7 @@ export function projectIntents(snapshot: Pick<GraphSnapshot, "records" | "links"
     }
     return { workItems, habits, habitCheckIns, itineraryEvents, encounters };
 }
-interface Builder {
+export interface LibraryBuilder {
     snapshot: GraphSnapshot; byId: Map<UUID, GraphRecord>;
     save(id: UUID, kind: GraphRecord["kind"], data: object, revision: Revision | undefined, owner?: UUID): void;
     relationship(from: UUID, role: Role, targets: readonly string[]): void;
@@ -101,7 +101,7 @@ interface Builder {
     remove: Set<UUID>; expect: Map<UUID, Revision | null>; transitions: UUID[];
 }
 /** Explicit edits from the existing capture/editor vocabulary become facet edits. */
-export function writeIntentCollection(operation: LibraryWrite, b: Builder): boolean {
+export function writeIntentCollection(operation: LibraryWrite, b: LibraryBuilder): boolean {
     if (!(INTENT_COLLECTIONS as readonly string[]).includes(operation.storeName)) return false;
     const id = recordId(operation.kind === "delete" ? operation.key : "id" in operation.record ? operation.record.id : undefined), previous = b.byId.get(id);
     const kind = operation.storeName === "habitCheckIns" || operation.storeName === "encounters" ? "moment" : "intent";
@@ -164,6 +164,8 @@ export function writeIntentCollection(operation: LibraryWrite, b: Builder): bool
             }
             const reminder = projected && plan.reminderMinutesBefore === projected.reminderMinutesBefore ? data.reminder : plan.reminderMinutesBefore === undefined ? undefined : { lead: { unit: "minutes", value: plan.reminderMinutesBefore } };
             data = intentData({ ...data, when, rhythmStart: undefined, ...(data.repeat && when.type !== "clock" ? { zone: start.zone } : { zone: undefined }), notes: plan.notes, reminder, status: data.repeat ? data.status : status });
+            for (const link of b.snapshot.links) if (!link.deleted && link.to === id && link.role === "for" && b.byId.get(recordId(link.from))?.kind === "money" && !plan.expenseIds.includes(as(link.from))) { b.removeLinks.push({ from: link.from, role: link.role, to: link.to }); const source = b.byId.get(recordId(link.from)); if (source) b.expect.set(source.id, source.revision); }
+            for (const expense of plan.expenseIds) { const source = b.byId.get(recordId(expense)); if (source) b.expect.set(source.id, source.revision); b.putLinks.push({ from: recordId(expense), role: "for", to: id }); }
             b.relationship(id, "with", plan.personIds); b.relationship(id, "at", place(plan.location));
             for (const link of b.snapshot.links) if (!link.deleted && link.to === id && link.role === "for" && b.byId.get(recordId(link.from))?.kind === "document" && !plan.documentIds.includes(as(link.from))) { b.removeLinks.push({ from: link.from, role: link.role, to: link.to }); const source = b.byId.get(recordId(link.from)); if (source) b.expect.set(source.id, source.revision); }
             for (const document of plan.documentIds) { const source = b.byId.get(recordId(document)); if (source) b.expect.set(source.id, source.revision); b.putLinks.push({ from: recordId(document), role: "for", to: id }); }

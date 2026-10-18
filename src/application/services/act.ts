@@ -1,3 +1,4 @@
+import { amountToDecimal } from "../../domain/graph/values";
 import type { ExpenseId, ItemId, ItineraryEventId, PayableId, TripId, TripItemId, TripItemState, WorkItemId } from "../../domain";
 import type { Act, ActCandidate, ActChange, ActRecord } from "../reading/act";
 import type { Kept } from "../records/records";
@@ -48,7 +49,7 @@ export class ActService {
         private readonly journeys: Pick<JourneyService, "journey">,
         private readonly packing: Pick<PackingService, "setState" | "removeFromTrip" | "restoreTripItem" | "updateTripItem">,
         private readonly library: Pick<ItemLibraryService, "update">,
-        private readonly money: Pick<MoneyService, "updateExpense" | "deleteExpense" | "restoreExpense" | "updatePayable" | "deletePayable" | "restorePayable" | "setPayablePaid">,
+        private readonly money: Pick<MoneyService, "updateExpense" | "deleteExpense" | "restoreExpense" | "updatePayable" | "deletePayable" | "restorePayable" | "setPayablePaid" | "undo">,
         private readonly itinerary: Pick<ItineraryService, "get" | "delete" | "restore" | "reschedule" | "setCompleted">,
         private readonly tasks: Pick<TaskService, "get" | "update" | "setCompleted" | "delete" | "restore">,
         private readonly preparation: Pick<PreparationService, "get" | "setCompleted" | "delete" | "restore">,
@@ -101,10 +102,10 @@ export class ActService {
                 const entry = journey.money.expenses.find((each) => each.expense.id === candidate.id);
                 if (!entry) throw new Error(`${name} is no longer here.`);
                 const { expense, category } = entry;
-                const fields = { amount: expense.amount, occurredOn: expense.occurredOn, ...(category ? { categoryName: category.name } : {}), ...(expense.note ? { note: expense.note } : {}), ...(expense.place ? { place: expense.place } : {}), ...(expense.paymentMethod ? { paymentMethod: expense.paymentMethod } : {}) };
+                const fields = { amount: amountToDecimal(expense.sum), occurredOn: expense.occurredOn, ...(category ? { categoryName: category.name } : {}), ...(expense.note ? { note: expense.note } : {}), ...(expense.place ? { place: expense.place } : {}), ...(expense.paymentMethod ? { paymentMethod: expense.paymentMethod } : {}) };
                 if (change.kind === "amount") {
-                    await this.money.updateExpense(expense.id as ExpenseId, { ...fields, amount: change.to });
-                    return { label: `${name} corrected`, undo: async () => { await this.money.updateExpense(expense.id as ExpenseId, fields); } };
+                    const edited = await this.money.updateExpense(expense.id as ExpenseId, { ...fields, amount: change.to, ...(expense.revision ? { revision: expense.revision } : {}) });
+                    return { label: `${name} corrected`, undo: async () => { if (edited.eventId) await this.money.undo(edited.eventId); } };
                 }
                 const removed = await this.money.deleteExpense(expense.id as ExpenseId);
                 return { label: `${name} removed`, undo: async () => { if (removed) await this.money.restoreExpense(removed); } };
@@ -114,21 +115,17 @@ export class ActService {
                 if (!entry) throw new Error(`${name} is no longer here.`);
                 const { payable, category } = entry;
                 const id = payable.id as PayableId;
-                const fields = { title: payable.title, ...(payable.amount !== undefined ? { amount: payable.amount } : {}), ...(category ? { categoryName: category.name } : {}), ...(payable.dueDate ? { dueDate: payable.dueDate } : {}), ...(payable.notes ? { notes: payable.notes } : {}) };
+                const fields = { title: payable.title, ...(payable.sum ? { amount: amountToDecimal(payable.sum) } : {}), ...(category ? { categoryName: category.name } : {}), ...(payable.dueDate ? { dueDate: payable.dueDate } : {}), ...(payable.notes ? { notes: payable.notes } : {}), ...(payable.place ? { place: payable.place } : {}), ...(payable.paymentMethod ? { paymentMethod: payable.paymentMethod } : {}) };
                 if (change.kind === "amount") {
-                    await this.money.updatePayable(id, { ...fields, amount: change.to });
-                    return { label: `${name} corrected`, undo: async () => { await this.money.updatePayable(id, fields); } };
+                    const edited = await this.money.updatePayable(id, { ...fields, amount: change.to, ...(payable.revision ? { revision: payable.revision } : {}) });
+                    return { label: `${name} corrected`, undo: async () => { if (edited.eventId) await this.money.undo(edited.eventId); } };
                 }
                 if (change.kind === "paid") {
-                    if (change.amount !== undefined && change.amount !== payable.amount) await this.money.updatePayable(id, { ...fields, amount: change.amount });
-                    const amount = change.amount ?? payable.amount;
-                    const paid = await this.money.setPayablePaid(id, true, amount !== undefined);
+                    const paid = await this.money.setPayablePaid(id, true, { ...(change.amount === undefined || change.amount === payable.amount ? {} : { amount: change.amount }), ...(payable.revision ? { revision: payable.revision } : {}) });
                     return {
                         label: `${name} paid`,
                         undo: async () => {
-                            if (paid.expenseId) await this.money.deleteExpense(paid.expenseId as ExpenseId);
-                            await this.money.setPayablePaid(id, false);
-                            await this.money.updatePayable(id, fields);
+                            if (paid.eventId) await this.money.undo(paid.eventId);
                         },
                     };
                 }
@@ -217,7 +214,8 @@ function candidatesIn(journey: JourneyModel, act: Act, targets?: readonly string
     const timeline = journey.timeline.flatMap((group) => group.entries).filter((entry) => !seen.has(entry.id) && Boolean(seen.add(entry.id)));
     const plans = timeline.filter((entry) => entry.kind === "event").map((entry) => ({ name: entry.title, entry }));
     const todos = timeline.filter((entry) => entry.kind === "task" || entry.kind === "prep").map((entry) => ({ name: entry.title, entry }));
-    const make = (record: ActRecord, id: string, name: string, change: ActChange): ActCandidate => ({ record, id, name, change, currency });
+    const currencies = new Map([...journey.money.expenses.map(({ expense }) => [String(expense.id), expense.currency] as const), ...journey.money.payables.map(({ payable }) => [String(payable.id), payable.currency] as const)]);
+    const make = (record: ActRecord, id: string, name: string, change: ActChange): ActCandidate => ({ record, id, name, change, currency: currencies.get(id) ?? currency });
     const thing = (change: (entry: (typeof things)[number]["entry"]) => ActChange | undefined) =>
         best(act.target, things, (option) => option.entry.tripItem.id).flatMap(({ entry }) => {
             const next = change(entry);

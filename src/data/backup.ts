@@ -1,3 +1,4 @@
+import { currency } from "../domain/graph/values";
 import { checkMomentIdentity } from "../domain/graph/moments";
 import { checkTrailIdentity } from "../domain/graph/trail";
 import type { ThemePreference } from "../domain";
@@ -20,7 +21,7 @@ import { GRAPH_STORES, GRAPH_STORE_NAMES } from "./graph-layout";
 import { installation, latestStamp, snapshotFromRows, snapshotTransaction, withGraphLock } from "./graph-store";
 
 export const BACKUP_FORMAT = "ayana.backup";
-export const BACKUP_FORMAT_VERSION = 5;
+export const BACKUP_FORMAT_VERSION = 6;
 
 export const BackupContract = Object.freeze({
   format: BACKUP_FORMAT,
@@ -54,9 +55,6 @@ const BACKUP_RECORD_SCHEMAS: Readonly<Record<FeatureStoreName, RecordSchema>> =
     [STORES.corrections]: { key: "id", required: ["id", "text", "kind", "guessed", "createdAt"], optional: [] },
     [STORES.journalEntries]: { key: "id", required: ["id", "tripId", "type", "content", "occurredAt", "createdAt", "updatedAt"], optional: ["pinnedToToday", "importantUntil"] },
     [STORES.placeVisits]: { key: "id", required: ["id", "tripId", "placeId", "createdAt", "updatedAt"], optional: ["occurredAt", "context", "notes"] },
-    [STORES.categoryBudgets]: { key: "id", required: ["id", "tripId", "categoryId", "amount", "createdAt", "updatedAt"], optional: [] },
-    [STORES.expenses]: { key: "id", required: ["id", "tripId", "amount", "occurredOn", "createdAt", "updatedAt"], optional: ["categoryId", "place", "note", "paymentMethod", "intentId"] },
-    [STORES.payables]: { key: "id", required: ["id", "tripId", "title", "paid", "createdAt", "updatedAt"], optional: ["amount", "categoryId", "dueDate", "notes", "expenseId"] },
   });
 
 const BACKUP_TEXT_LIMITS: Readonly<
@@ -66,8 +64,6 @@ const BACKUP_TEXT_LIMITS: Readonly<
   [STORES.corrections]: { text: 1200, kind: 20, guessed: 20 },
   [STORES.journalEntries]: { content: 6000 },
   [STORES.placeVisits]: { context: 500, notes: 1500 },
-  [STORES.expenses]: { place: 180, note: 1200, paymentMethod: 100 },
-  [STORES.payables]: { title: 180, notes: 1200 },
 });
 
 class BackupValidationError extends Error {
@@ -117,25 +113,8 @@ const isTimeZone = (value: unknown): value is string => {
   }
 };
 
-const isCurrencyCode = (value: unknown): value is string =>
-  isText(value) && /^[A-Z]{3}$/.test(value);
-
-const isTwoDecimalCurrency = (value: unknown): value is string => {
-  if (!isCurrencyCode(value)) {
-    return false;
-  }
-  try {
-    const options = new Intl.NumberFormat("en", {
-      style: "currency",
-      currency: value,
-    }).resolvedOptions();
-    return (
-      options.minimumFractionDigits === 2 &&
-      options.maximumFractionDigits === 2
-    );
-  } catch {
-    return false;
-  }
+const isSupportedCurrency = (value: unknown): boolean => {
+  try { currency(value); return true; } catch { return false; }
 };
 
 const isFiniteNumber = (value: unknown): value is number =>
@@ -188,8 +167,7 @@ function fieldIsValid(
   if (field === "quantity" || field === "defaultQuantity") return Number.isInteger(value) && Number(value) > 0 && Number(value) <= DATA_LIMITS.tripItemQuantity;
   if (field === "reminderMinutesBefore") return [0, 15, 30, 60, 120, 1440].includes(Number(value));
   if (["personIds", "documentIds", "expenseIds"].includes(field)) return isIdArray(value);
-  // Amounts are kept to two decimals, so a currency must have two (as the default must too).
-  if (field === "currency") return isTwoDecimalCurrency(value);
+  if (field === "currency") return isSupportedCurrency(value);
 
   if (field === "kind") {
     return isNonEmptyText(value);
@@ -290,8 +268,8 @@ function validateBackup(value: unknown): BackupEnvelope {
     if (!["system", "light", "dark"].includes(String(value.settings.themePreference))) {
       errors.push("Backup theme preference is invalid.");
     }
-    if (!isTwoDecimalCurrency(value.settings.defaultCurrency)) {
-      errors.push("Backup default currency is invalid for Ayana's two-decimal Money model.");
+    if (!isSupportedCurrency(value.settings.defaultCurrency)) {
+      errors.push("Backup default currency is unsupported.");
     }
     for (const field of Object.keys(value.settings)) {
       if (!["themePreference", "defaultCurrency"].includes(field)) {

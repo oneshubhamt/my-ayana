@@ -21,7 +21,7 @@ test("one intent moves between calendar, task, intention and rhythm without chan
  assert.equal((await app.goalsHabits.catalog(trip.id)).goals[0].id, task.id);
  assert.equal((await app.database.graph.byKind("intent")).length, 1);
  for (const store of ["workItems", "habits", "habitCheckIns", "itineraryEvents", "encounters"]) assert.equal(app.database.db.objectStoreNames.contains(store), false);
- const backup = await app.backup.exportBackup(); assert.equal(backup.formatVersion, 5); assert.equal(backup.databaseSchemaVersion, 22);
+ const backup = await app.backup.exportBackup(); assert.equal(backup.formatVersion, 6); assert.equal(backup.databaseSchemaVersion, 23);
  for (const store of ["workItems", "habits", "habitCheckIns", "itineraryEvents", "encounters"]) assert.equal(store in backup.data, false);
 });
 
@@ -171,7 +171,7 @@ test("deleting an intent unlinks spending atomically and retains the spending it
  const plan = await app.itinerary.create(trip.id, { title: "Train", startsAtLocal: `${day}T08:00`, expenseIds: [cost.id] });
  const before = await storedData(app); app.idb.fail({ operation: "put", store: "events", name: "QuotaExceededError" });
  await assert.rejects(app.intents.remove(plan.id)); assert.deepEqual(await storedData(app), before);
- await app.intents.remove(plan.id); assert.equal((await app.database.getAll("expenses"))[0].intentId, undefined); assert.equal((await app.database.getAll("expenses"))[0].amount, 10);
+ await app.intents.remove(plan.id); assert.equal((await app.database.getAll("expenses"))[0].forId, undefined); assert.equal((await app.database.getAll("expenses"))[0].amount, 10);
  await app.backup.restoreBackup(JSON.stringify(await app.backup.exportBackup()));
 });
 

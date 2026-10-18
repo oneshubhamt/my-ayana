@@ -1,372 +1,152 @@
-import { DATA_LIMITS } from "../../data";
-import type {
-  AppSettingsRepository,
-  CategoryBudgetRepository,
-  ExpenseCategoryRepository,
-  ExpenseRepository,
-  ItineraryRepository,
-  PayableRepository,
-  TripMoneySettingsRepository,
-  TripRepository,
-} from "../../data";
-import type {
-  CategoryBudget,
-  CategoryBudgetId,
-  CurrencyCode,
-  Expense,
-  ExpenseCategory,
-  ExpenseCategoryId,
-  ExpenseId,
-  ISODate,
-  ItineraryEventId,
-  Payable,
-  PayableId,
-  TripId,
-  TripMoneySettings,
-} from "../../domain";
-import { Dates, Records, Reusable, Temporal, Text, normalizeTwoDecimalCurrencyCode } from "../foundation";
+import { budgetBalance } from "../../domain/graph/money";
+import { totalMoney } from "../money";
+import type { MoneyRepository, MoneyLinks } from "../../data";
+import type { CategoryBudgetId, Expense, ExpenseCategoryId, ExpenseId, Payable, PayableId, TripId } from "../../domain";
+import { ContractError } from "../../domain/graph/codec";
+import type { UUID } from "../../domain/graph/identity";
+import type { Revision } from "../../domain/graph/clocks";
+import { RECORD_CODECS } from "../../domain/graph/payloads";
+import type { RecordData } from "../../domain/graph/payloads";
+import { amountFromDecimal, currency, daySpan, type Amount } from "../../domain/graph/values";
+import { clockTime, type Reminder } from "../../domain/graph/time";
+import { Records, Temporal, Text } from "../foundation";
 import { TripSelectors } from "../selectors";
-import type { CategoryBudgetInput, ExpenseInput, MoneyCatalog, MoneySettingsInput, PayableInput } from "./models";
+import type { BudgetInput, BudgetReport, CategoryBudgetInput, ExpenseInput, MoneyCatalog, MoneySettingsInput, MoneyEntryInput, PayableInput } from "./models";
 
-class MoneyValidationError extends Error {
-    constructor(message: string) {
-        super(message);
-        this.name = "MoneyValidationError";
-    }
-}
+export interface RemovedExpense { readonly expense: Expense; readonly eventId: UUID }
+export interface RemovedPayable { readonly payable: Payable; readonly eventId: UUID }
+const optional = <K extends string, T>(key: K, value: T | undefined) => value === undefined ? {} : { [key]: value } as { [P in K]: T };
+const code = (value: string) => currency(value.trim().toUpperCase());
+const name = (value: string | undefined, fallback?: string) => Text.required(value || fallback, 500, "Add what this sum is for.", "Keep the name under 500 characters.", (message) => new ContractError(message));
+const decimal = (value: string | number, currency: string, positive = true): Amount => {
+    const amount = amountFromDecimal(String(value).trim(), currency);
+    if (positive && amount.minor === 0) throw new ContractError("The amount must be greater than zero.");
+    return amount;
+};
 
-interface Prepared<T> {
-    readonly record: T;
-    readonly created: boolean;
-}
-
-interface NormalizedExpense {
-    readonly amount: number;
-    readonly occurredOn: ISODate;
-    readonly categoryName: string | undefined;
-    readonly place: string | undefined;
-    readonly note: string | undefined;
-    readonly paymentMethod: string | undefined;
-}
-
-interface NormalizedPayable {
-    readonly title: string;
-    readonly amount: number | undefined;
-    readonly categoryName: string | undefined;
-    readonly dueDate: ISODate | undefined;
-    readonly notes: string | undefined;
-}
-
-/** Spending as it was removed: the record, its category, and the plans and payments it was linked to. */
-export interface RemovedExpense {
-    readonly expense: Expense;
-    readonly category?: ExpenseCategory;
-    readonly eventIds: readonly ItineraryEventId[];
-    readonly payableIds: readonly PayableId[];
-}
-export interface RemovedPayable {
-    readonly payable: Payable;
-    readonly category?: ExpenseCategory;
-}
-
+/** Human input becomes exact graph values here; payment is a transition of the same sum. */
 export class MoneyService {
-    constructor(
-        private readonly settingsRepository: TripMoneySettingsRepository,
-        private readonly categoryRepository: ExpenseCategoryRepository,
-        private readonly categoryBudgetRepository: CategoryBudgetRepository,
-        private readonly expenseRepository: ExpenseRepository,
-        private readonly payableRepository: PayableRepository,
-        private readonly appSettingsRepository: AppSettingsRepository,
-        private readonly itineraryRepository: ItineraryRepository,
-        private readonly tripRepository: TripRepository,
-    ) {}
-    async catalog(tripId: TripId, now: Date = new Date()): Promise<MoneyCatalog> {
-        const [moneySettings, expenseCategories, categoryBudgets, expenses, payables, defaultCurrency, trip] = await Promise.all([
-            this.settingsRepository.get(tripId),
-            this.categoryRepository.list(),
-            this.categoryBudgetRepository.listForTrip(tripId),
-            this.expenseRepository.listForTrip(tripId),
-            this.payableRepository.listForTrip(tripId),
-            this.appSettingsRepository.getDefaultCurrency(),
-            this.tripRepository.get(tripId),
-        ]);
-        return TripSelectors.selectMoneySummary({
-            tripId, moneySettings, expenseCategories, categoryBudgets, expenses, payables, defaultCurrency,
-        }, now, trip?.timeZone ?? Temporal.systemTimeZone());
+    constructor(private readonly repository: MoneyRepository) {}
+    async catalog(tripId: TripId, now = new Date()): Promise<MoneyCatalog> {
+        const snapshot = await this.repository.catalog(tripId);
+        const budgets: BudgetReport[] = snapshot.budgets.flatMap((record) => {
+            if (record.kind !== "budget") return [];
+            const categoryId = snapshot.categoryBudgets.find((row) => String(row.id) === record.id)?.categoryId;
+            const category = snapshot.expenseCategories.find((row) => row.id === categoryId), span = record.data.span, target = record.data.limit.currency;
+            const expenses = snapshot.expenses.filter((row) => (!categoryId || row.categoryId === categoryId) && (!span || (String(row.occurredOn) >= String(span.first) && String(row.occurredOn) <= String(span.last))));
+            const total = totalMoney(expenses, { currency: target as typeof snapshot.moneySettings.currency, rates: target === snapshot.moneySettings.currency ? snapshot.moneySettings.rates ?? [] : [] });
+            const remaining = budgetBalance(record.data.limit, total);
+            return [{ record, total, ...optional("category", category), ...(remaining === undefined ? {} : { remaining }) }];
+        });
+        return { ...TripSelectors.selectMoneySummary(snapshot, now, snapshot.trip.timeZone), budgets };
     }
-    async saveSettings(tripId: TripId, input: MoneySettingsInput): Promise<TripMoneySettings> {
-        const [existing, categoryBudgets, expenses, payables] = await Promise.all([
-            this.settingsRepository.get(tripId),
-            this.categoryBudgetRepository.listForTrip(tripId),
-            this.expenseRepository.listForTrip(tripId),
-            this.payableRepository.listForTrip(tripId),
-        ]);
-        const hasMoneyData = existing?.budgetAmount !== undefined || categoryBudgets.length > 0 || expenses.length > 0 || payables.length > 0;
-        const currency = this.validateCurrency(input.currency);
-        if (hasMoneyData) {
-            const canonicalCurrency = existing?.currency ?? this.validateCurrency(await this.appSettingsRepository.getDefaultCurrency());
-            if (currency !== canonicalCurrency)
-                throw new MoneyValidationError(`Trip currency is locked to ${canonicalCurrency} while Money records exist. Clear the trip budget, category budgets, expenses and planned payments before changing it.`);
-        }
-        const timestamp = Records.now();
-        const next = Records.patch<TripMoneySettings>(
-            { ...existing, tripId, currency, createdAt: existing?.createdAt ?? timestamp, updatedAt: timestamp },
-            { budgetAmount: input.budgetAmount === undefined ? undefined : this.validateNonNegativeAmount(input.budgetAmount, "Trip budget") },
-        );
-        await this.settingsRepository.save(next);
-        return Records.require(this.settingsRepository.get(tripId), "Trip not found.");
+    entry(id: string) { return this.repository.payable(id); }
+    async saveSettings(tripId: TripId, input: MoneySettingsInput) {
+        const currency = code(input.currency ?? (await this.repository.catalog(tripId)).moneySettings.currency);
+        const limit = input.budgetAmount === undefined ? undefined : decimal(input.budgetAmount, currency, false);
+        await this.repository.saveSettings(tripId, currency, limit, input.expected);
+        return (await this.repository.catalog(tripId)).moneySettings;
     }
-    async saveCategoryBudget(tripId: TripId, input: CategoryBudgetInput): Promise<CategoryBudget> {
-        const categoryName = this.validateCategoryName(input.categoryName);
-        const amount = this.validatePositiveAmount(input.amount, "Category budget");
-        const [categoryState, settingsState, budgets] = await Promise.all([
-            this.prepareCategory(categoryName),
-            this.ensureCanonicalSettingsForWrite(tripId),
-            this.categoryBudgetRepository.listForTrip(tripId),
-        ]);
-        const category = categoryState.record;
-        const existing = budgets.find((budget) => budget.categoryId === category.id);
-        const timestamp = Records.now();
-        const budget: CategoryBudget = existing
-            ? { ...existing, amount, updatedAt: timestamp }
-            : { id: Records.createId<CategoryBudgetId>("category-budget"), tripId, categoryId: category.id, amount, createdAt: timestamp, updatedAt: timestamp };
-        await this.settingsRepository.saveCategoryBudget(this.createdOnly(settingsState), this.createdOnly(categoryState), budget);
-        return budget;
+    async saveBudget(tripId: TripId | undefined, input: BudgetInput) {
+        const home = tripId ? (await this.repository.catalog(tripId)).moneySettings.currency : input.currency;
+        if (!home) throw new ContractError("Choose the budget currency.");
+        const limit = decimal(input.amount, code(input.currency ?? home), false);
+        const span = input.first || input.last ? daySpan({ first: input.first, last: input.last ?? input.first }) : undefined;
+        const result = await this.repository.save("budget", { limit, ...optional("span", span) }, { ...optional("id", input.id), ...optional("revision", input.revision), ...optional("owner", tripId), links: { categoryName: input.categoryName?.trim() ?? "" } });
+        return { ...(await this.repository.get(result.id))!, eventId: result.eventId };
     }
-    async deleteCategoryBudget(id: CategoryBudgetId): Promise<void> {
-        const budget = await this.categoryBudgetRepository.get(id);
-        if (!budget) return;
-        await this.categoryBudgetRepository.delete(id);
+    async saveCategoryBudget(tripId: TripId, input: CategoryBudgetInput) {
+        const categoryName = name(input.categoryName), snapshot = await this.repository.catalog(tripId);
+        const category = snapshot.expenseCategories.find((row) => Text.key(row.name) === Text.key(categoryName));
+        const existing = snapshot.categoryBudgets.find((row) => row.categoryId === category?.id && !row.span);
+        if (input.amount === undefined) throw new ContractError("Add the budget amount.");
+        const saved = await this.saveBudget(tripId, { amount: input.amount, categoryName, ...optional("id", existing?.id), ...optional("revision", existing?.revision) });
+        return (await this.repository.catalog(tripId)).categoryBudgets.find((row) => String(row.id) === saved.id)!;
+    }
+    async deleteCategoryBudget(id: CategoryBudgetId | string, revision?: Revision) { const record = await this.repository.get(id); if (record?.kind === "budget") return this.repository.remove(id, revision ?? record.revision); return undefined; }
+    async saveEntry(tripId: TripId, input: MoneyEntryInput, id?: string) {
+        const snapshot = await this.repository.catalog(tripId), old = id ? await this.moneyRecord(id) : undefined;
+        if (old && old.owner !== String(tripId)) throw new ContractError("This sum belongs to another journey.");
+        const home = snapshot.moneySettings.currency, currency = code(input.currency ?? home);
+        const data = input.state === "planned" ? this.planned(input, home, snapshot.trip.timeZone, old?.data) : RECORD_CODECS.money.decode({
+            ...old?.data, name: name(input.title), value: { state: "done", direction: input.direction ?? "out", amount: input.amount === undefined ? undefined : decimal(input.amount, currency) },
+            on: input.occurredOn || Temporal.dateInTimeZone(new Date(), snapshot.trip.timeZone), due: undefined, dueAt: undefined, reminder: undefined,
+            method: input.paymentMethod?.trim() || undefined, notes: input.notes?.trim() || undefined, homeAmount: this.homeCost(input.homeCost, home),
+        });
+        return this.repository.save("money", data, { ...optional("id", id), ...optional("revision", input.revision ?? old?.revision), owner: tripId, links: this.links(input) });
     }
     async createExpense(tripId: TripId, input: ExpenseInput): Promise<Expense> {
-        const trip = await Records.require(this.tripRepository.get(tripId), "Trip not found.");
-        const { categoryName, amount, occurredOn, ...details } = this.normalizeExpense(input, Temporal.dateInTimeZone(new Date(), trip.timeZone ?? Temporal.systemTimeZone()));
-        const [categoryState, settingsState] = await Promise.all([
-            categoryName ? this.prepareCategory(categoryName) : Promise.resolve(undefined),
-            this.ensureCanonicalSettingsForWrite(tripId),
-        ]);
-        const timestamp = Records.now();
-        const expense = Records.patch<Expense>(
-            { id: Records.createId<ExpenseId>("expense"), tripId, amount, occurredOn, createdAt: timestamp, updatedAt: timestamp },
-            { categoryId: categoryState?.record.id, ...details },
-        );
-        await this.settingsRepository.saveExpense(this.createdOnly(settingsState), this.createdOnly(categoryState), expense);
-        return expense;
+        const snapshot = await this.repository.catalog(tripId), currency = code(input.currency ?? snapshot.moneySettings.currency);
+        if (input.amount === undefined) throw new ContractError("Add the amount.");
+        const sum = decimal(input.amount, currency);
+        const data = { name: name(input.note, "Expense"), value: { state: "done" as const, direction: input.direction ?? "out" as const, amount: sum },
+            on: Temporal.dateInTimeZone(new Date(), snapshot.trip.timeZone), ...optional("method", input.paymentMethod?.trim() || undefined), ...optional("notes", input.notes?.trim() || undefined),
+            ...optional("homeAmount", this.homeCost(input.homeCost, snapshot.moneySettings.currency)), ...(input.occurredOn ? { on: input.occurredOn as ReturnType<typeof Temporal.dateInTimeZone> } : {}) };
+        const result = await this.repository.save("money", RECORD_CODECS.money.decode(data), { owner: tripId, links: this.links(input) });
+        return (await this.repository.expense(result.id))!;
     }
-    async updateExpense(id: ExpenseId, input: ExpenseInput): Promise<Expense> {
-        const existing = await Records.require(this.expenseRepository.get(id), "Expense not found.");
-        const { categoryName, ...fields } = this.normalizeExpense(input, existing.occurredOn);
-        const [categoryState, settingsState] = await Promise.all([
-            categoryName ? this.prepareCategory(categoryName) : Promise.resolve(undefined),
-            this.ensureCanonicalSettingsForWrite(existing.tripId),
-        ]);
-        const expense = Records.patch(existing, { ...fields, categoryId: categoryState?.record.id, updatedAt: Records.now() });
-        await this.settingsRepository.saveExpense(this.createdOnly(settingsState), this.createdOnly(categoryState), expense);
-        return expense;
-    }
-    /** Removes spending, and says what went with it, so `restoreExpense` can put it back exactly. */
-    async deleteExpense(id: ExpenseId): Promise<RemovedExpense | undefined> {
-        const expense = await this.expenseRepository.get(id);
-        if (!expense)
-            return undefined;
-        const category = expense.categoryId ? await this.categoryRepository.get(expense.categoryId) : undefined;
-        const timestamp = Records.now();
-        const [events, payables] = await Promise.all([
-            this.itineraryRepository.listForTrip(expense.tripId),
-            this.payableRepository.listForTrip(expense.tripId),
-        ]);
-        const changedEvents = events
-            .filter((event) => (event.expenseIds ?? []).includes(id))
-            .map((event) => Records.patch(event, { expenseIds: (event.expenseIds ?? []).filter((expenseId) => expenseId !== id), updatedAt: timestamp }));
-        const changedPayables = payables
-            .filter((payable) => payable.expenseId === id)
-            .map((payable) => Records.patch(payable, { expenseId: undefined, updatedAt: timestamp }));
-        await this.expenseRepository.deleteWithReferenceUpdates(id, changedEvents, changedPayables);
-        return { expense, ...(category ? { category } : {}), eventIds: changedEvents.map((event) => event.id), payableIds: changedPayables.map((payable) => payable.id) };
-    }
-    /** Puts removed spending back with its own identity, its category and its links, in one write. */
-    async restoreExpense(removed: RemovedExpense): Promise<void> {
-        const { expense } = removed;
-        const [category, events, payables] = await Promise.all([
-            removed.category && !(await this.categoryRepository.get(removed.category.id)) ? Promise.resolve(removed.category) : Promise.resolve(undefined),
-            this.itineraryRepository.listForTrip(expense.tripId),
-            this.payableRepository.listForTrip(expense.tripId),
-        ]);
-        const timestamp = Records.now();
-        const relinkedEvents = events.filter((event) => removed.eventIds.includes(event.id))
-            .map((event) => Records.patch(event, { expenseIds: [...new Set([...(event.expenseIds ?? []), expense.id])], updatedAt: timestamp }));
-        const relinkedPayables = payables.filter((payable) => removed.payableIds.includes(payable.id))
-            .map((payable) => Records.patch(payable, { expenseId: expense.id, updatedAt: timestamp }));
-        await this.expenseRepository.restoreWithReferences(expense, category, relinkedEvents, relinkedPayables);
+    async updateExpense(id: ExpenseId, input: ExpenseInput): Promise<Expense & { readonly eventId?: UUID }> {
+        const existing = await Records.require(this.repository.expense(id), "Expense not found."), record = await this.moneyRecord(id);
+        const snapshot = await this.repository.catalog(existing.tripId), currency = code(input.currency ?? existing.currency ?? snapshot.moneySettings.currency);
+        if (input.amount === undefined) throw new ContractError("Add the amount.");
+        const data = { ...record.data, name: name(input.note, "Expense"), value: { state: "done" as const, direction: input.direction ?? existing.direction ?? "out" as const, amount: decimal(input.amount, currency) },
+            on: input.occurredOn ?? existing.occurredOn, notes: input.notes === undefined ? record.data.notes : input.notes.trim() || undefined, method: input.paymentMethod?.trim() || undefined,
+            homeAmount: input.homeCost === undefined ? record.data.homeAmount : this.homeCost(input.homeCost, snapshot.moneySettings.currency) };
+        const result = await this.repository.save("money", RECORD_CODECS.money.decode(data), { id, revision: input.revision ?? existing.revision!, owner: existing.tripId, links: this.links(input) });
+        return { ...(await this.repository.expense(id))!, ...optional("eventId", result.eventId) };
     }
     async createPayable(tripId: TripId, input: PayableInput): Promise<Payable> {
-        const { categoryName, title, ...details } = this.normalizePayable(input);
-        const [categoryState, settingsState] = await Promise.all([
-            categoryName ? this.prepareCategory(categoryName) : Promise.resolve(undefined),
-            this.ensureCanonicalSettingsForWrite(tripId),
-        ]);
-        const timestamp = Records.now();
-        const payable = Records.patch<Payable>(
-            { id: Records.createId<PayableId>("payable"), tripId, title, paid: false, createdAt: timestamp, updatedAt: timestamp },
-            { categoryId: categoryState?.record.id, ...details },
-        );
-        await this.settingsRepository.savePayable(this.createdOnly(settingsState), this.createdOnly(categoryState), payable);
-        return payable;
+        const snapshot = await this.repository.catalog(tripId);
+        const data = this.planned(input, snapshot.moneySettings.currency, snapshot.trip.timeZone);
+        const result = await this.repository.save("money", data, { owner: tripId, links: this.links(input) });
+        return (await this.repository.payable(result.id))!;
     }
-    /** Changes a payment still to make (or already made): what, how much, when, its category and notes. */
-    async updatePayable(id: PayableId, input: PayableInput): Promise<Payable> {
-        const existing = await Records.require(this.payableRepository.get(id), "Payment not found.");
-        const { categoryName, title, ...details } = this.normalizePayable(input);
-        const categoryState = categoryName ? await this.prepareCategory(categoryName) : undefined;
-        const next = Records.patch(existing, {
-            title,
-            amount: details.amount,
-            dueDate: details.dueDate,
-            notes: details.notes,
-            categoryId: categoryState?.record.id,
-            updatedAt: Records.now(),
-        });
-        await this.settingsRepository.savePayable(undefined, this.createdOnly(categoryState), next);
-        return next;
+    async updatePayable(id: PayableId, input: PayableInput): Promise<Payable & { readonly eventId?: UUID }> {
+        const existing = await Records.require(this.repository.payable(id), "Payment not found."), record = await this.moneyRecord(id);
+        const snapshot = await this.repository.catalog(existing.tripId);
+        const next = this.planned({ ...input, currency: input.currency ?? existing.currency ?? snapshot.moneySettings.currency }, snapshot.moneySettings.currency, snapshot.trip.timeZone, record.data);
+        const data = existing.paid ? { ...next, value: { ...next.value, state: "done" }, due: undefined, dueAt: undefined, reminder: undefined, on: existing.occurredOn } : next;
+        const result = await this.repository.save("money", RECORD_CODECS.money.decode(data), { id, revision: input.revision ?? existing.revision!, owner: existing.tripId, links: this.links(input) });
+        return { ...(await this.repository.payable(id))!, ...optional("eventId", result.eventId) };
     }
-    /** Removes money to pay, and says what went with it, so `restorePayable` can put it back exactly. */
-    async deletePayable(id: PayableId): Promise<RemovedPayable | undefined> {
-        const payable = await this.payableRepository.get(id);
-        if (!payable) return undefined;
-        const category = payable.categoryId ? await this.categoryRepository.get(payable.categoryId) : undefined;
-        await this.payableRepository.delete(id);
-        return { payable, ...(category ? { category } : {}) };
+    async setPayablePaid(id: PayableId, paid: boolean, options: { readonly amount?: string | number; readonly revision?: Revision } = {}): Promise<Payable & { readonly eventId?: UUID }> {
+        const record = await this.moneyRecord(id), existing = await Records.require(this.repository.payable(id), "Payment not found.");
+        if (existing.paid === paid) return existing;
+        if (paid && options.amount === undefined && !record.data.value.amount) throw new ContractError("Add an amount before recording this payment.");
+        const snapshot = await this.repository.catalog(existing.tripId);
+        const data = { ...record.data, value: { ...record.data.value, state: paid ? "done" : "planned", ...(options.amount === undefined ? {} : { amount: decimal(options.amount, existing.currency) }) },
+            on: paid ? Temporal.dateInTimeZone(new Date(), snapshot.trip.timeZone) : undefined, due: undefined, dueAt: undefined, reminder: undefined };
+        const result = await this.repository.save("money", RECORD_CODECS.money.decode(data), { id, revision: options.revision ?? record.revision, owner: existing.tripId });
+        return { ...(await this.repository.payable(id))!, ...optional("eventId", result.eventId) };
     }
-    async restorePayable(removed: RemovedPayable): Promise<void> {
-        const category = removed.category && !(await this.categoryRepository.get(removed.category.id)) ? removed.category : undefined;
-        await this.payableRepository.restore(removed.payable, category);
+    async deleteExpense(id: ExpenseId): Promise<RemovedExpense | undefined> {
+        const expense = await this.repository.expense(id); if (!expense) return undefined;
+        const eventId = await this.repository.remove(id, expense.revision!); return eventId ? { expense, eventId } : undefined;
     }
-    async setPayablePaid(id: PayableId, paid: boolean, createExpense = false): Promise<Payable> {
-        const existing = await Records.require(this.payableRepository.get(id), "Payment not found.");
-        if (!paid && existing.expenseId && await this.expenseRepository.get(existing.expenseId)) {
-            throw new MoneyValidationError("This payment is linked to an expense. Remove that expense before marking it unpaid.");
-        }
-        const settingsState = await this.ensureCanonicalSettingsForWrite(existing.tripId);
-        const timestamp = Records.now();
-        const next = Records.patch(existing, { paid, updatedAt: timestamp });
-        if (paid && createExpense && !next.expenseId) {
-            if (next.amount === undefined)
-                throw new MoneyValidationError("Add an amount before recording this payment as an expense.");
-            const trip = await this.tripRepository.get(next.tripId);
-            const expense = Records.patch<Expense>({
-                id: Records.createId<ExpenseId>("expense"),
-                tripId: next.tripId,
-                amount: next.amount,
-                occurredOn: Temporal.dateInTimeZone(new Date(), trip?.timeZone ?? Temporal.systemTimeZone()),
-                note: `Paid: ${next.title}`,
-                createdAt: timestamp,
-                updatedAt: timestamp,
-            }, { categoryId: next.categoryId });
-            const linked = Records.patch(next, { expenseId: expense.id });
-            if (settingsState.created)
-                await this.settingsRepository.savePaidExpense(settingsState.record, linked, expense);
-            else
-                await this.payableRepository.savePaidWithExpense(linked, expense);
-            return linked;
-        }
-        if (settingsState.created)
-            await this.settingsRepository.savePayable(settingsState.record, undefined, next);
-        else
-            await this.payableRepository.save(next);
-        return next;
+    async deletePayable(id: PayableId, revision?: Revision): Promise<RemovedPayable | undefined> {
+        const payable = await this.repository.payable(id); if (!payable) return undefined;
+        const eventId = await this.repository.remove(id, revision ?? payable.revision!); return eventId ? { payable, eventId } : undefined;
     }
-    async renameCategory(categoryId: ExpenseCategoryId, name: string): Promise<ExpenseCategory> {
-        const existing = await Records.require(this.categoryRepository.get(categoryId), "Expense category not found.");
-        const normalized = this.validateCategoryName(name);
-        const targetKey = Text.key(normalized);
-        const collision = (await this.categoryRepository.list()).find((category) => category.id !== categoryId && Text.key(category.name) === targetKey);
-        if (collision)
-            throw new MoneyValidationError(`A category named ${collision.name} already exists.`);
-        if (existing.name === normalized)
-            return existing;
-        const next = Records.patch(existing, { name: normalized, updatedAt: Records.now() });
-        await this.categoryRepository.save(next);
-        return Records.require(this.categoryRepository.get(next.id), "Category not found.");
+    async restoreExpense(removed: RemovedExpense) { await this.repository.undo(removed.eventId); }
+    async restorePayable(removed: RemovedPayable) { await this.repository.undo(removed.eventId); }
+    async undo(eventId: UUID) { await this.repository.undo(eventId); }
+    async renameCategory(id: ExpenseCategoryId, value: string) { return this.repository.renameCategory(id, name(value)); }
+    async deleteCategory(id: ExpenseCategoryId) { const record = await this.repository.get(id); if (record?.kind === "category") await this.repository.remove(id, record.revision); }
+    /** The full money contract also supports everyday sums and graph relationships without a journey. */
+    saveSum(data: RecordData<"money">, options: { readonly id?: string; readonly revision?: Revision; readonly owner?: string; readonly links?: MoneyLinks }) { return this.repository.save("money", data, options); }
+    private async moneyRecord(id: string) { const record = await this.repository.get(id); if (record?.kind !== "money") throw new ContractError("The sum no longer exists."); return record; }
+    private homeCost(value: string | number | null | undefined, home: string) { return value == null || value === "" ? undefined : decimal(value, home); }
+    private links(input: ExpenseInput | PayableInput): MoneyLinks {
+        return { categoryName: input.categoryName?.trim() ?? "", placeName: input.place?.trim() ?? "", ...optional("forId", input.forId), ...optional("people", input.people) };
     }
-    async deleteCategory(categoryId: ExpenseCategoryId): Promise<void> {
-        await Records.require(this.categoryRepository.get(categoryId), "Expense category not found.");
-        const referenceCount = await this.categoryReferenceCount(categoryId);
-        if (referenceCount > 0)
-            throw new MoneyValidationError(`This category is still used by ${referenceCount} Money record${referenceCount === 1 ? "" : "s"}. Remove or reassign those references first.`);
-        await this.categoryRepository.delete(categoryId);
-    }
-    private async ensureCanonicalSettingsForWrite(tripId: TripId): Promise<Prepared<TripMoneySettings>> {
-        const existing = await this.settingsRepository.get(tripId);
-        if (existing) return { record: existing, created: false };
-        const currency = this.validateCurrency(await this.appSettingsRepository.getDefaultCurrency());
-        const timestamp = Records.now();
-        return { record: { tripId, currency, createdAt: timestamp, updatedAt: timestamp }, created: true };
-    }
-    /** The record to write alongside the main one: only when it was created for this write. */
-    private createdOnly<T>(state: Prepared<T> | undefined): T | undefined {
-        return state?.created ? state.record : undefined;
-    }
-    private normalizePayable(input: PayableInput): NormalizedPayable {
-        const categoryName = input.categoryName?.trim();
-        return {
-            title: Text.required(input.title, 180, "Add what needs to be paid.", "Keep the payment title under 180 characters.", (message) => new MoneyValidationError(message)),
-            amount: input.amount === undefined ? undefined : this.validatePositiveAmount(input.amount, "Payment amount"),
-            categoryName: categoryName ? this.validateCategoryName(categoryName) : undefined,
-            dueDate: input.dueDate?.trim() ? this.validateDate(input.dueDate) : undefined,
-            notes: this.optionalText(input.notes, 1200, "Keep payment notes under 1,200 characters.", false),
-        };
-    }
-    private normalizeExpense(input: ExpenseInput, defaultOccurredOn: string): NormalizedExpense {
-        const categoryName = input.categoryName?.trim();
-        return {
-            amount: this.validatePositiveAmount(input.amount, "Expense amount"),
-            occurredOn: this.validateDate(input.occurredOn ?? defaultOccurredOn),
-            categoryName: categoryName ? this.validateCategoryName(categoryName) : undefined,
-            place: this.optionalText(input.place, 180, "Keep the place under 180 characters."),
-            note: this.optionalText(input.note, 1200, "Keep the expense note under 1,200 characters.", false),
-            paymentMethod: this.optionalText(input.paymentMethod, 100, "Keep the payment method under 100 characters."),
-        };
-    }
-    private async categoryReferenceCount(categoryId: ExpenseCategoryId): Promise<number> {
-        const [budgets, expenses, payables] = await Promise.all([
-            this.categoryBudgetRepository.listForCategory(categoryId),
-            this.expenseRepository.listForCategory(categoryId),
-            this.payableRepository.listForCategory(categoryId),
-        ]);
-        return budgets.length + expenses.length + payables.length;
-    }
-    private async prepareCategory(name: string): Promise<Prepared<ExpenseCategory>> {
-        const index = Reusable.indexByName(await this.categoryRepository.list(), (category) => category.name);
-        const existing = index.get(Text.key(name));
-        if (existing) return { record: existing, created: false };
-        const timestamp = Records.now();
-        return { record: { id: Records.createId<ExpenseCategoryId>("expense-category"), name, createdAt: timestamp, updatedAt: timestamp }, created: true };
-    }
-    private validateCategoryName(value: string | undefined): string {
-        return Text.required(value, 80, "Add a category name.", "Keep the category under 80 characters.", (message) => new MoneyValidationError(message));
-    }
-    private validateCurrency(value: string | undefined): CurrencyCode {
-        const normalized = normalizeTwoDecimalCurrencyCode(value);
-        if (!normalized)
-            throw new MoneyValidationError("Use a supported three-letter currency with two decimal places, such as INR, USD or EUR.");
-        return normalized;
-    }
-    private validatePositiveAmount(value: number | undefined, label: string): number {
-        if (value === undefined || !Number.isFinite(value) || value <= 0 || value > DATA_LIMITS.moneyAmount)
-            throw new MoneyValidationError(`${label} must be greater than zero.`);
-        return Math.round(value * 100) / 100;
-    }
-    private validateNonNegativeAmount(value: number, label: string): number {
-        if (!Number.isFinite(value) || value < 0 || value > DATA_LIMITS.moneyAmount)
-            throw new MoneyValidationError(`${label} must be zero or greater.`);
-        return Math.round(value * 100) / 100;
-    }
-    private validateDate(value: unknown): ISODate {
-        if (!Dates.isIsoDate(value))
-            throw new MoneyValidationError("Choose a valid expense date.");
-        return value;
-    }
-    private optionalText(value: string | undefined, max: number, message: string, collapseWhitespace = true): string | undefined {
-        return Text.optional(value, max, message, (error) => new MoneyValidationError(error), collapseWhitespace);
+    private planned(input: PayableInput, home: string, zone: string, old?: RecordData<"money">): RecordData<"money"> {
+        const currency = code(input.currency ?? home), amount = input.amount === undefined || input.amount === "" ? undefined : decimal(input.amount, currency);
+        const dueAt = input.dueAtLocal === undefined ? old?.dueAt : input.dueAtLocal ? clockTime({ day: input.dueAtLocal.slice(0, 10), time: input.dueAtLocal.slice(11), zone: input.timeZone ?? zone, disambiguation: "compatible" }) : undefined;
+        const sameLead = old?.reminder && input.reminderMinutesBefore === old.reminder.lead.value * (old.reminder.lead.unit === "days" ? 1440 : 1);
+        const reminder: Reminder | undefined = input.reminderMinutesBefore === undefined || sameLead ? old?.reminder : input.reminderMinutesBefore === null ? undefined : { lead: { unit: "minutes", value: input.reminderMinutesBefore } };
+        return RECORD_CODECS.money.decode({ ...old, name: name(input.title), value: { state: "planned", direction: input.direction ?? old?.value.direction ?? "out", ...optional("amount", amount) },
+            on: undefined, due: input.dueDate || undefined, dueAt, reminder, notes: input.notes?.trim() || undefined,
+            method: input.paymentMethod === undefined ? old?.method : input.paymentMethod.trim() || undefined,
+            homeAmount: !amount ? undefined : input.homeCost === undefined ? old?.homeAmount : this.homeCost(input.homeCost, home) });
     }
 }

@@ -1,3 +1,4 @@
+import { currency as checkedCurrency } from "../domain/graph/values";
 import { uuid7 } from "../domain/graph/identity";
 import type {
     CurrencyCode,
@@ -273,17 +274,9 @@ export function normalizeCurrencyCode(value: string | null | undefined): Currenc
     return /^[A-Z]{3}$/.test(normalized) ? normalized as CurrencyCode : null;
 }
 
-export function normalizeTwoDecimalCurrencyCode(value: string | null | undefined): CurrencyCode | null {
-    const currency = normalizeCurrencyCode(value);
-    if (!currency)
-        return null;
-    try {
-        const options = new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions();
-        return options.minimumFractionDigits === 2 && options.maximumFractionDigits === 2 ? currency : null;
-    }
-    catch {
-        return null;
-    }
+export function normalizeSupportedCurrencyCode(value: string | null | undefined): CurrencyCode | null {
+    const normalized = normalizeCurrencyCode(value);
+    try { return normalized ? checkedCurrency(normalized) as CurrencyCode : null; } catch { return null; }
 }
 
 /**

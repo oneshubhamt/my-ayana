@@ -1,7 +1,8 @@
+import { budgetBalance } from "../../domain/graph/money";
 import { STORAGE } from "../../domain/storage";
 import { Routes, Temporal, type DayMark, type JourneyModel, type TimelineEntry, type TimelineGroup } from "../../application";
 import { html, type SafeHtml } from "../dom";
-import { clock, dayName, money, plural, until } from "../format";
+import { clock, dayName, money, moneyAmount, moneyTotal, plural, until } from "../format";
 import { icon, type IconName } from "../icons";
 
 /**
@@ -43,7 +44,6 @@ const CHAPTER_META: Readonly<Record<Chapter, { readonly label: string; readonly 
 /** A quiet index under the sky: every part one tap away, with a word on where it stands. */
 export function chapterIndex(journey: JourneyModel, order: readonly Chapter[]): SafeHtml {
     const g = journey.glance;
-    const currency = journey.money.settings.currency;
     const habitsKept = g.rhythm.habits.filter((habit) => habit.status.satisfied).length;
     // A few words each, so the index reads as a sentence about the journey, not a row of numbers.
     const things = journey.things;
@@ -53,7 +53,7 @@ export function chapterIndex(journey: JourneyModel, order: readonly Chapter[]): 
     const detail: Record<Chapter, string> = {
         things: things.total ? `${things.done.length}/${things.total} ${thingsWord[things.mode]}` : "",
         days: next?.at && !next.allDay && next.timeZone ? `next ${clock(next.at, next.timeZone)}` : planned ? `${planned} planned` : "",
-        money: g.money.spent ? `${money(g.money.spent, currency)} spent` : g.money.toPay ? `${money(g.money.toPay, currency)} to pay` : "",
+        money: g.money.spent ? `${moneyTotal(g.money.total)} spent` : journey.money.summary.payableCount ? `${moneyTotal(g.money.pending)} pending` : "",
         journal: journey.more.journal ? plural(journey.more.journal, "entry", "entries") : "",
         rhythm: g.rhythm.habits.length ? `${habitsKept}/${g.rhythm.habits.length} today` : g.rhythm.goals.length ? `${g.rhythm.goals.filter((goal) => goal.done).length}/${g.rhythm.goals.length} goals` : "",
         company: g.company.expected.some((person) => person.isToday) ? "someone today"
@@ -157,7 +157,7 @@ function rail(journey: JourneyModel, date: string, entries: readonly TimelineEnt
 function momentRow(entry: TimelineEntry, currency: string, onRail = false): SafeHtml {
     // A plan over several days says which of its days this is.
     const time = entry.kind === "payment"
-        ? (entry.amount !== undefined ? money(entry.amount, currency) : "")
+        ? (entry.sum ? moneyAmount(entry.sum) : entry.amount !== undefined ? money(entry.amount, entry.currency ?? currency) : "")
         : entry.span && entry.allDay ? `${entry.span.day} of ${entry.span.of}`
         : entry.at && entry.timeZone && !entry.allDay ? clock(entry.at, entry.timeZone) : "";
     const glyph = entry.kind === "payment" ? icon("wallet", "icon icon--xs") : entry.important ? icon("sparkle", "icon icon--xs") : "";
@@ -181,27 +181,28 @@ function momentRow(entry: TimelineEntry, currency: string, onRail = false): Safe
 export function moneyCard(journey: JourneyModel): SafeHtml {
     const g = journey.glance.money;
     const currency = journey.money.settings.currency;
-    const remaining = g.budget !== undefined ? g.budget - g.spent : undefined;
+    const limit = journey.money.settings.budgetLimit, balance = limit ? budgetBalance(limit, g.total) : undefined;
+    const remaining = journey.money.summary.remaining;
     const sub = remaining !== undefined
-        ? remaining < 0 ? html`<span class="is-over">${money(-remaining, currency)} over budget</span>` : `${money(remaining, currency)} left of ${money(g.budget ?? 0, currency)}`
-        : g.spent ? `Spent over ${plural(journey.glance.days.filter((day) => day.spent > 0).length, "day")}` : "Log spending, or set a budget";
-    const spentCategories = g.categories.filter((category) => category.amount > 0);
-    const scale = Math.max(g.spent, g.budget ?? 0) || 1;
-    const days = journey.glance.days.length <= 21 ? journey.glance.days : journey.glance.days.filter((day) => day.spent > 0 || day.isToday);
-    const peak = Math.max(...days.map((day) => day.spent), 1);
+        ? remaining < 0 ? html`<span class="is-over">${balance ? moneyAmount({ ...balance, minor: -balance.minor }) : money(-remaining, currency)} over budget</span>` : `${balance ? moneyAmount(balance) : money(remaining, currency)} left of ${limit ? moneyAmount(limit) : money(g.budget ?? 0, currency)}`
+        : g.spent === undefined ? "Currencies shown separately" : g.spent ? `Spent over ${plural(journey.glance.days.filter((day) => (day.spent ?? 0) > 0).length, "day")}` : "Log spending, or set a budget";
+    const spentCategories = g.categories.filter((category) => (category.amount ?? 0) > 0);
+    const scale = Math.max(g.spent ?? 0, g.budget ?? 0) || 1;
+    const days = journey.glance.days.length <= 21 ? journey.glance.days : journey.glance.days.filter((day) => (day.spent ?? 0) > 0 || day.isToday);
+    const peak = Math.max(...days.map((day) => day.spent ?? 0), 1);
     return html`<section class="card chapter chapter--money ${remaining !== undefined && remaining < 0 ? "is-over" : ""}" id="chapter-money" aria-labelledby="chapter-money-title">
         ${chapterHead("money", "Money", sub, html`<button class="icon-btn icon-btn--sm" type="button" data-act="money" aria-label="Open money">${icon("arrow", "icon icon--sm")}</button>`)}
-        <button class="purse" type="button" data-act="money" aria-label="Open money: ${money(g.spent, currency)} spent">
-            <span class="purse__figure">${money(g.spent, currency)}<small>spent</small></span>
+        <button class="purse" type="button" data-act="money" aria-label="Open money: ${moneyTotal(g.total)} spent">
+            <span class="purse__figure">${moneyTotal(g.total)}<small>net spent</small></span>
             ${spentCategories.length || g.budget !== undefined ? html`<span class="spendbar" aria-hidden="true">
-                ${spentCategories.map((category, index) => html`<i style="flex-grow:${category.amount / scale};--shift:${index * 47}"></i>`)}
+                ${spentCategories.map((category, index) => html`<i style="flex-grow:${(category.amount ?? 0) / scale};--shift:${index * 47}"></i>`)}
                 ${remaining !== undefined && remaining > 0 ? html`<i class="spendbar__rest" style="flex-grow:${remaining / scale}"></i>` : ""}
             </span>` : ""}
-            ${spentCategories.length ? html`<span class="purse__legend">${spentCategories.slice(0, 3).map((category, index) => html`<span style="--shift:${index * 47}"><i></i>${category.name} <b>${money(category.amount, currency)}</b></span>`)}</span>` : ""}
-            ${g.spent > 0 && days.length > 1 ? html`<span class="spenddays" aria-hidden="true">
-                ${days.map((day) => html`<span class="spenddays__day ${day.isToday ? "is-today" : ""} ${day.isPast || day.isToday ? "" : "is-ahead"}"><i style="--h:${(day.spent / peak).toFixed(3)}"></i><small>${weekday(day.date).charAt(0)}</small></span>`)}
+            ${spentCategories.length ? html`<span class="purse__legend">${spentCategories.slice(0, 3).map((category, index) => html`<span style="--shift:${index * 47}"><i></i>${category.name} <b>${moneyTotal(category.total)}</b></span>`)}</span>` : ""}
+            ${(g.spent ?? 0) > 0 && days.length > 1 ? html`<span class="spenddays" aria-hidden="true">
+                ${days.map((day) => html`<span class="spenddays__day ${day.isToday ? "is-today" : ""} ${day.isPast || day.isToday ? "" : "is-ahead"}"><i style="--h:${((day.spent ?? 0) / peak).toFixed(3)}"></i><small>${weekday(day.date).charAt(0)}</small></span>`)}
             </span>` : ""}
-            ${g.toPay ? html`<span class="purse__due">${icon("wallet", "icon icon--xs")} ${money(g.toPay, currency)} still to pay</span>` : ""}
+            ${journey.money.summary.payableCount ? html`<span class="purse__due">${icon("wallet", "icon icon--xs")} ${moneyTotal(g.pending)} pending</span>` : ""}
         </button>
     </section>`;
 }
@@ -267,7 +268,7 @@ export const FOCUS_GROUP_KEY = STORAGE.session.group;
  */
 export function homeTiles(journey: JourneyModel): SafeHtml {
     const g = journey.glance;
-    const currency = journey.money.settings.currency;
+    const balance = journey.money.settings.budgetLimit ? budgetBalance(journey.money.settings.budgetLimit, g.money.total) : undefined;
     const things = journey.things;
     const tile = (chapter: Chapter, value: SafeHtml | string, detail: SafeHtml | string, visual: SafeHtml | string = "", action: SafeHtml | string = "") => html`
         <article class="tile tile--${chapter}" data-key="tile-${chapter}">
@@ -296,9 +297,9 @@ export function homeTiles(journey: JourneyModel): SafeHtml {
             next?.at ? `${next.allDay ? dayName(Temporal.instantToTripLocal(next.at, journey.trip.timeZone).slice(0, 10), journey.today) : `${clock(next.at, next.timeZone ?? journey.trip.timeZone)} · ${until(next.at) || "now"}`}` : journey.phase === "away" ? `${plural(g.days.filter((day) => !day.isPast && !day.isToday).length, "day")} left` : "Nothing planned",
             html`<span class="tile__days">${g.days.slice(0, 14).map((day) => html`<i class="${day.isToday ? "is-today" : day.isPast ? "is-past" : ""} ${day.count ? "has" : ""}"></i>`)}</span>`),
         money: tile("money",
-            money(g.money.spent, currency),
-            g.money.budget !== undefined ? `${money(Math.max(0, g.money.budget - g.money.spent), currency)} left` : g.money.toPay ? `${money(g.money.toPay, currency)} to pay` : "spent",
-            g.money.spent ? html`<span class="tile__bars">${g.days.slice(-10).map((day) => html`<i class="${day.isToday ? "is-today" : day.isPast ? "" : "is-ahead"}" style="--h:${(day.spent / Math.max(...g.days.map((each) => each.spent), 1)).toFixed(3)}"></i>`)}</span>` : ""),
+            moneyTotal(g.money.total),
+            balance ? `${moneyAmount({ ...balance, minor: Math.max(0, balance.minor) })} left` : journey.money.summary.payableCount ? `${moneyTotal(g.money.pending)} pending` : "spent",
+            g.money.spent ? html`<span class="tile__bars">${g.days.slice(-10).map((day) => html`<i class="${day.isToday ? "is-today" : day.isPast ? "" : "is-ahead"}" style="--h:${((day.spent ?? 0) / Math.max(...g.days.map((each) => each.spent ?? 0), 1)).toFixed(3)}"></i>`)}</span>` : ""),
         journal: tile("journal",
             latest ? html`<span class="tile__quote">${latest.content}</span>` : "A line",
             latest ? plural(journey.more.journal, "entry", "entries") : journey.phase === "after" ? "How was it?" : "What stayed with you?"),

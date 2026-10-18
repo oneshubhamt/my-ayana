@@ -80,7 +80,7 @@ export async function livedInJourney(app) {
   await app.money.saveSettings(trip.id, { currency: "INR", budgetAmount: 20000 });
   await app.money.saveCategoryBudget(trip.id, { categoryName: "Stay", amount: 8000 });
   const payable = await app.money.createPayable(trip.id, { title: "Homestay balance", amount: 3200, categoryName: "Stay", dueDate: "2026-10-02", notes: "UPI" });
-  await app.money.setPayablePaid(payable.id, true, true);
+  await app.money.setPayablePaid(payable.id, true);
   await app.money.createPayable(trip.id, { title: "Guide", amount: 800 });
   await app.remember.createJournalEntry(trip.id, { type: "note", content: "The boulders glow at dusk." });
   await app.remember.createPlaceVisit(trip.id, { name: "Vittala temple", context: "at sunset" });

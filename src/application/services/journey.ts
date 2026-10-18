@@ -1,3 +1,5 @@
+import { totalMoney, homeDecimal, capturedMoney } from "../money";
+import type { SumTotal } from "../../domain/graph/money";
 import type { InboxRepository, ItemRepository, TripItemRepository } from "../../data";
 import type { ISODate, Item, Trip, TripId, TripItem, TripItemId } from "../../domain";
 import type { Ask } from "../reading/ask";
@@ -36,11 +38,11 @@ export interface HomeModel {
 
 /** What a question in the + bar is answered with, from the journey's own read model. */
 export type Answer =
-    | { readonly kind: "spent"; readonly total: number; readonly currency: string; readonly count: number; readonly on?: string; readonly day?: string; readonly categories: readonly { readonly name: string; readonly amount: number }[] }
+    | { readonly kind: "spent"; readonly sum: SumTotal; readonly total: number | undefined; readonly currency: string; readonly count: number; readonly on?: string; readonly day?: string; readonly categories: readonly { readonly name: string; readonly amount: number | undefined; readonly sum: SumTotal }[] }
     | { readonly kind: "day"; readonly date: string; readonly past: boolean; readonly entries: readonly TimelineEntry[] }
     | { readonly kind: "next"; readonly entry?: TimelineEntry }
     | { readonly kind: "left"; readonly mode: ThingsMode; readonly names: readonly string[]; readonly total: number }
-    | { readonly kind: "owed"; readonly currency: string; readonly total: number; readonly entries: readonly { readonly title: string; readonly amount?: number; readonly dueDate?: string }[] }
+    | { readonly kind: "owed"; readonly sum: SumTotal; readonly currency: string; readonly total: number | undefined; readonly entries: readonly { readonly title: string; readonly amount?: number; readonly dueDate?: string }[] }
     | { readonly kind: "todo"; readonly entries: readonly TimelineEntry[] }
     | { readonly kind: "meeting"; readonly people: readonly ExpectedPerson[] };
 
@@ -130,16 +132,16 @@ function answerFrom(journey: JourneyModel, ask: Exclude<Ask, { kind: "go" }>): A
             const expenses = money.expenses.filter(({ expense, category: filed }) =>
                 (!ask.day || expense.occurredOn === ask.day)
                 && (!words || (category ? filed?.id === category.id : (expense.note ?? "").toLocaleLowerCase().includes(words))));
-            const sums = new Map<string, number>();
-            for (const { expense, category: filed } of expenses) sums.set(filed?.name ?? "Other", (sums.get(filed?.name ?? "Other") ?? 0) + expense.amount);
+            const names = new Set(expenses.map(({ category }) => category?.name ?? "Other"));
+            const sum = totalMoney(expenses.map(({ expense }) => expense), money.settings);
             return {
                 kind: "spent",
-                total: expenses.reduce((sum, { expense }) => sum + expense.amount, 0),
+                sum, total: homeDecimal(sum),
                 currency: money.settings.currency,
                 count: expenses.length,
                 ...(ask.on ? { on: category?.name ?? ask.on } : {}),
                 ...(ask.day ? { day: ask.day } : {}),
-                categories: [...sums].map(([name, amount]) => ({ name, amount })).sort((a, b) => b.amount - a.amount),
+                categories: [...names].map((name) => { const sum = totalMoney(expenses.filter(({ category }) => (category?.name ?? "Other") === name).map(({ expense }) => expense), money.settings); return { name, sum, amount: homeDecimal(sum) }; }).sort((a, b) => (b.amount ?? 0) - (a.amount ?? 0)),
             };
         }
         case "day":
@@ -155,7 +157,7 @@ function answerFrom(journey: JourneyModel, ask: Exclude<Ask, { kind: "go" }>): A
             const open = money.payables.filter(({ payable }) => !payable.paid);
             return {
                 kind: "owed", currency: money.settings.currency,
-                total: open.reduce((sum, { payable }) => sum + (payable.amount ?? 0), 0),
+                sum: totalMoney(open.map(({ payable }) => payable), money.settings), total: homeDecimal(totalMoney(open.map(({ payable }) => payable), money.settings)),
                 entries: open.map(({ payable }) => ({ title: payable.title, ...(payable.amount !== undefined ? { amount: payable.amount } : {}), ...(payable.dueDate ? { dueDate: payable.dueDate } : {}) })),
             };
         }
@@ -268,19 +270,21 @@ export class CaptureService {
             case "expense":
                 if (intent.budget) {
                     const { settings } = await this.money.catalog(trip.id, now);
-                    await this.money.saveSettings(trip.id, { currency: settings.currency, budgetAmount: intent.amount ?? 0 });
+                    const captured = capturedMoney(original, intent.amount);
+                    if (captured.currency && captured.currency !== settings.currency) throw new Error("The whole-journey budget uses its home currency. Use the money editor for a budget in another currency.");
+                    await this.money.saveSettings(trip.id, { currency: settings.currency, budgetAmount: captured.amount ?? 0 });
                     return { kind: "expense", label: "Budget set", tripId: trip.id };
                 }
                 if (intent.planned) {
                     await this.money.createPayable(trip.id, {
                         title: intent.text,
-                        ...(intent.amount ? { amount: intent.amount } : {}),
-                        ...(intent.when ? { dueDate: intent.when.slice(0, 10) } : {}),
+                        ...capturedMoney(original, intent.amount),
+                        ...(intent.when ? intent.hasTime ? { dueAtLocal: intent.when, timeZone: trip.timeZone, ...(intent.remind === undefined ? {} : { reminderMinutesBefore: intent.remind }) } : { dueDate: intent.when.slice(0, 10) } : {}),
                     });
                     return { kind: "expense", label: `To pay · ${intent.text}`, tripId: trip.id };
                 }
                 await this.money.createExpense(trip.id, {
-                    amount: intent.amount ?? 0, note: intent.text, occurredOn: intent.when?.slice(0, 10) ?? Temporal.dateInTimeZone(now, trip.timeZone),
+                    ...capturedMoney(original, intent.amount), note: intent.text, occurredOn: intent.when?.slice(0, 10) ?? Temporal.dateInTimeZone(now, trip.timeZone),
                     ...(intent.category ? { categoryName: intent.category } : {}),
                 });
                 return { kind: "expense", label: `Spent · ${intent.text}`, tripId: trip.id };

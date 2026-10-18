@@ -1,3 +1,4 @@
+import type { MoneyRepository } from "../data/money";
 import type {
   CategoryBudget,
   Document,
@@ -23,22 +24,17 @@ import type {
 } from "../domain";
 import type {
   AppSettingsRepository,
-  CategoryBudgetRepository,
   DocumentRepository,
   EncounterRepository,
-  ExpenseCategoryRepository,
-  ExpenseRepository,
   HabitCheckInRepository,
   HabitRepository,
   ItemRepository,
   ItineraryRepository,
   JournalRepository,
-  PayableRepository,
   PersonRepository,
   PlaceRepository,
   PlaceVisitRepository,
   TripItemRepository,
-  TripMoneySettingsRepository,
   TripWhereaboutsRepository,
   WorkItemRepository,
 } from "../data";
@@ -79,6 +75,7 @@ export interface TripSnapshot {
 export type TripSnapshotField = Exclude<keyof TripSnapshot, "tripId">;
 
 export interface TripSnapshotRepositories {
+  money: Pick<MoneyRepository, "catalog">;
   workItems: Pick<WorkItemRepository, "listForTrip">;
   items: Pick<ItemRepository, "list">;
   tripItems: Pick<TripItemRepository, "listForTrip">;
@@ -91,12 +88,7 @@ export interface TripSnapshotRepositories {
   placeVisits: Pick<PlaceVisitRepository, "listForTrip">;
   places: Pick<PlaceRepository, "list">;
   documents: Pick<DocumentRepository, "list">;
-  moneySettings: Pick<TripMoneySettingsRepository, "get">;
   whereabouts: Pick<TripWhereaboutsRepository, "get">;
-  expenseCategories: Pick<ExpenseCategoryRepository, "list">;
-  categoryBudgets: Pick<CategoryBudgetRepository, "listForTrip">;
-  expenses: Pick<ExpenseRepository, "listForTrip">;
-  payables: Pick<PayableRepository, "listForTrip">;
   appSettings: Pick<AppSettingsRepository, "getDefaultCurrency">;
 }
 

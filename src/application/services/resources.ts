@@ -8,7 +8,7 @@ import type {
   TripRepository,
 } from "../../data";
 import type { Document, DocumentId, DocumentKind, Person, PersonId, Trip, TripId, ThemePreference } from "../../domain";
-import { Records, Reusable, Text, normalizeTwoDecimalCurrencyCode } from "../foundation";
+import { Records, Reusable, Text, normalizeSupportedCurrencyCode } from "../foundation";
 import type { DocumentCatalogEntry, DocumentInput, PeopleCatalogEntry, PersonInput } from "./models";
 import { ResourceValidation, ResourceValidationError, oneOf } from "./validation";
 
@@ -252,8 +252,8 @@ export class SettingsService {
     onChange(listener: () => void): () => void { return this.settings.onChange(listener); }
     getDefaultCurrency(): Promise<string> { return this.settings.getDefaultCurrency(); }
     async setDefaultCurrency(value: string): Promise<string> {
-        const currency = normalizeTwoDecimalCurrencyCode(value);
-        if (!currency) throw new ResourceValidationError("Use a supported three-letter currency with two decimal places, such as INR, USD or EUR.");
+        const currency = normalizeSupportedCurrencyCode(value);
+        if (!currency) throw new ResourceValidationError("Use a supported three-letter currency, such as INR, USD or EUR.");
         await this.settings.setDefaultCurrency(currency);
         return currency;
     }

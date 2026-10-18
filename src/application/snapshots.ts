@@ -11,7 +11,7 @@ const TRIP_SNAPSHOT_PROFILES: Readonly<Record<TripSnapshotProfile, readonly Trip
     travel: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "journalEntries", "moneySettings", "whereabouts", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
     journey: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "journalEntries", "encounters", "placeVisits", "places", "moneySettings", "whereabouts", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
 });
-const TRIP_SNAPSHOT_SHARED_FIELDS = new Set<TripSnapshotField>(["items", "people", "places", "documents", "expenseCategories", "defaultCurrency"]);
+const TRIP_SNAPSHOT_SHARED_FIELDS = new Set<TripSnapshotField>(["items", "people", "places", "documents", "defaultCurrency"]);
 export class TripSnapshotLoader {
     declare private readonly repositories: TripSnapshotRepositories;
 
@@ -66,7 +66,6 @@ export class TripSnapshotLoader {
         load("people", () => this.repositories.people.list());
         load("places", () => this.repositories.places.list());
         load("documents", () => this.repositories.documents.list());
-        load("expenseCategories", () => this.repositories.expenseCategories.list());
         load("defaultCurrency", () => this.repositories.appSettings.getDefaultCurrency());
         await Promise.all(jobs);
         return shared;
@@ -95,11 +94,11 @@ export class TripSnapshotLoader {
         load("journalEntries", () => this.repositories.journal.listForTrip(tripId));
         load("encounters", () => this.repositories.encounters.listForTrip(tripId));
         load("placeVisits", () => this.repositories.placeVisits.listForTrip(tripId));
-        load("moneySettings", () => this.repositories.moneySettings.get(tripId));
         load("whereabouts", () => this.repositories.whereabouts.get(tripId));
-        load("categoryBudgets", () => this.repositories.categoryBudgets.listForTrip(tripId));
-        load("expenses", () => this.repositories.expenses.listForTrip(tripId));
-        load("payables", () => this.repositories.payables.listForTrip(tripId));
+        const moneyFields = ["moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables"] as const;
+        if (moneyFields.some((field) => fields.has(field))) jobs.push(this.repositories.money.catalog(tripId).then((money) => {
+            for (const field of moneyFields) if (fields.has(field)) Object.assign(snapshot, { [field]: money[field] });
+        }));
         await Promise.all(jobs);
         return snapshot;
     }

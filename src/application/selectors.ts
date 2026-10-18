@@ -1,9 +1,10 @@
+import { budgetBalance, allocatedBudget } from "../domain/graph/money";
+import { amountFromDecimal, minorDigits } from "../domain/graph/values";
+import { totalMoney, homeDecimal } from "./money";
 import { rhythmProgress, reminderWindow, reminderIsActive, intentReminders, expandPlans } from "./intents";
 import type {
   ExpenseCategory,
   ExpenseCategoryId,
-  Expense,
-  ExpenseId,
   Habit,
   HabitCheckIn,
   ISODate,
@@ -85,7 +86,6 @@ const byName = <T extends { readonly name: string; readonly id: string }>(a: T, 
 const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
 /** Decided items in the given states. "Maybe" items are undecided and never count. */
 const inStates = (...states: TripItemState[]) => (entry: PackingEntry): boolean => !entry.tripItem.maybe && states.includes(entry.tripItem.state);
-const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
 
 function indexById<K extends string, T extends { readonly id: K }>(records: readonly T[]): Map<K, T> {
     return new Map(records.map((record) => [record.id, record]));
@@ -205,56 +205,37 @@ export function selectMoneySummary(snapshot: MoneySelectorSnapshot, now: Date, t
         updatedAt: now.toISOString() as ISOInstant,
     };
     const categoryById = indexById<ExpenseCategoryId, ExpenseCategory>(snapshot.expenseCategories);
-    const expenseById = indexById<ExpenseId, Expense>(snapshot.expenses);
     const expenses: MoneyExpenseEntry[] = snapshot.expenses
         .map((expense): MoneyExpenseEntry => {
             const category = expense.categoryId ? categoryById.get(expense.categoryId) : undefined;
             return category ? { expense, category } : { expense };
         })
         .sort((a, b) => b.expense.occurredOn.localeCompare(a.expense.occurredOn) || b.expense.createdAt.localeCompare(a.expense.createdAt));
-    const payables: MoneyPayableEntry[] = snapshot.payables
+    const payables: MoneyPayableEntry[] = snapshot.payables.filter((row) => !row.paid)
         .map((payable): MoneyPayableEntry => {
             const category = payable.categoryId ? categoryById.get(payable.categoryId) : undefined;
-            const linkedExpense = payable.expenseId ? expenseById.get(payable.expenseId) : undefined;
-            return { payable, ...(category ? { category } : {}), ...(linkedExpense ? { linkedExpense } : {}) };
+            return { payable, ...(category ? { category } : {}) };
         })
         .sort((a, b) =>
             (Number(a.payable.paid) - Number(b.payable.paid))
             || (a.payable.dueDate ?? FAR_FUTURE_DATE).localeCompare(b.payable.dueDate ?? FAR_FUTURE_DATE)
             || a.payable.title.localeCompare(b.payable.title));
-    const actualByCategory = new Map<ExpenseCategoryId, number>();
-    let uncategorizedActual = 0;
-    snapshot.expenses.forEach((expense) => {
-        if (!expense.categoryId)
-            uncategorizedActual += expense.amount;
-        else
-            actualByCategory.set(expense.categoryId, (actualByCategory.get(expense.categoryId) ?? 0) + expense.amount);
-    });
-    const budgetByCategory = new Map<ExpenseCategoryId, CategoryBudget>(snapshot.categoryBudgets.map((budget) => [budget.categoryId, budget]));
-    const relevantCategoryIds = new Set<ExpenseCategoryId>([
-        ...snapshot.categoryBudgets.map((budget) => budget.categoryId),
-        ...snapshot.expenses.flatMap((expense) => expense.categoryId ? [expense.categoryId] : []),
-    ]);
-    const categorySummaries: MoneyCategorySummary[] = [...relevantCategoryIds]
-        .map((categoryId): MoneyCategorySummary | undefined => {
-            const category = categoryById.get(categoryId);
-            if (!category)
-                return undefined;
-            const budget = budgetByCategory.get(categoryId);
-            const actual = actualByCategory.get(categoryId) ?? 0;
-            return { category, actual, ...(budget ? { budget, remaining: budget.amount - actual } : {}) };
-        })
-        .filter(present)
-        .sort((a, b) => byText(a.category.name, b.category.name));
+    const budgetByCategory = new Map<ExpenseCategoryId, CategoryBudget>(snapshot.categoryBudgets.filter((budget) => !budget.span && (!budget.limit || budget.limit.currency === settings.currency)).map((budget) => [budget.categoryId, budget]));
+    const relevantCategoryIds = new Set<ExpenseCategoryId>([...snapshot.categoryBudgets.map((row) => row.categoryId), ...snapshot.expenses.flatMap((row) => row.categoryId ? [row.categoryId] : [])]);
+    const categorySummaries: MoneyCategorySummary[] = [...relevantCategoryIds].flatMap((categoryId) => {
+        const category = categoryById.get(categoryId); if (!category) return [];
+        const budget = budgetByCategory.get(categoryId), total = totalMoney(snapshot.expenses.filter((row) => row.categoryId === categoryId), settings), actual = homeDecimal(total);
+        return [{ category, total, actual, ...(budget ? { budget, ...(actual === undefined ? {} : { remaining: budgetBalance(budget.limit ?? amountFromDecimal(String(budget.amount), settings.currency), total)!.minor / (10 ** minorDigits(settings.currency)) }) } : {}) }];
+    }).sort((a, b) => byText(a.category.name, b.category.name));
     const categoryManagement = snapshot.expenseCategories
         .map((category) => {
             const budgetCount = snapshot.categoryBudgets.filter((budget) => budget.categoryId === category.id).length;
             const expenseCount = snapshot.expenses.filter((expense) => expense.categoryId === category.id).length;
-            const payableCount = snapshot.payables.filter((payable) => payable.categoryId === category.id).length;
+            const payableCount = snapshot.payables.filter((payable) => !payable.paid && payable.categoryId === category.id).length;
             return { category, budgetCount, expenseCount, payableCount, referenceCount: budgetCount + expenseCount + payableCount };
         })
         .sort((a, b) => byText(a.category.name, b.category.name));
-    const actual = sum(snapshot.expenses.map((expense) => expense.amount));
+    const total = totalMoney(snapshot.expenses, settings), actual = homeDecimal(total);
     const today = Temporal.dateInTimeZone(now, timeZone);
     const outstandingPayables = snapshot.payables.filter((payable) => !payable.paid);
     return {
@@ -265,15 +246,16 @@ export function selectMoneySummary(snapshot: MoneySelectorSnapshot, now: Date, t
         categories: [...snapshot.expenseCategories].sort((a, b) => byText(a.name, b.name)),
         categorySummaries,
         categoryManagement,
-        uncategorizedActual,
-        currencyLocked: settings.budgetAmount !== undefined || snapshot.categoryBudgets.length > 0 || snapshot.expenses.length > 0 || snapshot.payables.length > 0,
+        uncategorizedActual: homeDecimal(totalMoney(snapshot.expenses.filter((row) => !row.categoryId), settings)),
+        currencyLocked: !!settings.rates?.length || snapshot.expenses.some((row) => row.homeAmount !== undefined) || snapshot.payables.some((row) => row.homeAmount !== undefined),
         summary: {
+            total, pending: totalMoney(outstandingPayables, settings), today: totalMoney(snapshot.expenses.filter((row) => row.occurredOn === today), settings),
             actual,
-            allocated: sum(snapshot.categoryBudgets.map((budget) => budget.amount)),
-            spentToday: sum(snapshot.expenses.filter((expense) => expense.occurredOn === today).map((expense) => expense.amount)),
+            allocated: allocatedBudget(snapshot.categoryBudgets.filter((row) => !row.span && (!row.limit || row.limit.currency === settings.currency)).map((row) => row.limit ?? amountFromDecimal(String(row.amount), settings.currency)), settings.currency).minor / (10 ** minorDigits(settings.currency)),
+            spentToday: homeDecimal(totalMoney(snapshot.expenses.filter((row) => row.occurredOn === today), settings)),
             payableCount: outstandingPayables.length,
-            payableAmount: sum(outstandingPayables.map((payable) => payable.amount ?? 0)),
-            ...(settings.budgetAmount !== undefined ? { planned: settings.budgetAmount, remaining: settings.budgetAmount - actual } : {}),
+            payableAmount: homeDecimal(totalMoney(outstandingPayables, settings)),
+            ...(settings.budgetAmount !== undefined ? { planned: settings.budgetAmount, ...(actual === undefined ? {} : { remaining: budgetBalance(settings.budgetLimit ?? amountFromDecimal(String(settings.budgetAmount), settings.currency), total)!.minor / (10 ** minorDigits(settings.currency)) }) } : {}),
         },
     };
 }

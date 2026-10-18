@@ -30,10 +30,9 @@ describe("the database's shape", () => {
     await app.database.open();
     const database = app.database.db;
     for (const store of [...Data.USER_STORES, ...Data.GRAPH_STORE_NAMES, Data.STORES.appMeta]) assert.ok(database.objectStoreNames.contains(store), `${store} exists`);
-    const unique = (store, index) => database.transaction(store).objectStore(store).index(index).unique;
     assert.equal(database.objectStoreNames.contains(Data.STORES.tripItems), false, "carried uniqueness is checked by graph topology");
     assert.equal(database.objectStoreNames.contains(Data.STORES.habitCheckIns), false, "scheduled occurrence identity lives in graph moments");
-    assert.equal(unique(Data.STORES.categoryBudgets, "byTripAndCategory"), true);
+    assert.equal(database.objectStoreNames.contains(Data.STORES.categoryBudgets), false, "budget scopes are checked in the graph");
   });
 
   test("opening an older database drops retired stores without migrating their rows", async () => {
@@ -209,8 +208,8 @@ describe("backups", () => {
       "a record pointing at a missing journey": JSON.stringify({ ...good, graph: { ...good.graph, records: good.graph.records.filter((record) => record.kind !== "journey") } }),
       "a field of the wrong kind": JSON.stringify({ ...good, graph: { ...good.graph, records: good.graph.records.map((record) => record.kind === "carried" ? { ...record, data: { ...record.data, quantity: "two" } } : record) } }),
       "a date that isn't one": JSON.stringify({ ...good, graph: { ...good.graph, records: good.graph.records.map((record) => record.kind === "intent" ? { ...record, data: { ...record.data, when: { type: "day", day: "next week" } } } : record) } }),
-      "an unsupported currency": JSON.stringify({ ...good, settings: { ...good.settings, defaultCurrency: "JPY" } }),
-      "a journey in a currency without two decimals": JSON.stringify({ ...good, graph: { ...good.graph, records: good.graph.records.map((record) => record.kind === "journey" ? { ...record, data: { ...record.data, currency: "JPY" } } : record) } }),
+      "an unsupported currency": JSON.stringify({ ...good, settings: { ...good.settings, defaultCurrency: "ZZZ" } }),
+      "a journey in an unsupported currency": JSON.stringify({ ...good, graph: { ...good.graph, records: good.graph.records.map((record) => record.kind === "journey" ? { ...record, data: { ...record.data, currency: "ZZZ" } } : record) } }),
     };
     for (const [name, file] of Object.entries(damaged)) {
       await context.test(name, async () => {

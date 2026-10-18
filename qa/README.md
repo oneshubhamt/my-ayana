@@ -22,6 +22,7 @@
 | `services.test.mjs` | What you do, through the real services: the + bar's lines landing where they belong, filling and ticking things, the written list (a round trip), plans and people, money, the inbox and home, adding and removing (16 kinds), and what is refused |
 | `regression.test.mjs` | The red line of DATA.md: every store, field, surface and feature kept today (DATA.md §12) mapped to the tests that prove it through the services or the real app; the map kept row for row with §12, every test it names existing, and the details no other test touched written and read back |
 | `data.test.mjs` | Keeping data safe: the database's shape, all-or-nothing writes under injected failures, deleting a journey, remembered reads, backups (any journey restores exactly; damaged files change nothing), the safety net |
+| `money-graph.test.mjs` | Same-identity payments and undo, exact currency precision, rational conversion and overflow, scoped budgets, stale writes, atomic failures and payment reminders |
 | `graph-storage.test.mjs` | Persistent graph actions, stale writes, state moves, retyping, rollback of all stores and clock state, tombstones, conflict-safe undo, coherent backups and fresh restore identities |
 | `library-graph.test.mjs` | Graph-only library authority, rich-field preservation, stable groups and checked undo, mixed-write rollback, racing references, journey/budget ownership and document promotion |
 | `graph-reads.test.mjs` | Indexed journey/reference closure, coherent reads racing writes, selective cache dependencies, owner moves and retyping, aborted writes and failed reads, all eight portable preferences and restore invalidation |
@@ -31,6 +32,7 @@
 | `architecture.test.mjs` | Layer boundaries (and the reader's own layers, with the first reader isolated), strictness, the direct-file contract |
 | `browser/things.mjs` | Your things and a journey's belongings: library, taps, holds and carrying, the written page, the sweep, setting off |
 | `browser/journey.mjs` | The + bar, plans and money, every part of the journey, people in plans, the last day, editing, deleting and copying journeys, all journeys, the inbox and the guide |
+| `browser/money.mjs` | Foreign payments and conversion, unknown amounts, incoming money, exact decimals, scoped budgets and reload/undo in the real editor |
 | `browser/data.mjs` | Reload, a backup file saved and restored, going back to a snapshot, Settings, unknown links |
 | `browser/devices.mjs` | Every main page fits phone, tablet and desktop; every control on every screen and sheet has a name; wider layouts; touch, mouse and keyboard; the shortcut |
 | `browser/motion.mjs` | Motion that explains: a tick springs (and only a tick), moves settle with a slight overshoot, a journey's cards arrive the first time it is entered from Home and within the page transition; none of it with reduced motion |

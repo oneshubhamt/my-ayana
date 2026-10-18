@@ -1,3 +1,6 @@
+import { resolveClock } from "../domain/graph/time";
+import { totalMoney, homeDecimal } from "./money";
+import type { SumTotal } from "../domain/graph/money";
 import { expandPlans, rhythmProgress, intentReminders, type IntentReminder } from "./intents";
 import type { ISODate, ISOInstant, Item, JournalEntry, Trip, TripId, TripItem, TripItemState, TripWhereabouts } from "../domain";
 import type { TripSnapshot } from "./contracts";
@@ -91,6 +94,8 @@ export interface TimelineEntry {
     readonly allDay?: boolean;
     /** Planned payments carry their amount. */
     readonly amount?: number;
+    readonly currency?: string;
+    readonly sum?: import("../domain/graph/values").Amount;
     /** The people in a plan. */
     readonly people?: readonly { readonly id: string; readonly name: string; readonly met: boolean }[];
     /** A plan over several days: which of its days this is. */
@@ -192,7 +197,7 @@ export interface DayMark {
     readonly date: ISODate;
     /** Plans, to-dos and payments that fall on this day. */
     readonly count: number;
-    readonly spent: number;
+    readonly spent: number | undefined;
     readonly isToday: boolean;
     readonly isPast: boolean;
 }
@@ -200,11 +205,13 @@ export interface DayMark {
 export interface JourneyGlance {
     readonly days: DayMark[];
     readonly money: {
-        readonly spent: number;
+        readonly spent: number | undefined;
         readonly budget?: number;
-        readonly toPay: number;
+        readonly toPay: number | undefined;
+        readonly total: SumTotal;
+        readonly pending: SumTotal;
         /** Spending by category, largest first. */
-        readonly categories: { readonly name: string; readonly amount: number; readonly budget?: number }[];
+        readonly categories: { readonly name: string; readonly amount: number | undefined; readonly total: SumTotal; readonly budget?: number }[];
     };
     readonly rhythm: {
         readonly goals: { readonly id: string; readonly title: string; readonly done: boolean; readonly cancelled?: boolean; readonly completedAt?: ISOInstant }[];
@@ -267,18 +274,14 @@ export function selectGlance(snapshot: TripSnapshot, trip: Trip, today: ISODate,
     const bump = (date: string | undefined) => { if (date) counts.set(date, (counts.get(date) ?? 0) + 1); };
     for (const event of snapshot.itineraryEvents) planDays(event, Temporal.resolveEventTimeZone(event, trip)).forEach(bump);
     for (const task of snapshot.tasks) if (task.dueAt) bump(Temporal.dateInTimeZone(new Date(task.dueAt), zone));
-    for (const payable of snapshot.payables ?? []) if (!payable.paid) bump(payable.dueDate);
-    const spentOn = new Map<string, number>();
-    for (const expense of snapshot.expenses) spentOn.set(expense.occurredOn, (spentOn.get(expense.occurredOn) ?? 0) + expense.amount);
-
+    for (const payable of snapshot.payables ?? []) if (!payable.paid) bump(payable.dueAt?.day ?? payable.dueDate);
+    const settings = snapshot.moneySettings ?? { currency: (snapshot.defaultCurrency ?? "INR") as import("../domain").CurrencyCode };
+    const total = totalMoney(snapshot.expenses, settings), pending = totalMoney((snapshot.payables ?? []).filter((row) => !row.paid), settings);
+    const money = { summary: { actual: homeDecimal(total), total, pending, payableAmount: homeDecimal(pending) } };
     const names = new Map(snapshot.expenseCategories.map((category) => [category.id, category.name]));
-    const byCategory = new Map<string, number>();
-    for (const expense of snapshot.expenses) {
-        const name = (expense.categoryId && names.get(expense.categoryId)) || "Other";
-        byCategory.set(name, (byCategory.get(name) ?? 0) + expense.amount);
-    }
-    const budgets = new Map(snapshot.categoryBudgets.map((budget) => [names.get(budget.categoryId) ?? "", budget.amount]));
-    for (const name of budgets.keys()) if (name && !byCategory.has(name)) byCategory.set(name, 0);
+    const categoryNames = new Set(snapshot.expenses.map((row) => row.categoryId ? names.get(row.categoryId) ?? "Other" : "Other"));
+    const budgets = new Map(snapshot.categoryBudgets.filter((row) => !row.span && (!row.limit || row.limit.currency === settings.currency)).map((row) => [names.get(row.categoryId) ?? "", row.amount]));
+    for (const name of budgets.keys()) if (name) categoryNames.add(name);
 
     const lastDay = !trip.startDate || !trip.endDate || today < trip.startDate ? undefined : today > trip.endDate ? trip.endDate : today;
     const soFar = lastDay ? dates.filter((date) => date <= lastDay) : [];
@@ -289,14 +292,15 @@ export function selectGlance(snapshot: TripSnapshot, trip: Trip, today: ISODate,
     const seenPeople = new Set<string>();
     const seenPlaces = new Set<string>();
     return {
-        days: dates.map((date) => ({ date, count: counts.get(date) ?? 0, spent: spentOn.get(date) ?? 0, isToday: date === today, isPast: date < today })),
+        days: dates.map((date) => ({ date, count: counts.get(date) ?? 0, spent: homeDecimal(totalMoney(snapshot.expenses.filter((row) => row.occurredOn === date), settings)), isToday: date === today, isPast: date < today })),
         money: {
-            spent: snapshot.expenses.reduce((sum, expense) => sum + expense.amount, 0),
+            spent: money.summary.actual, total: money.summary.total, pending: money.summary.pending,
             ...(snapshot.moneySettings?.budgetAmount !== undefined ? { budget: snapshot.moneySettings.budgetAmount } : {}),
-            toPay: (snapshot.payables ?? []).filter((payable) => !payable.paid).reduce((sum, payable) => sum + (payable.amount ?? 0), 0),
-            categories: [...byCategory.entries()]
-                .map(([name, amount]) => ({ name, amount, ...(budgets.has(name) ? { budget: budgets.get(name) ?? 0 } : {}) }))
-                .sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name)),
+            toPay: money.summary.payableAmount,
+            categories: [...categoryNames].map((name) => {
+                const total = totalMoney(snapshot.expenses.filter((row) => (row.categoryId ? names.get(row.categoryId) ?? "Other" : "Other") === name), settings);
+                return { name, total, amount: homeDecimal(total), ...(budgets.has(name) ? { budget: budgets.get(name)! } : {}) };
+            }).sort((a, b) => (b.amount ?? 0) - (a.amount ?? 0) || a.name.localeCompare(b.name)),
         },
         rhythm: {
             goals: snapshot.goals.map((goal) => ({ id: goal.id, title: goal.title, done: goal.completed, ...(goal.cancelled ? { cancelled: true } : {}), ...(goal.completedAt ? { completedAt: goal.completedAt } : {}) })),
@@ -334,20 +338,22 @@ export interface LeavingCheck {
     /** Things with you that are not packed for home yet. */
     readonly toPack: number;
     readonly unpaid: number;
-    readonly unpaidAmount: number;
+    readonly unpaidAmount: number | undefined;
+    readonly pending: SumTotal;
     readonly openTasks: number;
     readonly clear: boolean;
 }
 
 /** The departure-day wrap-up: belongings, money and to-dos, in one glance. */
-export function selectLeaving(snapshot: Pick<TripSnapshot, "tasks" | "payables">, packing: PackingCatalog): LeavingCheck {
+export function selectLeaving(snapshot: Pick<TripSnapshot, "tasks" | "payables"> & Partial<Pick<TripSnapshot, "moneySettings" | "defaultCurrency">>, packing: PackingCatalog): LeavingCheck {
     const things = selectThings(packing, "return"), toPack = things.pending.length + things.lost.length;
     const unpaid = (snapshot.payables ?? []).filter((payable) => !payable.paid);
+    const pending = totalMoney(unpaid, snapshot.moneySettings ?? { currency: (snapshot.defaultCurrency ?? "INR") as import("../domain").CurrencyCode });
     const openTasks = snapshot.tasks.filter((task) => !task.completed && !task.cancelled).length;
     return {
         toPack,
         unpaid: unpaid.length,
-        unpaidAmount: unpaid.reduce((sum, payable) => sum + (payable.amount ?? 0), 0),
+        unpaidAmount: homeDecimal(pending), pending,
         openTasks,
         clear: toPack === 0 && unpaid.length === 0 && openTasks === 0,
     };
@@ -456,14 +462,16 @@ function selectTimeline(snapshot: Pick<TripSnapshot, "itineraryEvents" | "tasks"
         else if (date >= today) push(date, entry);
     }
     for (const payable of snapshot.payables ?? []) {
-        if (payable.paid && !recentlyDone(payable.updatedAt)) continue;
+        if (payable.paid) continue;
         const entry: TimelineEntry = {
             kind: "payment", id: payable.id, title: payable.title, done: payable.paid,
-            ...(payable.amount !== undefined ? { amount: payable.amount } : {}),
+            ...(payable.sum ? { sum: payable.sum } : {}), ...(payable.amount !== undefined ? { amount: payable.amount } : {}), ...(payable.currency ? { currency: payable.currency } : {}),
+            ...(payable.dueAt ? { at: new Date(resolveClock(payable.dueAt).milliseconds).toISOString() as ISOInstant, timeZone: payable.dueAt.zone } : {}),
         };
-        if (!payable.dueDate) anytime.push(entry);
-        else if (payable.dueDate < today) { if (!payable.paid) overdue.push(entry); }
-        else push(payable.dueDate, entry);
+        const due = payable.dueAt?.day ?? payable.dueDate;
+        if (!due) anytime.push(entry);
+        else if (due < today) overdue.push(entry);
+        else push(due as ISODate, entry);
     }
     const before = phase === "before" || phase === "away"
         ? snapshot.preparationTasks

@@ -203,7 +203,7 @@ describe("the + bar answers questions from what is kept, and changes nothing", (
     const answer = (ask) => app.journeys.answer(ask, trip.id, now);
 
     const all = await answer({ kind: "spent" });
-    assert.deepEqual([all.total, all.count, all.categories[0]], [1070, 4, { name: "Food", amount: 620 }]);
+    assert.deepEqual([all.total, all.count, { name: all.categories[0].name, amount: all.categories[0].amount }], [1070, 4, { name: "Food", amount: 620 }]);
     assert.deepEqual([(await answer({ kind: "spent", on: "food" })).total, (await answer({ kind: "spent", on: "taxis" })).on], [620, "Transport"]);
     assert.equal((await answer({ kind: "spent", day: "2026-09-29" })).total, 200, "only what was spent that day");
     assert.deepEqual((await answer({ kind: "day", date: "2026-10-01" })).entries.map((entry) => entry.title), ["Call the homestay", "Dinner"], "in time order");
@@ -471,12 +471,12 @@ describe("intentions, money and settings", () => {
   test("paying something owed records the spending once, in its category", async () => {
     const { app, trip } = await journey();
     const payable = await app.money.createPayable(trip.id, { title: "Homestay", amount: 3200, categoryName: "Stay", dueDate: "2026-10-02" });
-    await app.money.setPayablePaid(payable.id, true, true);
+    await app.money.setPayablePaid(payable.id, true);
     const { expenses, expenseCategories, payables } = await everything(app);
     assert.equal(expenses.length, 1);
     assert.equal(expenses[0].amount, 3200);
     assert.equal(expenseCategories.find((category) => category.id === expenses[0].categoryId).name, "Stay");
-    assert.equal(payables[0].expenseId, expenses[0].id);
+    assert.equal(payables[0].id, expenses[0].id);
     const { summary } = await app.money.catalog(trip.id, now);
     assert.deepEqual([summary.actual, summary.payableCount], [3200, 0], "spent, and nothing left to pay");
   });
@@ -490,10 +490,12 @@ describe("intentions, money and settings", () => {
     assert.deepEqual([cleared.amount, cleared.dueDate, cleared.categoryId], [undefined, undefined, undefined]);
   });
 
-  test("a journey's currency is fixed once money is spent in it", async () => {
+  test("changing the home currency keeps each recorded sum in its own currency", async () => {
     const { app, trip } = await journey();
     await say(app, trip.id, "₹450 taxi", now);
-    await assert.rejects(app.money.saveSettings(trip.id, { currency: "USD" }));
+    await app.money.saveSettings(trip.id, { currency: "USD" });
+    assert.equal((await app.money.catalog(trip.id)).summary.actual, undefined);
+    assert.equal((await app.money.catalog(trip.id)).expenses[0].expense.sum.currency, "INR");
     assert.equal((await app.money.saveSettings(trip.id, { currency: "INR", budgetAmount: 10000 })).budgetAmount, 10000);
   });
 });
@@ -603,16 +605,17 @@ describe("adding and removing", () => {
     assert.equal((await app.remember.catalog(trip.id)).places.length, 0, "visited places still show only actual visits");
   });
 
-  test("a spending category can't take another's name, nor be removed while in use; it goes with its last use", async () => {
+  test("category names remain unique; removing a category unlinks money without deleting it", async () => {
     const { app, trip } = await journey();
     const chai = await app.money.createExpense(trip.id, { amount: 120, categoryName: "Tea" });
     await app.money.createExpense(trip.id, { amount: 300, categoryName: "Meals" });
     const before = await everything(app);
-    await assert.rejects(app.money.renameCategory(chai.categoryId, "meals"), /already exists/);
-    await assert.rejects(app.money.deleteCategory(chai.categoryId), /still used/);
+    await assert.rejects(app.money.renameCategory(chai.categoryId, "meals"), /canonicalName|already exists/);
     assert.deepEqual(await everything(app), before, "refused, nothing changes");
-    await app.money.deleteExpense(chai.id);
-    assert.deepEqual((await everything(app)).expenseCategories.map((category) => category.name), ["Meals"], "with its last spending gone, Tea goes too");
+    await app.money.deleteCategory(chai.categoryId);
+    assert.equal((await app.money.entry(chai.id)).categoryId, undefined);
+    assert.equal((await app.money.entry(chai.id)).sum.minor, 12000);
+    assert.deepEqual((await everything(app)).expenseCategories.map((category) => category.name), ["Meals"]);
   });
 });
 

@@ -21,3 +21,5 @@ export * from "./trail";
 export * from "./moments";
 
 export * from "./arrival";
+
+export * from "./money";

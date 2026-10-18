@@ -9,7 +9,7 @@ import { isLibraryCollection, LIBRARY_COLLECTIONS, type LibraryCollection } from
  * This declares the current shape; no legacy-record conversion is performed.
  */
 export const DATABASE_NAME = STORAGE.database;
-export const DATABASE_VERSION = 22;
+export const DATABASE_VERSION = 23;
 
 export const DATA_LIMITS = Object.freeze({
   moneyAmount: 1_000_000_000_000,
@@ -71,31 +71,6 @@ const STORE_DEFINITIONS: readonly StoreDefinition[] = [
     indexes: [
       { name: "byTripId", keyPath: "tripId" },
       { name: "byPlaceId", keyPath: "placeId" },
-    ],
-  },
-  {
-    name: STORES.categoryBudgets,
-    options: { keyPath: "id" },
-    indexes: [
-      { name: "byTripId", keyPath: "tripId" },
-      { name: "byCategoryId", keyPath: "categoryId" },
-      { name: "byTripAndCategory", keyPath: ["tripId", "categoryId"], options: { unique: true } },
-    ],
-  },
-  {
-    name: STORES.expenses,
-    options: { keyPath: "id" },
-    indexes: [
-      { name: "byTripId", keyPath: "tripId" },
-      { name: "byCategoryId", keyPath: "categoryId" },
-    ],
-  },
-  {
-    name: STORES.payables,
-    options: { keyPath: "id" },
-    indexes: [
-      { name: "byTripId", keyPath: "tripId" },
-      { name: "byCategoryId", keyPath: "categoryId" },
     ],
   },
   { name: STORES.appMeta, options: { keyPath: "key" } },

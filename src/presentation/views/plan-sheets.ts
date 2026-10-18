@@ -1,11 +1,11 @@
+import { openMoneyEntrySheet } from "./money-entry-sheet";
 import { openIntentSheet, openIntentDeleteSheet } from "./intent-sheet";
 import { Temporal } from "../../application";
 import type { ExpenseId, ItineraryEventId, PayableId, PersonId, ReminderMinutesBefore, Trip, WorkItemId } from "../../domain";
 import type { ScreenContext } from "../contracts";
 import { errorMessage, formChecked, formValue, haptic, html } from "../dom";
-import { money } from "../format";
-import { icon } from "../icons";
-import { confirmSheet, openSheet, toast } from "../ui";
+import { moneyAmount } from "../format";
+import { openSheet } from "../ui";
 
 type Done = () => Promise<void>;
 
@@ -22,16 +22,6 @@ const REMINDERS: ReadonlyArray<{ readonly value: ReminderMinutesBefore | ""; rea
 function splitLocal(local: string): { date: string; time: string } {
     const [date = "", time = ""] = local.split("T");
     return { date, time: time.slice(0, 5) };
-}
-
-async function removeWithUndo(label: string, remove: () => Promise<void>, context: ScreenContext, done: Done): Promise<boolean> {
-    const sure = await confirmSheet(`Delete ${label}?`, "This can't be undone, though a snapshot is kept for a while.", "Delete", true);
-    if (!sure) return false;
-    await remove();
-    context.changed();
-    await done();
-    toast("Deleted");
-    return true;
 }
 
 /** A to-do: what, when it's due (a day, optionally a time), how important, and a note. */
@@ -136,7 +126,6 @@ export async function openEventSheet(context: ScreenContext, trip: Trip, id: Iti
     const chosenPeople = new Set<PersonId>(event.personIds);
     const chosenExpenses = new Set<ExpenseId>(event.expenseIds);
     const documentNames = documents.filter((document) => event.documentIds.includes(document.id)).map((document) => document.title).join(", ");
-    const currency = moneyCatalog.settings.currency;
     const body = (message = "") => html`<form class="form plan-form">
         <label class="field field--hero"><span class="field__label">What</span><input name="title" maxlength="180" required value="${event.title}"></label>
         <div class="field-row">
@@ -161,7 +150,7 @@ export async function openEventSheet(context: ScreenContext, trip: Trip, id: Iti
             <summary>Documents, spending, time zone</summary>
             <label class="field"><span class="field__label">Documents</span><input name="documents" maxlength="700" placeholder="Train ticket, hotel booking" value="${documentNames}"></label>
             ${moneyCatalog.expenses.length ? html`<fieldset class="choices"><legend class="field__label">Spending for this</legend>
-                ${moneyCatalog.expenses.slice(0, 20).map(({ expense }) => html`<button class="chip ${chosenExpenses.has(expense.id) ? "is-on" : ""}" type="button" data-act="expense" data-id="${expense.id}">${expense.note ?? "Expense"} · ${money(expense.amount, currency)}</button>`)}
+                ${moneyCatalog.expenses.slice(0, 20).map(({ expense }) => html`<button class="chip ${chosenExpenses.has(expense.id) ? "is-on" : ""}" type="button" data-act="expense" data-id="${expense.id}">${expense.note ?? "Expense"} · ${moneyAmount(expense.sum)}</button>`)}
             </fieldset>` : ""}
             <label class="field"><span class="field__label">Time zone</span><input name="timeZone" list="time-zones" maxlength="64" autocomplete="off" spellcheck="false" value="${zone}"></label>
             <p class="muted small">The day and time above are read in this zone, so a flight can keep the clock of where it lands.</p>
@@ -232,74 +221,7 @@ export async function openEventSheet(context: ScreenContext, trip: Trip, id: Iti
     });
 }
 
-/** Money still to pay: mark it paid, optionally logging it as spent. */
+/** The payment and spending editors share the same money record. */
 export async function openPayableSheet(context: ScreenContext, trip: Trip, id: PayableId, done: Done): Promise<void> {
-    const catalog = await context.deps.money.catalog(trip.id);
-    const entry = catalog.payables.find((candidate) => candidate.payable.id === id);
-    if (!entry) return;
-    const { payable, category } = entry;
-    const currency = catalog.settings.currency;
-    const body = (message = "") => html`<form class="form">
-        <div class="pay-now">
-            ${payable.paid
-                ? html`<p class="pay-now__done">${icon("check", "icon icon--sm")} Paid</p><button class="btn btn--quiet btn--small" type="button" data-act="unpaid">Mark unpaid</button>`
-                : html`<button class="btn btn--primary btn--small" type="button" data-act="paid">Paid</button>
-                    ${payable.amount !== undefined ? html`<button class="btn btn--soft btn--small" type="button" data-act="paid-log">${icon("wallet", "icon icon--sm")} Paid, log ${money(payable.amount, currency)}</button>` : ""}`}
-        </div>
-        <label class="field field--hero"><span class="field__label">To pay</span><input name="title" maxlength="180" required value="${payable.title}"></label>
-        <div class="field-row">
-            <label class="field"><span class="field__label">Amount</span><input name="amount" inputmode="decimal" value="${payable.amount ?? ""}" placeholder="${currency}"></label>
-            <label class="field"><span class="field__label">Due</span><input type="date" name="due" value="${payable.dueDate ?? ""}"></label>
-        </div>
-        <label class="field"><span class="field__label">Category</span><input name="category" maxlength="80" list="pay-categories" value="${category?.name ?? ""}" placeholder="Stay, Transport…"></label>
-        <datalist id="pay-categories">${catalog.categories.map((option) => html`<option value="${option.name}"></option>`)}</datalist>
-        <label class="field"><span class="field__label">Notes</span><textarea name="notes" rows="2" maxlength="1200" placeholder="Account, reference…">${payable.notes ?? ""}</textarea></label>
-        <p class="form__error" role="alert">${message}</p>
-        <div class="sheet__actions">
-            <button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>
-            <button class="btn btn--quiet" type="submit">Save</button>
-        </div>
-    </form>`;
-    openSheet({
-        title: "Payment",
-        body: body(),
-        async onSubmit(form, sheet) {
-            const raw = formValue(form, "amount").replace(/[^\d.]/g, "");
-            try {
-                await context.deps.money.updatePayable(id, {
-                    title: formValue(form, "title"),
-                    ...(raw ? { amount: Number(raw) } : {}),
-                    dueDate: formValue(form, "due"),
-                    categoryName: formValue(form, "category"),
-                    notes: formValue(form, "notes"),
-                });
-                context.changed();
-                await done();
-                return true;
-            }
-            catch (error) {
-                sheet.update(body(errorMessage(error)));
-                return false;
-            }
-        },
-        async onAction(action) {
-            try {
-                switch (action.dataset.act) {
-                    case "paid": await context.deps.money.setPayablePaid(id, true); break;
-                    case "paid-log": await context.deps.money.setPayablePaid(id, true, true); break;
-                    case "unpaid": await context.deps.money.setPayablePaid(id, false); break;
-                    case "delete": return removeWithUndo("this payment", async () => { await context.deps.money.deletePayable(id); }, context, done);
-                    default: return false;
-                }
-                haptic();
-                context.changed();
-                await done();
-                return true;
-            }
-            catch (error) {
-                toast(errorMessage(error), undefined, "bad");
-                return false;
-            }
-        },
-    });
+    await openMoneyEntrySheet(context, trip, id, done);
 }

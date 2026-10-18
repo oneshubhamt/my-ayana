@@ -24,7 +24,7 @@ const BV = "qa/browser/devices.mjs", BL = "qa/browser/location.mjs";
 /** DATA.md §12, *Records*: each store kept today, and the tests that prove its fields. */
 const RECORDS = {
   "`trips`": [ref(S, "a new journey, from anywhere, with its days and its essentials"), ref(J, "the phase follows the journey's calendar, with the last day as the return"), ref(R, "a long stay is a kind of journey, and a journey's name, days and time zone can change")],
-  "`tripMoneySettings`": [ref(S, "a journey's currency is fixed once money is spent in it"), ref(J, "money: spent, budget, still to pay, and where it went")],
+  "`tripMoneySettings`": [ref(S, "changing the home currency keeps each recorded sum in its own currency"), ref(J, "money: spent, budget, still to pay, and where it went")],
   "`categoryBudgets`": [ref(J, "what is left of the budget, overall and by category, including uncategorised spending"), ref(BJ, "the money sheet lists what is owed, and takes spending and budgets in one line each")],
   "`tripWhereabouts`": [ref(W, "the phone's readings are kept when the journey moves or time passes, and say when the sky should be drawn again"), ref(W, "a landscape is chosen and given back; with no position, Automatic leaves nothing"), ref(W, "forgetting where journeys have been forgets every position and keeps the landscapes chosen")],
   "`items`": [ref(S, "the starter set is added once, with essentials marked"), ref(S, "essentials land on a new journey in one step, at their usual quantity, and never twice"), ref(BT, "an unsure group shows a faint ?, Check guesses lets you change it, and the unsorted can be sorted")],
@@ -41,7 +41,7 @@ const RECORDS = {
   "`people`": [ref(S, "people are found by name whatever the case, and anyone new is added once"), ref(R, "a person keeps every way to reach them, and a note")],
   "`expenses`": [ref(J, "money adds up: by category, overall, today, and against the budget"), ref(R, "a sum keeps where it was spent, how it was paid, and its note")],
   "`payables`": [ref(S, "paying something owed records the spending once, in its category"), ref(S, "editing something owed keeps what, how much and when; emptied details are removed")],
-  "`expenseCategories`": [ref(S, "a spending category can't take another's name, nor be removed while in use; it goes with its last use")],
+  "`expenseCategories`": [ref(S, "category names remain unique; removing a category unlinks money without deleting it")],
   "`documents`": [ref(S, "a passport outlives journeys; a ticket belongs to the one in view"), ref(R, "a document keeps its kind, number, link and notes, in the library or its journey")],
   "`journalEntries`": [ref(BJ, "the fuller pages: a journal entry, an intention, a habit across the journey's days, someone met"), ref(R, "a journal entry keeps its type and its day, and can be pinned to today or kept important until a day")],
   "`inboxItems`": [ref(S, "with no journey, a line waits in the inbox, and can be moved to one later"), ref(S, "a move that can't be made changes nothing")],

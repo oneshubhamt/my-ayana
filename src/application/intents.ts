@@ -76,7 +76,7 @@ export function reminderIsActive(event: { readonly completed: boolean; readonly 
 
 
 export interface IntentReminder {
-    readonly kind: "event" | "task" | "habit";
+    readonly kind: "event" | "task" | "habit" | "payment";
     readonly location?: string;
     readonly id: string;
     readonly title: string;
@@ -84,7 +84,7 @@ export interface IntentReminder {
     readonly timeZone: string;
 }
 /** Reminders use actual clock occurrences; a day-only intent never invents a trigger. */
-export function intentReminders(snapshot: Pick<import("./contracts").TripSnapshot, "itineraryEvents" | "tasks" | "habits" | "habitCheckIns">, trip: Trip, now: Date): IntentReminder[] {
+export function intentReminders(snapshot: Pick<import("./contracts").TripSnapshot, "itineraryEvents" | "tasks" | "habits" | "habitCheckIns"> & Partial<Pick<import("./contracts").TripSnapshot, "payables">>, trip: Trip, now: Date): IntentReminder[] {
     const calendarIds = new Set(snapshot.itineraryEvents.map((row) => String(row.id)));
     const timedHabits: ItineraryEvent[] = snapshot.habits.flatMap((habit) => {
         const data = habit.intent;
@@ -103,5 +103,11 @@ export function intentReminders(snapshot: Pick<import("./contracts").TripSnapsho
     }
     const calendar = expanded.map((row) => row.nominal && row.intent?.reminder?.snoozedUntil && snoozed.get(row.id) !== row ? { ...row, intent: { ...row.intent, reminder: { lead: row.intent.reminder.lead } } } : row).filter((row) => reminderIsActive(row, now)).map((row): IntentReminder => ({ kind: calendarIds.has(row.id) ? "event" : "habit", id: row.id, title: row.title, at: row.startsAt, timeZone: row.timeZone ?? trip.timeZone, ...(row.location ? { location: row.location } : {}) }));
     const tasks = snapshot.tasks.flatMap((row): IntentReminder[] => row.dueAt && reminderIsActive({ ...row, startsAt: row.dueAt }, now) ? [{ kind: "task", id: row.id, title: row.title, at: row.dueAt, timeZone: row.intent?.when?.type === "by-clock" ? row.intent.when.at.zone : trip.timeZone }] : []);
-    return [...calendar, ...tasks].sort((a, b) => a.at.localeCompare(b.at));
+    const payments = (snapshot.payables ?? []).flatMap((row): IntentReminder[] => {
+        if (row.paid || !row.dueAt || !row.reminder) return [];
+        const deadline = resolveClock(row.dueAt).milliseconds, trigger = reminderAt(row.dueAt, row.reminder).milliseconds;
+        const until = row.reminder.snoozedUntil || row.reminder.lead.value === 0 ? Math.max(deadline, trigger + 15 * 60000) : deadline;
+        return now.getTime() >= trigger && now.getTime() < until ? [{ kind: "payment", id: row.id, title: row.title, at: new Date(deadline).toISOString() as ISOInstant, timeZone: row.dueAt.zone }] : [];
+    });
+    return [...calendar, ...tasks, ...payments].sort((a, b) => a.at.localeCompare(b.at));
 }

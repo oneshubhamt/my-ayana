@@ -88,7 +88,7 @@ describe("keeping your data", () => {
     await page.waitFor(`${find([".toast", "Restored"])} !== undefined`, "It is restored.");
     assert.deepEqual(await page.stored(), atSnapshot, "the data is as it was at the snapshot");
     // Going back first kept today's state, so it can be undone: the newest snapshot has the lassi.
-    const newest = await page.evaluate(`new Promise((resolve) => { const o = indexedDB.open("ayana-checkpoints"); o.onsuccess = () => { const r = o.result.transaction("checkpoints").objectStore("checkpoints").getAll(); r.onsuccess = () => resolve(r.result.sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0].payload.envelope.data.expenses.length); }; })`);
+    const newest = await page.evaluate(`new Promise((resolve) => { const o = indexedDB.open("ayana-checkpoints"); o.onsuccess = () => { const r = o.result.transaction("checkpoints").objectStore("checkpoints").getAll(); r.onsuccess = () => resolve(r.result.sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0].payload.envelope.graph.records.filter((row) => !row.deleted && row.kind === "money" && row.data.value.state === "done").length); }; })`);
     assert.equal(newest, atSnapshot.expenses.length + 1, "today's state is kept as a snapshot");
   });
 

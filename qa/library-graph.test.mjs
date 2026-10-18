@@ -21,9 +21,9 @@ test("library collections have one graph authority and no shadow physical stores
   for (const name of Data.LIBRARY_COLLECTIONS) assert.equal(app.database.db.objectStoreNames.contains(name), false, name);
   const graph = await app.database.graph.snapshot();
   for (const kind of ["journey", "thing", "group", "person", "place", "document", "category", "budget"]) assert.equal(graph.records.filter((row) => G.isLive(row) && row.kind === kind).length, 1, kind);
-  assert.equal(graph.links.filter((link) => !link.deleted && link.role === "in").length, 1);
+  assert.equal(graph.links.filter((link) => !link.deleted && link.role === "in").length, 2);
   const backup = await app.backup.exportBackup();
-  assert.equal(backup.formatVersion, 5); assert.equal(backup.databaseSchemaVersion, 22);
+  assert.equal(backup.formatVersion, 6); assert.equal(backup.databaseSchemaVersion, 23);
   assert.deepEqual(Object.keys(backup.data).sort(), [...Data.USER_STORES].sort());
   for (const name of Data.LIBRARY_COLLECTIONS) assert.throws(() => app.backup.parse(JSON.stringify({ ...backup, data: { ...backup.data, [name]: [] } })), /unknown store/);
 });
@@ -98,7 +98,7 @@ test("library deletion and a concurrent feature reference cannot leave an orphan
   }
 });
 
-test("currency and overall budget belong to the journey, and currency locks inside the transaction", async () => {
+test("currency and overall budget belong to the journey; changing home currency never relabels a sum", async () => {
   const app = freshApp(); await app.settings.setDefaultCurrency("EUR"); const trip = await journey(app);
   await app.settings.setDefaultCurrency("USD");
   assert.equal((await record(app, trip.id)).data.currency, "EUR");
@@ -107,27 +107,28 @@ test("currency and overall budget belong to the journey, and currency locks insi
   assert.equal(budget.owner, trip.id); assert.equal(G.amountToDecimal(budget.data.limit), "123.45");
   await app.money.saveSettings(trip.id, { currency: "EUR" });
   await app.money.createExpense(trip.id, { amount: 10 });
-  const before = await storedData(app), current = await record(app, trip.id);
-  await assert.rejects(edit(app, current, { ...current.data, currency: "USD" }), /currency/);
-  assert.deepEqual(await storedData(app), before);
+  const current = await record(app, trip.id);
+  await edit(app, current, { ...current.data, currency: "USD" });
+  assert.equal((await collection(app, "expenses"))[0].sum.currency, "EUR");
+  assert.equal((await app.money.catalog(trip.id)).summary.actual, undefined);
 });
 
-test("last-use category deletion and undo share the spending transaction", async () => {
+test("money deletion and undo share one transaction while library categories survive", async () => {
   const app = freshApp(), trip = await journey(app), expense = await app.money.createExpense(trip.id, { amount: 10, categoryName: "Food" });
   const before = await storedData(app);
   app.idb.fail({ store: "records", operation: "put", name: "QuotaExceededError" });
   await assert.rejects(app.money.deleteExpense(expense.id), { name: "QuotaExceededError" });
   assert.deepEqual(await storedData(app), before);
   const removed = await app.money.deleteExpense(expense.id);
-  assert.equal((await collection(app, "expenseCategories")).length, 0);
+  assert.equal((await collection(app, "expenseCategories")).length, 1);
   const deleted = await storedData(app);
-  app.idb.fail({ store: "expenses", operation: "put", name: "QuotaExceededError" });
+  app.idb.fail({ store: "records", operation: "put", name: "QuotaExceededError" });
   await assert.rejects(app.money.restoreExpense(removed), { name: "QuotaExceededError" });
   assert.deepEqual(await storedData(app), deleted);
   await app.money.restoreExpense(removed);
-  assert.equal((await collection(app, "expenseCategories"))[0].id, removed.category.id);
+  assert.equal((await collection(app, "expenseCategories"))[0].id, expense.categoryId);
   assert.equal((await collection(app, "expenses"))[0].id, expense.id);
-  assert.equal(G.revisionRelation((await collection(app, "expenseCategories"))[0].revision, removed.category.revision), "after");
+  assert.equal(G.revisionRelation((await collection(app, "expenses"))[0].revision, expense.revision), "after");
 });
 
 test("journey removal cascades owned graph data and features but retains shared library data", async () => {
@@ -166,7 +167,7 @@ test("an overall budget is unambiguous and always in its journey currency", asyn
   const app = freshApp(), trip = await journey(app);
   await app.money.saveSettings(trip.id, { currency: "INR", budgetAmount: 100 });
   const before = await storedData(app);
-  await assert.rejects(create(app, [draft("budget", { limit: G.amountFromDecimal("200", "INR") }, trip.id)]), /one overall budget/);
+  await assert.rejects(create(app, [draft("budget", { limit: G.amountFromDecimal("200", "INR") }, trip.id)]), /one overall budget|already covers/);
   const current = await record(app, trip.id);
   await assert.rejects(edit(app, current, { ...current.data, currency: "USD" }), /budget.*currency/);
   assert.deepEqual(await storedData(app), before);
