@@ -1,3 +1,4 @@
+import { occurrenceKey } from "./recurrence";
 import { boolean, ContractError, list, member, object, optional, text } from "./codec";
 import { changeStamp, revision, type ChangeStamp, type Revision } from "./clocks";
 import { deviceId, recordId, type UUID } from "./identity";
@@ -77,12 +78,21 @@ export function recordGraph(value: unknown): RecordGraph {
     }, 500_000);
     const checked = topology({ nodes: records.map(graphNode), links });
     const byId = new Map(records.map((record) => [record.id, record]));
-    const trailDays = new Set<string>();
+    const trailDays = new Set<string>(), nominalMoments = new Set<string>();
     for (const record of records) {
         if (record.kind === "trail") {
             const key = JSON.stringify([record.owner, record.data.day, record.data.part]);
             if (trailDays.has(key)) throw new ContractError("Duplicate trail day chunk.");
             trailDays.add(key);
+        }
+        if (record.kind === "moment") {
+            const sourceId = checked.links.find((link) => link.from === record.id && link.role === "from")?.to;
+            if (record.data.nominal && record.data.nominalIntent) {
+                const key = `${record.data.nominalIntent}:${occurrenceKey(record.data.nominal)}`;
+                if (nominalMoments.has(key)) throw new ContractError("A scheduled occurrence is kept at most once.");
+                nominalMoments.add(key);
+                if (sourceId && sourceId !== record.data.nominalIntent) throw new ContractError("A kept occurrence cannot change its nominal intent.");
+            }
         }
         if (record.kind === "intent") {
             const owner = record.owner ? byId.get(record.owner) : undefined;

@@ -1,3 +1,4 @@
+import { rhythmProgress, reminderWindow, reminderIsActive, intentReminders, expandPlans } from "./intents";
 import type {
   ExpenseCategory,
   ExpenseCategoryId,
@@ -97,7 +98,7 @@ function present<T>(value: T | undefined | null): value is T {
 function selectPreparation(snapshot: PreparationSelectorSnapshot): PreparationCatalog {
     const items: PreparationRecord[] = [...snapshot.preparationTasks].sort((a, b) =>
         openFirst(a, b) || a.createdAt.localeCompare(b.createdAt) || byText(a.title, b.title));
-    const base = Completion.summarize(items);
+    const base = Completion.summarize(items.filter((item) => !item.cancelled));
     return {
         items,
         summary: { total: base.total, completed: base.completed, outstanding: base.outstanding, completionPercent: base.percent, complete: base.complete },
@@ -112,7 +113,7 @@ function selectTasks(snapshot: TaskSelectorSnapshot): TaskSelectorCatalog {
         || (a.dueAt ?? FAR_FUTURE_INSTANT).localeCompare(b.dueAt ?? FAR_FUTURE_INSTANT)
         || a.createdAt.localeCompare(b.createdAt)
         || byText(a.title, b.title));
-    const base = Completion.summarize(items);
+    const base = Completion.summarize(items.filter((item) => !item.cancelled));
     return {
         items,
         summary: {
@@ -120,8 +121,8 @@ function selectTasks(snapshot: TaskSelectorSnapshot): TaskSelectorCatalog {
             completed: base.completed,
             outstanding: base.outstanding,
             completionPercent: base.percent,
-            importantOutstanding: items.filter((task) => !task.completed && important(task)).length,
-            scheduledOutstanding: items.filter((task) => !task.completed && Boolean(task.dueAt)).length,
+            importantOutstanding: items.filter((task) => !task.completed && !task.cancelled && important(task)).length,
+            scheduledOutstanding: items.filter((task) => !task.completed && !task.cancelled && Boolean(task.dueAt)).length,
             complete: base.complete,
         },
     };
@@ -177,7 +178,7 @@ function selectGoalsHabits(snapshot: GoalsHabitsSelectorSnapshot): GoalsHabitsCa
     const goals: GoalRecord[] = [...snapshot.goals].sort((a, b) => openFirst(a, b) || a.createdAt.localeCompare(b.createdAt) || byText(a.title, b.title));
     const habits = [...snapshot.habits].sort((a, b) =>
         (CADENCE_RANK[a.cadence] - CADENCE_RANK[b.cadence]) || a.createdAt.localeCompare(b.createdAt) || byText(a.title, b.title));
-    const goalSummary = Completion.summarize(goals);
+    const goalSummary = Completion.summarize(goals.filter((goal) => !goal.cancelled));
     return {
         goals,
         habits,
@@ -358,24 +359,7 @@ const dueBy = (task: TaskRecord, timeZone: string, cutoff: string | undefined): 
     return due !== undefined && cutoff !== undefined && due <= cutoff;
 };
 
-interface ReminderWindow {
-    readonly startMs: number;
-    readonly triggerMs: number;
-    readonly visibleUntilMs: number;
-}
-
-/** When a reminder shows: from its trigger until the event starts (or 15 minutes after, for "at event time"). */
-export function reminderWindow(event: { readonly startsAt: string; readonly reminderMinutesBefore?: number }): ReminderWindow {
-    const startMs = new Date(event.startsAt).getTime();
-    const minutes = event.reminderMinutesBefore ?? 0;
-    return { startMs, triggerMs: startMs - minutes * 60000, visibleUntilMs: minutes === 0 ? startMs + 15 * 60000 : startMs };
-}
-
-function reminderIsActive(event: { readonly completed: boolean; readonly startsAt: string; readonly reminderMinutesBefore?: number }, now: Date): boolean {
-    if (event.completed || event.reminderMinutesBefore === undefined) return false;
-    const window = reminderWindow(event);
-    return now.getTime() >= window.triggerMs && now.getTime() <= window.visibleUntilMs;
-}
+export { reminderWindow } from "./intents";
 
 function inHabitPeriod(checkInDate: string, referenceDate: string, cadence: Habit["cadence"]): boolean {
     if (cadence === "daily" || cadence === "flexible")
@@ -385,7 +369,7 @@ function inHabitPeriod(checkInDate: string, referenceDate: string, cadence: Habi
     return checkInDate >= start && checkInDate <= end;
 }
 
-export function habitStatuses(habits: readonly Habit[], checkIns: readonly HabitCheckIn[], today: ISODate, active: boolean): HabitStatus[] {
+export function habitStatuses(habits: readonly Habit[], checkIns: readonly HabitCheckIn[], today: ISODate, active: boolean, now = new Date()): HabitStatus[] {
     return [...habits]
         .sort((a, b) => (CADENCE_RANK[a.cadence] - CADENCE_RANK[b.cadence]) || byText(a.title, b.title))
         .map((habit) => ({
@@ -393,6 +377,7 @@ export function habitStatuses(habits: readonly Habit[], checkIns: readonly Habit
             satisfied: checkIns.some((checkIn) => checkIn.habitId === habit.id && inHabitPeriod(checkIn.date, today, habit.cadence)),
             due: active && habit.cadence !== "flexible",
             periodLabel: habit.cadence === "daily" ? "Today" : habit.cadence === "weekly" ? "This week" : "Optional today",
+            ...rhythmProgress(habit, checkIns, today, now),
         }));
 }
 
@@ -406,14 +391,14 @@ export function selectTripStatus(snapshot: StatusSelectorSnapshot, trip: Trip, r
     const tasks = selectTasks(snapshot);
     const packing = selectPacking(snapshot);
     const money = selectMoneySummary(snapshot, now, timeZone);
-    const preparationOutstanding = preparation.items.filter((task) => !task.completed).length;
+    const preparationOutstanding = preparation.items.filter((task) => !task.completed && !task.cancelled).length;
     const packingOutstandingByPhase = {
         departure: packing.entries.filter(inStates("need", "ready", "lost")).length,
         active: packing.entries.filter(inStates("need", "ready", "packed", "lost")).length,
         return: packing.entries.filter(inStates("with-me", "packed", "lost")).length,
         closure: packing.entries.filter(inStates("packed", "with-me", "return-packed", "lost")).length,
     };
-    const openTasks = tasks.items.filter((task) => !task.completed);
+    const openTasks = tasks.items.filter((task) => !task.completed && !task.cancelled);
     const tasksOutstandingByPhase = {
         departure: openTasks.filter((task) => dueBy(task, timeZone, trip.startDate)).length,
         active: openTasks.filter((task) => dueBy(task, timeZone, today)).length,
@@ -429,9 +414,9 @@ export function selectTripStatus(snapshot: StatusSelectorSnapshot, trip: Trip, r
         closure: payables.filter((payable) => !payable.paid).length,
     };
     const habitsOutstanding = phase === "active"
-        ? habitStatuses(snapshot.habits, snapshot.habitCheckIns, today, true).filter((habit) => habit.due && !habit.satisfied).length
+        ? habitStatuses(snapshot.habits, snapshot.habitCheckIns, today, true, now).filter((habit) => habit.due && !habit.satisfied).length
         : 0;
-    const remindersOutstanding = phase === "active" ? snapshot.itineraryEvents.filter((event) => reminderIsActive(event, now)).length : 0;
+    const remindersOutstanding = phase === "active" ? intentReminders(snapshot, trip, now).length : 0;
     const overBudget = phase === "active" && money.summary.remaining !== undefined && money.summary.remaining < 0;
     const packingOutstanding = packingOutstandingByPhase[phase];
     const tasksOutstanding = tasksOutstandingByPhase[phase];
@@ -493,6 +478,7 @@ export function selectTravel(snapshot: TripSnapshot, trip: Trip, now: Date): Tra
     const preparation = selectPreparation(snapshot);
     const tasks = selectTasks(snapshot);
     const packing = selectPacking(snapshot);
+    snapshot = { ...snapshot, itineraryEvents: expandPlans(snapshot.itineraryEvents, snapshot.habitCheckIns, trip, now) };
     const itinerary = selectItinerary(snapshot, now, trip);
     const goalsHabits = selectGoalsHabits(snapshot);
     const money = selectMoneySummary(snapshot, now, timeZone);
@@ -502,9 +488,9 @@ export function selectTravel(snapshot: TripSnapshot, trip: Trip, now: Date): Tra
     const active = status === "active";
     const eventDate = (entry: ItineraryEntry) => Temporal.dateInTimeZone(new Date(entry.event.startsAt), entry.timeZone);
     const todayEvents = itinerary.entries.filter((entry) => eventDate(entry) === today);
-    const upcoming = itinerary.entries.filter((entry) => !entry.event.completed && new Date(entry.event.startsAt).getTime() >= now.getTime());
+    const upcoming = itinerary.entries.filter((entry) => !entry.event.completed && !entry.event.cancelled && new Date(entry.event.startsAt).getTime() >= now.getTime());
     const upcomingEvents = upcoming.filter((entry) => eventDate(entry) !== today).slice(0, 4);
-    const habits = habitStatuses(goalsHabits.habits, snapshot.habitCheckIns, today, active);
+    const habits = habitStatuses(goalsHabits.habits, snapshot.habitCheckIns, today, active, now);
     const packingAttention = packing.entries.filter(inStates("need", "ready", "packed", "lost"));
     const withMe = packing.entries.filter(inStates("with-me"));
     const activeReminders: TravelReminder[] = itinerary.entries
@@ -520,9 +506,9 @@ export function selectTravel(snapshot: TripSnapshot, trip: Trip, now: Date): Tra
         .sort((a, b) => a.entry.event.startsAt.localeCompare(b.entry.event.startsAt));
     const duePayables = money.payables.filter(({ payable }) => !payable.paid && Boolean(payable.dueDate) && (payable.dueDate ?? "") <= today);
     const dueHabits = habits.filter((habit) => habit.due);
-    const preparationOutstanding = preparation.items.filter((task) => !task.completed);
-    const tasksOutstanding = tasks.items.filter((task) => !task.completed);
-    const goalsOutstanding = goalsHabits.goals.filter((goal) => !goal.completed);
+    const preparationOutstanding = preparation.items.filter((task) => !task.completed && !task.cancelled);
+    const tasksOutstanding = tasks.items.filter((task) => !task.completed && !task.cancelled);
+    const goalsOutstanding = goalsHabits.goals.filter((goal) => !goal.completed && !goal.cancelled);
     const nextEvent = upcoming[0];
     return {
         trip,

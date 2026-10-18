@@ -61,6 +61,7 @@ function stateMove(before: GraphRecord, after: GraphRecord, transition: boolean,
             if (next.points !== "" || next.forgottenThrough === undefined || next.forgottenThrough < Math.max(old.forgottenThrough ?? -Infinity, ...previous.map((point) => point.milliseconds))) throw new ContractError("Forgetting must erase the entire chunk and retain its boundary.");
         } else if (next.forgottenThrough !== old.forgottenThrough || !same(points.slice(0, previous.length), previous)) throw new ContractError("Trail points can only be appended.");
     }
+    if (before.kind === "moment" && after.kind === "moment" && !same([before.data.nominal, before.data.nominalIntent], [after.data.nominal, after.data.nominalIntent])) throw new ContractError("A kept moment retains its nominal identity.");
     if (before.kind === "intent" && after.kind === "intent" && !same(before.data.status, after.data.status)) {
         if (!transition) throw new ContractError("Intent state changes require an explicit transition.");
         if (before.data.status.state !== "open" && after.data.status.state !== "open") throw new ContractError("Reopen an intent before completing or cancelling it again.");
@@ -189,4 +190,16 @@ export function planGraphUndo(input: GraphSnapshot, eventId: UUID, context: Acti
         settings.set(delta.after.key, graphSetting({ ...(delta.before ?? { ...delta.after, value: DEFAULT_SETTINGS[delta.after.key] }), stamp: context.stamp, revision: advanceRevision(current!.revision, context.actor.device) }));
     }
     return finish(before, [...records.values()], [...links.values()], [...settings.values()], context);
+}
+
+/** Compose checked undo and new edits into one event and one storage transaction. */
+export function planGraphBatch(input: GraphSnapshot, undos: readonly UUID[], action: unknown, context: ActionContext): ActionResult {
+    if (undos.length > 1000 || new Set(undos).size !== undos.length) throw new ContractError("Invalid undo batch.");
+    let current = input;
+    for (const id of undos) {
+        const next = planGraphUndo(current, id, context);
+        current = { ...next.snapshot, events: input.events };
+    }
+    const next = planGraphAction(current, action ?? {}, context);
+    return finish(input, next.snapshot.records, next.snapshot.links, next.snapshot.settings, context);
 }

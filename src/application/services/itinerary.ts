@@ -24,8 +24,6 @@ export class ItineraryService {
         private readonly documents: DocumentService,
         private readonly snapshotLoader: TripSnapshotLoader,
         private readonly tripRepository: TripRepository,
-        /** Ticking a plan with people in it records meeting them. */
-        private readonly meetings?: { meetFromPlan(event: ItineraryEvent): Promise<number>; unmeetFromPlan(event: ItineraryEvent): Promise<number> },
     ) {}
     async catalog(tripId: TripId): Promise<ItineraryCatalog> {
         const [snapshot, trip] = await Promise.all([
@@ -67,7 +65,7 @@ export class ItineraryService {
     }
     /** Puts a removed plan back exactly as it was, for undo. */
     async restore(event: ItineraryEvent): Promise<void> {
-        await this.itineraryRepository.save(event);
+        await this.itineraryRepository.restoreEntity(event);
     }
     /** Moves a plan to another day or time and nothing else; a plan over several days keeps its length. */
     async reschedule(id: ItineraryEventId, startsAtLocal: string, allDay: boolean): Promise<ItineraryEvent> {
@@ -84,12 +82,11 @@ export class ItineraryService {
     }
     async setCompleted(id: ItineraryEventId, completed: boolean): Promise<ItineraryEvent> {
         const existing = await Records.require(this.itineraryRepository.get(id), "Itinerary event not found.");
+        if (existing.intent?.repeat) throw new ItineraryValidationError("Choose the occurrence in Days, or keep it in Rhythm.");
         if (Boolean(existing.completed) === completed)
             return existing;
         const next = Records.patch(existing, { completed, updatedAt: Records.now() });
         await this.itineraryRepository.save(next);
-        if (completed) await this.meetings?.meetFromPlan(next);
-        else await this.meetings?.unmeetFromPlan(next);
         return next;
     }
     private async normalize(input: ItineraryInput, tripId: TripId): Promise<NormalizedItinerary & { newDocuments: Document[] }> {

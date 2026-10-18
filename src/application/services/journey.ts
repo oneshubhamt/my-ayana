@@ -299,7 +299,7 @@ export class CaptureService {
                     await this.preparation.create(trip.id, { title: intent.text });
                     return { kind: "task", label: `Before you go · ${intent.text}`, tripId: trip.id };
                 }
-                await this.tasks.create(trip.id, { title: intent.text, ...(intent.when ? { dueAtLocal: intent.when } : {}) });
+                await this.tasks.create(trip.id, { title: intent.text, ...(intent.when ? { dueAtLocal: intent.when, dueOnDay: !intent.hasTime } : {}) });
                 return { kind: "task", label: `To do · ${intent.text}`, tripId: trip.id };
             case "note":
                 await this.remember.createJournalEntry(trip.id, { type: "note", content: intent.text });

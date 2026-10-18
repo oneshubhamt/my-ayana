@@ -84,7 +84,6 @@ const REFERENCE_RELATIONSHIPS: readonly ReferenceRelationship[] =
   ]);
 
 const UNIQUE_INTEGRITY_CONSTRAINTS: readonly UniqueConstraint[] = Object.freeze([
-  { name: "habitCheckIns.habitId+date", store: STORES.habitCheckIns, fields: ["habitId", "date"] },
   { name: "tripItems.tripId+itemId", store: STORES.tripItems, fields: ["tripId", "itemId"] },
   { name: "categoryBudgets.tripId+categoryId", store: STORES.categoryBudgets, fields: ["tripId", "categoryId"] },
 ]);

@@ -1,3 +1,4 @@
+import { checkMomentIdentity } from "../domain/graph/moments";
 import { checkTrailIdentity } from "../domain/graph/trail";
 import type { ThemePreference } from "../domain";
 import { validateLibraryReferences } from "./library-integrity";
@@ -19,7 +20,7 @@ import { GRAPH_STORES, GRAPH_STORE_NAMES } from "./graph-layout";
 import { installation, latestStamp, snapshotFromRows, snapshotTransaction, withGraphLock } from "./graph-store";
 
 export const BACKUP_FORMAT = "ayana.backup";
-export const BACKUP_FORMAT_VERSION = 4;
+export const BACKUP_FORMAT_VERSION = 5;
 
 export const BackupContract = Object.freeze({
   format: BACKUP_FORMAT,
@@ -51,15 +52,10 @@ const BACKUP_RECORD_SCHEMAS: Readonly<Record<FeatureStoreName, RecordSchema>> =
   Object.freeze({
     [STORES.inboxItems]: { key: "id", required: ["id", "content", "createdAt", "updatedAt"], optional: [] },
     [STORES.corrections]: { key: "id", required: ["id", "text", "kind", "guessed", "createdAt"], optional: [] },
-    [STORES.workItems]: { key: "id", required: ["id", "tripId", "kind", "title", "completed", "createdAt", "updatedAt"], optional: ["priority", "dueAt", "note", "completedAt"] },
-    [STORES.habits]: { key: "id", required: ["id", "tripId", "title", "cadence", "createdAt", "updatedAt"], optional: [] },
-    [STORES.habitCheckIns]: { key: "id", required: ["id", "tripId", "habitId", "date", "createdAt"], optional: [] },
-    [STORES.encounters]: { key: "id", required: ["id", "tripId", "personId", "createdAt", "updatedAt"], optional: ["occurredAt", "place", "context", "notes", "followUpNote", "fromPlanId"] },
-    [STORES.itineraryEvents]: { key: "id", required: ["id", "tripId", "title", "startsAt", "personIds", "documentIds", "expenseIds", "completed", "createdAt", "updatedAt"], optional: ["location", "reminderMinutesBefore", "notes", "timeZone", "allDay", "endDate"] },
     [STORES.journalEntries]: { key: "id", required: ["id", "tripId", "type", "content", "occurredAt", "createdAt", "updatedAt"], optional: ["pinnedToToday", "importantUntil"] },
     [STORES.placeVisits]: { key: "id", required: ["id", "tripId", "placeId", "createdAt", "updatedAt"], optional: ["occurredAt", "context", "notes"] },
     [STORES.categoryBudgets]: { key: "id", required: ["id", "tripId", "categoryId", "amount", "createdAt", "updatedAt"], optional: [] },
-    [STORES.expenses]: { key: "id", required: ["id", "tripId", "amount", "occurredOn", "createdAt", "updatedAt"], optional: ["categoryId", "place", "note", "paymentMethod"] },
+    [STORES.expenses]: { key: "id", required: ["id", "tripId", "amount", "occurredOn", "createdAt", "updatedAt"], optional: ["categoryId", "place", "note", "paymentMethod", "intentId"] },
     [STORES.payables]: { key: "id", required: ["id", "tripId", "title", "paid", "createdAt", "updatedAt"], optional: ["amount", "categoryId", "dueDate", "notes", "expenseId"] },
   });
 
@@ -68,10 +64,6 @@ const BACKUP_TEXT_LIMITS: Readonly<
 > = Object.freeze({
   [STORES.inboxItems]: { content: 1200 },
   [STORES.corrections]: { text: 1200, kind: 20, guessed: 20 },
-  [STORES.workItems]: { title: 180, note: 1200 },
-  [STORES.habits]: { title: 180 },
-  [STORES.encounters]: { place: 180, context: 500, notes: 1500, followUpNote: 500 },
-  [STORES.itineraryEvents]: { title: 180, location: 180, notes: 1200 },
   [STORES.journalEntries]: { content: 6000 },
   [STORES.placeVisits]: { context: 500, notes: 1500 },
   [STORES.expenses]: { place: 180, note: 1200, paymentMethod: 100 },
@@ -200,7 +192,6 @@ function fieldIsValid(
   if (field === "currency") return isTwoDecimalCurrency(value);
 
   if (field === "kind") {
-    if (store === STORES.workItems) return value === "preparation" || value === "task" || value === "goal";
     return isNonEmptyText(value);
   }
 
@@ -265,17 +256,6 @@ function validateRecord(
       errors.push(`${store}[${index}] contains unsupported field ${field}.`);
     }
   }
-
-  if (store === STORES.workItems) {
-    if (
-      record.kind !== "task" &&
-      ["priority", "dueAt", "note"].some((field) => hasOwn(record, field))
-    ) {
-      errors.push(`${store}[${index}] non-task work item contains task-only fields.`);
-    }
-  }
-
-
 }
 
 function validateBackup(value: unknown): BackupEnvelope {
@@ -409,7 +389,7 @@ export class BackupRepository {
   ): Promise<void> {
     const checked = graphSnapshot(graph), device = uuid7();
     validateLibraryReferences(data, checked);
-    await Promise.all(checked.records.filter(isLive).filter((record) => record.kind === "trail").map(checkTrailIdentity));
+    await Promise.all(checked.records.filter(isLive).map((record) => record.kind === "trail" ? checkTrailIdentity(record) : record.kind === "moment" ? checkMomentIdentity(record) : Promise.resolve()));
     await withGraphLock(async () => {
       const database = await this.database.open();
       await snapshotTransaction(database, [...USER_STORES, ...GRAPH_STORE_NAMES], "readwrite", (_rows, transaction) => {

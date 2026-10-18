@@ -1,3 +1,4 @@
+import { openIntentSheet, openIntentDeleteSheet } from "./intent-sheet";
 import { Temporal } from "../../application";
 import type { ExpenseId, ItineraryEventId, PayableId, PersonId, ReminderMinutesBefore, Trip, WorkItemId } from "../../domain";
 import type { ScreenContext } from "../contracts";
@@ -38,7 +39,7 @@ export async function openTaskSheet(context: ScreenContext, trip: Trip, id: Work
     const task = await context.deps.tasks.get(id);
     if (!task) return;
     const due = task.dueAt ? splitLocal(Temporal.instantToTripLocal(task.dueAt, trip.timeZone)) : { date: "", time: "" };
-    const allDay = due.time === "00:00";
+    const allDay = task.dueOnDay ?? (!task.intent && due.time === "00:00");
     const body = (message = "") => html`<form class="form">
         <label class="field field--hero"><span class="field__label">To do</span><input name="title" maxlength="180" required value="${task.title}"></label>
         <div class="field-row">
@@ -49,6 +50,7 @@ export async function openTaskSheet(context: ScreenContext, trip: Trip, id: Work
         <label class="field"><span class="field__label">Note</span><textarea name="note" rows="3" maxlength="1200" placeholder="Anything to remember">${task.note ?? ""}</textarea></label>
         <p class="form__error" role="alert">${message}</p>
         <div class="sheet__actions">
+            <button class="btn btn--quiet" type="button" data-act="facets">Timing & rhythm</button>
             <button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>
             <button class="btn btn--primary" type="submit">Save</button>
         </div>
@@ -64,7 +66,7 @@ export async function openTaskSheet(context: ScreenContext, trip: Trip, id: Work
                     title: formValue(form, "title"),
                     priority: formChecked(form, "important") ? "important" : "normal",
                     note: formValue(form, "note"),
-                    ...(date ? { dueAtLocal: `${date}T${time || "00:00"}` } : {}),
+                    ...(date ? { dueAtLocal: `${date}T${time || "00:00"}`, dueOnDay: !time } : {}),
                 });
                 context.changed();
                 await done();
@@ -75,7 +77,7 @@ export async function openTaskSheet(context: ScreenContext, trip: Trip, id: Work
                 return false;
             }
         },
-        onAction: (action) => action.dataset.act === "delete" ? removeWithUndo("this to-do", () => context.deps.tasks.delete(id), context, done) : false,
+        onAction: (action, sheet) => action.dataset.act === "facets" ? (sheet.close(), openIntentSheet(context, id, done)) : action.dataset.act === "delete" ? (sheet.close(), openIntentDeleteSheet(context, id, done), false) : false,
     });
 }
 
@@ -87,6 +89,7 @@ export async function openPrepSheet(context: ScreenContext, id: WorkItemId, done
         <label class="field field--hero"><span class="field__label">Before you go</span><input name="title" maxlength="180" required value="${prep.title}"></label>
         <p class="form__error" role="alert">${message}</p>
         <div class="sheet__actions">
+            <button class="btn btn--quiet" type="button" data-act="facets">Timing & rhythm</button>
             <button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>
             <button class="btn btn--primary" type="submit">Save</button>
         </div>
@@ -107,7 +110,7 @@ export async function openPrepSheet(context: ScreenContext, id: WorkItemId, done
                 return false;
             }
         },
-        onAction: (action) => action.dataset.act === "delete" ? removeWithUndo("this", () => context.deps.preparation.delete(id), context, done) : false,
+        onAction: (action, sheet) => action.dataset.act === "facets" ? (sheet.close(), openIntentSheet(context, id, done)) : action.dataset.act === "delete" ? (sheet.close(), openIntentDeleteSheet(context, id, done), false) : false,
     });
 }
 
@@ -166,6 +169,7 @@ export async function openEventSheet(context: ScreenContext, trip: Trip, id: Iti
         </details>
         <p class="form__error" role="alert">${message}</p>
         <div class="sheet__actions">
+            <button class="btn btn--quiet" type="button" data-act="facets">Timing & rhythm</button>
             <button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>
             <button class="btn btn--primary" type="submit">Save</button>
         </div>
@@ -204,12 +208,13 @@ export async function openEventSheet(context: ScreenContext, trip: Trip, id: Iti
         onAction(action, sheet) {
             const toggle = <T>(set: Set<T>, value: T) => { if (set.has(value)) set.delete(value); else set.add(value); };
             switch (action.dataset.act) {
+                case "facets": sheet.close(); return openIntentSheet(context, id, done);
                 case "reminder":
                     reminder = action.dataset.value === "" ? "" : Number(action.dataset.value) as ReminderMinutesBefore;
                     break;
                 case "person": toggle(chosenPeople, action.dataset.id as PersonId); break;
                 case "expense": toggle(chosenExpenses, action.dataset.id as ExpenseId); break;
-                case "delete": return removeWithUndo("this plan", () => context.deps.itinerary.delete(id), context, done);
+                case "delete": return (sheet.close(), openIntentDeleteSheet(context, id, done), false);
                 default: return false;
             }
             haptic(4);

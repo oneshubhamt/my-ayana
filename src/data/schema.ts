@@ -9,7 +9,7 @@ import { isLibraryCollection, LIBRARY_COLLECTIONS, type LibraryCollection } from
  * This declares the current shape; no legacy-record conversion is performed.
  */
 export const DATABASE_NAME = STORAGE.database;
-export const DATABASE_VERSION = 21;
+export const DATABASE_VERSION = 22;
 
 export const DATA_LIMITS = Object.freeze({
   moneyAmount: 1_000_000_000_000,
@@ -64,19 +64,6 @@ interface StoreDefinition {
 const STORE_DEFINITIONS: readonly StoreDefinition[] = [
   { name: STORES.inboxItems, options: { keyPath: "id" } },
   { name: STORES.corrections, options: { keyPath: "id" } },
-  { name: STORES.workItems, options: { keyPath: "id" }, indexes: [{ name: "byTripId", keyPath: "tripId" }] },
-  { name: STORES.habits, options: { keyPath: "id" }, indexes: [{ name: "byTripId", keyPath: "tripId" }] },
-  {
-    name: STORES.habitCheckIns,
-    options: { keyPath: "id" },
-    indexes: [
-      { name: "byTripId", keyPath: "tripId" },
-      { name: "byHabitId", keyPath: "habitId" },
-      { name: "byHabitAndDate", keyPath: ["habitId", "date"], options: { unique: true } },
-    ],
-  },
-  { name: STORES.encounters, options: { keyPath: "id" }, indexes: [{ name: "byTripId", keyPath: "tripId" }] },
-  { name: STORES.itineraryEvents, options: { keyPath: "id" }, indexes: [{ name: "byTripId", keyPath: "tripId" }] },
   { name: STORES.journalEntries, options: { keyPath: "id" }, indexes: [{ name: "byTripId", keyPath: "tripId" }] },
   {
     name: STORES.placeVisits,

@@ -45,3 +45,7 @@ export * from "./router";
 export * from "./journeys";
 
 export * from "./rates";
+
+export * from "./services/intents";
+
+export * from "./intents";

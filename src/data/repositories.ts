@@ -65,6 +65,15 @@ class EntityRepository<K extends UserStoreName> {
     );
   }
 
+  async restoreEntity(entity: DomainEntityMap[K]): Promise<void> {
+    if (!("id" in entity)) throw new Error("This record has no identity.");
+    const snapshot = await this.database.graph.snapshot(), current = snapshot.records.find((row) => row.id === String(entity.id));
+    if (!current || isLive(current)) { await this.save(entity); return; }
+    const event = [...snapshot.events].reverse().find((event) => event.records.some((delta) => delta.after.id === String(entity.id) && JSON.stringify(delta.after) === JSON.stringify(current) && delta.before && isLive(delta.before) && JSON.stringify(delta.before.revision) === JSON.stringify("revision" in entity ? entity.revision : undefined)));
+    if (!event) throw new Error("This removed record changed; its undo is no longer available.");
+    await this.database.graph.undo(event.id);
+  }
+
   delete(id: IDBValidKey): Promise<void> {
     return this.database.deleteRecord(this.store, id);
   }
@@ -189,6 +198,8 @@ class TypedWorkItemRepository<K extends WorkItemKind> {
   save(entity: WorkItemWithoutKind<K>): Promise<void> {
     return this.repository.saveKind(this.kind, entity);
   }
+
+  restore(entity: WorkItemWithoutKind<K>): Promise<void> { return this.repository.restoreEntity({ ...entity, kind: this.kind } as WorkItemFor<K>); }
 
   async delete(id: WorkItemId): Promise<void> {
     if (await this.repository.getKind(id, this.kind)) {

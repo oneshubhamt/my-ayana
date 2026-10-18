@@ -163,3 +163,15 @@ export function nestedJourneys() {
     return { parent, child, inner };
   });
 }
+
+/** One intent ready to change facets, plus a completed shared meeting to retain. */
+export function intentJourney() {
+  return build(async (app) => {
+    const trip = await app.trips.create({ name: "Hampi", kind: "short", startDate: day(-2), endDate: day(3), timeZone: zone });
+    const task = await app.tasks.create(trip.id, { title: "Stretch" });
+    const person = await app.people.create({ name: "Meera" });
+    const plan = await app.itinerary.create(trip.id, { title: "Breakfast", startsAtLocal: `${day(0)}T08:00`, personIds: [person.id] });
+    await app.itinerary.setCompleted(plan.id, true);
+    return { trip, task, plan, today: day(0) };
+  });
+}

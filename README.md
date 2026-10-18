@@ -5,7 +5,7 @@ Ayana is a calm, local-first travel companion. It began as a way never to forget
 ## Use it
 
 1. Download or clone this repository.
-2. Open `index.html` in a modern browser.
+2. Open `index.html` in a browser with native Temporal support (tested with Chromium 154).
 
 There is no server, account, install or build step, and it works offline. Everything stays in this browser on this device (IndexedDB); nothing is uploaded. Ayana keeps quiet snapshots as you go, and a backup file (Settings) keeps your data safe and moves it to another browser or device.
 
@@ -33,6 +33,12 @@ One page of six parts, always in the same order, the order of a day away: **days
 - **Journal** — the latest words, and a line to write one more.
 
 Each part's arrow opens its fuller page. People and documents across all journeys have their own pages, from Settings. A journey's document can be kept for other journeys from its sheet; its original journey stays linked to it. Places stay in your library after their visits are removed.
+
+### Plans and rhythms
+
+Plans, to-dos, preparation, intentions and habits share one underlying intent. Open an item's **Timing & rhythm** sheet to change its timing, repeat schedule or target, skip or move occurrences, set reminders, or cancel it. A repeating plan appears in both Days and Rhythm, with shared progress. You can record quantities such as three glasses or keep individual times in a day. Deleting an intent lets you keep its recorded moments.
+
+Ticking a plan records one moment with everyone who was there. Editing that moment makes it retained history when the plan is reopened. Reminders and snoozes work while Ayana is open. Arrival tasks can become due from accurate trail points near a saved place with known coordinates; a name alone does not establish arrival.
 
 ### Things
 

@@ -71,7 +71,12 @@ export interface Correction {
   readonly createdAt: ISOInstant;
 }
 
-interface WorkItemBase extends TimestampedRecord {
+export interface IntentFacets {
+  readonly intent?: import("./graph/temporal-payloads").IntentData;
+  readonly cancelled?: boolean;
+}
+
+interface WorkItemBase extends TimestampedRecord, IntentFacets {
   readonly id: WorkItemId;
   readonly tripId: TripId;
   readonly title: string;
@@ -83,6 +88,8 @@ export interface Preparation extends WorkItemBase {
 }
 
 export interface Task extends WorkItemBase {
+  readonly arrivalPlace?: string;
+  readonly dueOnDay?: boolean;
   readonly kind: "task";
   readonly priority?: TaskPriority;
   readonly dueAt?: ISOInstant;
@@ -97,7 +104,9 @@ export interface Goal extends WorkItemBase {
 
 export type WorkItem = Preparation | Task | Goal;
 
-export interface Habit extends TimestampedRecord {
+export interface Habit extends TimestampedRecord, IntentFacets {
+  readonly timeZone?: IanaTimeZone;
+  readonly bounds?: import("./graph/values").DaySpan;
   readonly id: HabitId;
   readonly tripId: TripId;
   readonly title: string;
@@ -105,6 +114,9 @@ export interface Habit extends TimestampedRecord {
 }
 
 export interface HabitCheckIn {
+  readonly revision?: import("./graph/clocks").Revision;
+  readonly quantity?: number;
+  readonly nominal?: import("./graph/recurrence").Nominal;
   readonly id: HabitCheckInId;
   readonly tripId: TripId;
   readonly habitId: HabitId;
@@ -162,6 +174,7 @@ export interface Person extends TimestampedRecord {
 }
 
 export interface Encounter extends TimestampedRecord {
+  readonly personIds?: readonly PersonId[];
   readonly id: EncounterId;
   readonly tripId: TripId;
   readonly personId: PersonId;
@@ -174,7 +187,9 @@ export interface Encounter extends TimestampedRecord {
   readonly fromPlanId?: ItineraryEventId;
 }
 
-export interface ItineraryEvent extends TimestampedRecord {
+export interface ItineraryEvent extends TimestampedRecord, IntentFacets {
+  readonly nominal?: import("./graph/recurrence").Nominal;
+  readonly occurrenceDate?: ISODate;
   readonly id: ItineraryEventId;
   readonly tripId: TripId;
   readonly title: string;
@@ -282,6 +297,7 @@ export interface CategoryBudget extends TimestampedRecord {
 }
 
 export interface Expense extends TimestampedRecord {
+  readonly intentId?: ItineraryEventId;
   readonly id: ExpenseId;
   readonly tripId: TripId;
   readonly amount: number;

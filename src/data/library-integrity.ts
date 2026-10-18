@@ -31,6 +31,12 @@ export function validateLibraryReferences(data: Readonly<Record<string, readonly
         if (previous && isLive(previous) && previous.kind === "journey" && previous.data.currency !== journey.data.currency
             && [STORES.expenses, STORES.payables, STORES.categoryBudgets].some((name) => (data[name] ?? []).some((raw) => typeof raw === "object" && raw !== null && "tripId" in raw && raw.tripId === String(journey.id)))) throw new ContractError("The journey currency cannot change while money records exist.");
     }
+    for (const value of data[STORES.expenses] ?? []) {
+        const expense = value as { intentId?: string; tripId?: string };
+        if (!expense.intentId) continue;
+        const intent = graph.records.find((row) => row.id === expense.intentId);
+        if (!intent || !isLive(intent) || intent.kind !== "intent" || intent.owner !== expense.tripId) throw new ContractError("Spending must refer to an intent in its own journey.");
+    }
     const names = new Set<string>();
     for (const record of graph.records.filter(isLive)) if (record.kind === "group") {
         const key = libraryName(record.data.name);

@@ -1,3 +1,4 @@
+import { checkMomentIdentity } from "../domain/graph/moments";
 import { GraphRepository } from "./graph-store";
 import { isLibraryCollection, libraryAction, type LibraryWrite } from "./library-model";
 import { detachGraphAction } from "../domain/graph/actions";
@@ -204,7 +205,14 @@ export class AppDatabase {
   async getAll<K extends StoreName>(
     storeName: K,
   ): Promise<DatabaseRecordMap[K][]> {
-    if (isLibraryCollection(storeName)) return [...await this.graph.collection(storeName)] as unknown as DatabaseRecordMap[K][];
+    if (isLibraryCollection(storeName)) {
+      const values = await this.graph.collection(storeName);
+      if (storeName === STORES.itineraryEvents) {
+        const expenses = await this.getAll(STORES.expenses);
+        return values.map((value) => ({ ...value, expenseIds: expenses.filter((expense) => "id" in value && expense.intentId === value.id).map((expense) => expense.id) })) as unknown as DatabaseRecordMap[K][];
+      }
+      return [...values] as unknown as DatabaseRecordMap[K][];
+    }
     const records = await this.remembered(storeName, "*", async () => {
       const database = await this.open();
       const request = database
@@ -242,8 +250,8 @@ export class AppDatabase {
     query: IDBValidKey | IDBKeyRange,
   ): Promise<DatabaseRecordMap[K][]> {
     if (isLibraryCollection(storeName)) {
-      if (indexName !== "byTripId" || typeof query !== "string") throw new Error("Unsupported library query.");
-      return (await this.getAll(storeName)).filter((record) => "tripId" in record && record.tripId === query) as DatabaseRecordMap[K][];
+      if (!["byTripId", "byHabitId"].includes(indexName) || typeof query !== "string") throw new Error("Unsupported library query.");
+      return (await this.getAll(storeName)).filter((record) => indexName === "byHabitId" ? "habitId" in record && record.habitId === query : "tripId" in record && record.tripId === query) as DatabaseRecordMap[K][];
     }
     const read = async () => {
       const database = await this.open();
@@ -297,10 +305,21 @@ export class AppDatabase {
     await this.writing(operations.map((operation) => operation.storeName), () => this.writeAtomicallyNow(operations));
   }
 
-  commitCollections(operations: readonly AtomicWrite[]) {
+  async commitCollections(operations: readonly AtomicWrite[]) {
     const detached = detachGraphAction(operations) as readonly AtomicWrite[];
+    for (const write of detached) if (write.kind === "put" && write.storeName === STORES.habitCheckIns && "habitId" in write.record && write.record.nominal) await checkMomentIdentity({ id: write.record.id, data: { nominal: write.record.nominal, nominalIntent: write.record.habitId } });
     return this.graph.editFeatures((snapshot, rows) => {
-      const writes = detached.filter((write) => !isLibraryCollection(write.storeName));
+      const writes = [...detached.filter((write) => !isLibraryCollection(write.storeName))];
+      for (const edit of detached) if (edit.storeName === STORES.itineraryEvents) {
+        const id = edit.kind === "delete" ? edit.key : "id" in edit.record ? edit.record.id : undefined;
+        const selected = edit.kind === "put" && "expenseIds" in edit.record ? edit.record.expenseIds : [];
+        const costs = rows[STORES.expenses] as readonly DatabaseRecordMap["expenses"][];
+        for (const cost of costs) if (cost.intentId === id || selected.includes(cost.id)) {
+          if (writes.some((write) => write.storeName === STORES.expenses && (write.kind === "delete" ? write.key : "id" in write.record ? write.record.id : undefined) === cost.id)) continue;
+          const { intentId: _old, ...rest } = cost;
+          writes.push({ kind: "put", storeName: STORES.expenses, record: { ...rest, ...(selected.includes(cost.id) ? { intentId: id } : {}) } as DatabaseRecordMap["expenses"] });
+        }
+      }
       const library = detached.filter((write) => isLibraryCollection(write.storeName)) as readonly LibraryWrite[];
       return { action: libraryAction(snapshot, [...library, ...unusedCategories(snapshot, rows, writes)]), writes };
     });

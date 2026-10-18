@@ -32,11 +32,11 @@ describe("the database's shape", () => {
     for (const store of [...Data.USER_STORES, ...Data.GRAPH_STORE_NAMES, Data.STORES.appMeta]) assert.ok(database.objectStoreNames.contains(store), `${store} exists`);
     const unique = (store, index) => database.transaction(store).objectStore(store).index(index).unique;
     assert.equal(database.objectStoreNames.contains(Data.STORES.tripItems), false, "carried uniqueness is checked by graph topology");
-    assert.equal(unique(Data.STORES.habitCheckIns, "byHabitAndDate"), true);
+    assert.equal(database.objectStoreNames.contains(Data.STORES.habitCheckIns), false, "scheduled occurrence identity lives in graph moments");
     assert.equal(unique(Data.STORES.categoryBudgets, "byTripAndCategory"), true);
   });
 
-  test("opening an older database keeps its data, adds what is missing and drops what is obsolete", async () => {
+  test("opening an older database drops retired stores without migrating their rows", async () => {
     installIndexedDb();
     // An older version: one store, with an index the app no longer uses and none it needs.
     await new Promise((resolve, reject) => {
@@ -52,10 +52,8 @@ describe("the database's shape", () => {
     const database = new Data.AppDatabase();
     const opened = await database.open();
     for (const store of [...Data.USER_STORES, ...Data.GRAPH_STORE_NAMES, Data.STORES.appMeta]) assert.ok(opened.objectStoreNames.contains(store), `${store} exists`);
-    const habits = opened.transaction(Data.STORES.habits).objectStore(Data.STORES.habits);
-    assert.ok(habits.indexNames.contains("byTripId"));
-    assert.ok(!habits.indexNames.contains("obsolete"));
-    assert.deepEqual((await database.getAll(Data.STORES.habits)).map((habit) => habit.title), ["Stretch"]);
+    assert.equal(opened.objectStoreNames.contains(Data.STORES.habits), false);
+    assert.deepEqual(await database.getAll(Data.STORES.habits), []);
   });
 
   test("a habit kept twice on one day is one check-in, and unkeeping it removes it", async () => {
@@ -100,7 +98,7 @@ describe("writes are all or nothing", () => {
     },
     {
       name: "deleting a journey with all it owns",
-      fault: { operation: "delete", store: Data.STORES.itineraryEvents },
+      fault: { operation: "put", store: "records", after: 2 },
       write: (app, trip) => app.trips.delete(trip.id),
     },
     {
@@ -210,7 +208,7 @@ describe("backups", () => {
       "a store Ayana doesn't know": JSON.stringify({ ...good, data: { ...good.data, mystery: [] } }),
       "a record pointing at a missing journey": JSON.stringify({ ...good, graph: { ...good.graph, records: good.graph.records.filter((record) => record.kind !== "journey") } }),
       "a field of the wrong kind": JSON.stringify({ ...good, graph: { ...good.graph, records: good.graph.records.map((record) => record.kind === "carried" ? { ...record, data: { ...record.data, quantity: "two" } } : record) } }),
-      "a date that isn't one": JSON.stringify({ ...good, data: { ...good.data, itineraryEvents: good.data.itineraryEvents.map((event) => ({ ...event, endDate: "next week" })) } }),
+      "a date that isn't one": JSON.stringify({ ...good, graph: { ...good.graph, records: good.graph.records.map((record) => record.kind === "intent" ? { ...record, data: { ...record.data, when: { type: "day", day: "next week" } } } : record) } }),
       "an unsupported currency": JSON.stringify({ ...good, settings: { ...good.settings, defaultCurrency: "JPY" } }),
       "a journey in a currency without two decimals": JSON.stringify({ ...good, graph: { ...good.graph, records: good.graph.records.map((record) => record.kind === "journey" ? { ...record, data: { ...record.data, currency: "JPY" } } : record) } }),
     };

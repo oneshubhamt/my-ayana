@@ -1,3 +1,4 @@
+import { checkMomentIdentity } from "../domain/graph/moments";
 import { checkTrailIdentity, unpackTrail } from "../domain/graph/trail";
 import { USER_STORES } from "./schema";
 import { featureResult, validateLibraryReferences } from "./library-integrity";
@@ -7,7 +8,7 @@ import { ContractError, integer, member, object } from "../domain/graph/codec";
 import { advanceRevision, changeStamp, compareStamps, tickClock, type ChangeStamp } from "../domain/graph/clocks";
 import { deviceId, recordId, uuid7, type UUID } from "../domain/graph/identity";
 import { changeEvent, graphSetting, graphSnapshot, isLive, SETTING_KEYS, type GraphSnapshot, type SettingKey } from "../domain/graph/persistence";
-import { detachGraphAction, planGraphAction, planGraphUndo, type ActionContext, type ActionResult } from "../domain/graph/actions";
+import { detachGraphAction, planGraphBatch, planGraphAction, planGraphUndo, type ActionContext, type ActionResult } from "../domain/graph/actions";
 import { DEFAULT_SETTINGS, type PortableSettings } from "../domain/graph/settings";
 import { dependency } from "../domain/graph/changes";
 import type { Kind, Role } from "../domain/graph/schema";
@@ -91,19 +92,19 @@ export class GraphRepository {
         return entry.promise;
     }
     collection<K extends LibraryCollection>(name: K): Promise<LibraryViews[K]> {
-        const kinds: Record<LibraryCollection, readonly Kind[]> = { items: ["thing", "group"], tripMoneySettings: ["journey", "budget"], tripItems: ["carried", "thing"], tripWhereabouts: ["journey", "trail"], trips: ["journey"], people: ["person"], places: ["place"], documents: ["document"], expenseCategories: ["category"] };
+        const kinds: Record<LibraryCollection, readonly Kind[]> = { items: ["thing", "group"], tripMoneySettings: ["journey", "budget"], tripItems: ["carried", "thing"], tripWhereabouts: ["journey", "trail"], trips: ["journey"], people: ["person"], places: ["place"], documents: ["document"], expenseCategories: ["category"], workItems: ["intent", "journey", "place", "trail"], habits: ["intent", "journey"], habitCheckIns: ["intent", "journey", "moment"], itineraryEvents: ["intent", "journey", "place", "document"], encounters: ["moment", "intent", "journey", "place", "person"] };
         return this.remembered(`collection:${name}`, async (database) => {
-            const result = await readLibrary(database, kinds[name], name === "tripItems" ? ["in", "at", "with", "for"] : name === "items" || name === "tripMoneySettings" || name === "trips" ? ["in"] : []);
+            const result = await readLibrary(database, kinds[name], ["workItems", "habits", "habitCheckIns", "itineraryEvents", "encounters"].includes(name) ? ["at", "with", "from", "for"] : name === "tripItems" ? ["in", "at", "with", "for"] : name === "items" || name === "tripMoneySettings" || name === "trips" ? ["in"] : []);
             const value = Object.freeze(projectLibrary(result.value)[name].map((record) => Object.freeze(record))) as LibraryViews[K];
             return { value, dependencies: result.dependencies };
         });
     }
     /** Synchronous planning under the same lock and transaction as the graph and remaining features. */
-    editFeatures(decide: (snapshot: GraphSnapshot, rows: Readonly<Record<string, readonly unknown[]>>) => { readonly action?: unknown; readonly undo?: UUID; readonly writes: readonly AtomicWrite[] }): Promise<ActionResult> {
+    editFeatures(decide: (snapshot: GraphSnapshot, rows: Readonly<Record<string, readonly unknown[]>>) => { readonly action?: unknown; readonly undo?: UUID; readonly undos?: readonly UUID[]; readonly writes: readonly AtomicWrite[] }): Promise<ActionResult> {
         let writes: readonly AtomicWrite[] = [];
         return this.write((snapshot, context, rows) => {
             const decision = decide(snapshot, rows); writes = decision.writes;
-            return decision.undo ? planGraphUndo(snapshot, decision.undo, context) : planGraphAction(snapshot, decision.action ?? {}, context);
+            return decision.undos ? planGraphBatch(snapshot, decision.undos, decision.action, context) : decision.undo ? planGraphUndo(snapshot, decision.undo, context) : planGraphAction(snapshot, decision.action ?? {}, context);
         }, () => writes);
     }
     /** Graph-only coherent snapshots; the feature cutover consumes these in later phases. */
@@ -168,6 +169,7 @@ export class GraphRepository {
         const fields = object(detached, ["expect", "put", "remove", "putLinks", "removeLinks", "transitions", "retypes", "settings"]);
         if (Array.isArray(fields["put"])) for (const raw of fields["put"] as unknown[]) {
             const draft = object(raw, ["id", "kind", "owner", "inbox", "data"]);
+            if (draft["kind"] === "moment") await checkMomentIdentity({ id: draft["id"], data: draft["data"] });
             if (draft["kind"] === "trail") await checkTrailIdentity({ id: recordId(draft["id"]), owner: recordId(draft["owner"]), data: draft["data"] });
         }
         return this.write((snapshot, context) => planGraphAction(snapshot, detached, context));

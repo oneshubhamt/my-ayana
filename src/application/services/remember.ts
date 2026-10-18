@@ -11,7 +11,6 @@ import type {
   EncounterId,
   ISODate,
   ISOInstant,
-  ItineraryEvent,
   JournalEntry,
   JournalEntryId,
   JournalEntryType,
@@ -113,41 +112,11 @@ export class RememberService {
         const { person: personInput, ...details } = this.normalizeEncounter(input, await this.timeZoneForTrip(existing.tripId));
         const personState = await this.resolvePerson(personInput);
         // Once you've written into a meeting it's yours: unticking its plan no longer takes it back.
-        const encounter = Records.patch(existing, { personId: personState.record.id, ...details, fromPlanId: undefined, updatedAt: Records.now() });
+        const encounter = Records.patch(existing, { personId: personState.record.id, ...(existing.personIds ? { personIds: existing.personIds.map((person) => person === existing.personId ? personState.record.id : person) } : {}), ...details, updatedAt: Records.now() });
         await this.saveEncounter(encounter, personState);
         return encounter;
     }
     deleteEncounter(id: EncounterId): Promise<void> { return this.encounters.delete(id); }
-    /**
-     * A plan with people in it has happened: everyone on it who hasn't been met yet on this
-     * journey is now met, at the plan's time and place. Meeting someone twice stays one face.
-     */
-    async meetFromPlan(event: ItineraryEvent): Promise<number> {
-        if (!event.personIds.length) return 0;
-        const met = new Set((await this.encounters.listForTrip(event.tripId)).map((encounter) => encounter.personId));
-        let added = 0;
-        for (const personId of event.personIds) {
-            if (met.has(personId) || !(await this.people.get(personId))) continue;
-            const timestamp = Records.now();
-            await this.encounters.save(Records.patch<Encounter>(
-                { id: Records.createId<EncounterId>("encounter"), tripId: event.tripId, personId, createdAt: timestamp, updatedAt: timestamp },
-                { occurredAt: event.startsAt, place: event.location, context: event.title, fromPlanId: event.id },
-            ));
-            met.add(personId);
-            added += 1;
-        }
-        return added;
-    }
-    /**
-     * The plan was unticked: the meetings its tick recorded are taken back, so those faces are
-     * expected again. A meeting you've since written into (a note, a follow-up, a change) stays.
-     */
-    async unmeetFromPlan(event: ItineraryEvent): Promise<number> {
-        const recorded = (await this.encounters.listForTrip(event.tripId))
-            .filter((encounter) => encounter.fromPlanId === event.id);
-        for (const encounter of recorded) await this.encounters.delete(encounter.id);
-        return recorded.length;
-    }
     async createPlaceVisit(tripId: TripId, input: PlaceVisitInput): Promise<PlaceVisit> {
         const { placeId, name, ...details } = this.normalizePlaceVisit(input, await this.timeZoneForTrip(tripId));
         const placeState = await this.resolvePlace(placeId, name);

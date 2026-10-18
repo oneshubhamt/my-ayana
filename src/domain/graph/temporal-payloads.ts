@@ -1,3 +1,4 @@
+import { recordId, type UUID } from "./identity";
 import { boolean, ContractError, integer, list, member, object, optional, text } from "./codec";
 import { nominal, recurrenceAnchor, repeat, validateRepeatContext, type Nominal, type RecurrenceAnchor, type Repeat } from "./recurrence";
 import { recordedInstant, timeZone, type RecordedInstant, type TimeZone } from "./record-values";
@@ -68,6 +69,7 @@ export interface MomentData {
     readonly position?: Position;
     /** Historical nominal identity survives losing the ordinary 'from' relationship. */
     readonly nominal?: Nominal;
+    readonly nominalIntent?: UUID;
 }
 
 function occurred(value: unknown): NonNullable<MomentData["occurred"]> {
@@ -78,8 +80,9 @@ function occurred(value: unknown): NonNullable<MomentData["occurred"]> {
     return Object.freeze({ type, at: recordedInstant(fields["at"]) });
 }
 export function momentData(value: unknown): MomentData {
-    const fields = object(value, ["name", "notes", "occurred", "quantity", "position", "nominal"]);
-    return Object.freeze({ ...optional("name", fields["name"], (raw) => text(raw, "moment name", 500)),
+    const fields = object(value, ["name", "notes", "occurred", "quantity", "position", "nominal", "nominalIntent"]);
+    if ((fields["nominal"] === undefined) !== (fields["nominalIntent"] === undefined)) throw new ContractError("A nominal occurrence retains its intent namespace.");
+    return Object.freeze({ ...optional("nominalIntent", fields["nominalIntent"], recordId), ...optional("name", fields["name"], (raw) => text(raw, "moment name", 500)),
         ...optional("notes", fields["notes"], (raw) => text(raw, "moment notes", 100_000)),
         ...optional("occurred", fields["occurred"], occurred), ...optional("quantity", fields["quantity"], (raw) => integer(raw, "moment quantity", 1)),
         ...optional("position", fields["position"], position), ...optional("nominal", fields["nominal"], nominal) });

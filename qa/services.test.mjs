@@ -419,7 +419,7 @@ describe("plans and the people in them", () => {
     const [kept] = await met();
     await app.remember.updateEncounter(kept.id, { personId: kept.personId, context: kept.context, place: kept.place, notes: "Brought mangoes" });
     await app.itinerary.setCompleted(event.id, false);
-    assert.deepEqual((await met()).map((entry) => entry.notes), ["Brought mangoes"]);
+    assert.deepEqual((await met()).map((entry) => entry.notes), ["Brought mangoes", "Brought mangoes"], "both participants share the edited meeting");
   });
 
   test("people are found by name whatever the case, and anyone new is added once", async () => {
@@ -564,7 +564,7 @@ describe("adding and removing", () => {
       const event = await app.itinerary.create(trip.id, { title: "Dinner", startsAtLocal: "2026-10-01T20:00", personIds: await app.people.idsFor(["Meera"]) });
       await app.itinerary.setCompleted(event.id, true);
       return event.id;
-    }, (app, id) => app.itinerary.delete(id)],
+    }, (app, id) => app.intents.remove(id, false)],
     "a to-do": [(app, trip) => app.tasks.create(trip.id, { title: "Call the bank", dueAtLocal: "2026-10-01T10:00" }).then((task) => task.id), (app, id) => app.tasks.delete(id)],
     "something to do before leaving": [(app, trip) => app.preparation.create(trip.id, { title: "Get cash" }).then((prep) => prep.id), (app, id) => app.preparation.delete(id)],
     "an intention": [(app, trip) => app.goalsHabits.createGoal(trip.id, { title: "See the sunrise" }).then((goal) => goal.id), (app, id) => app.goalsHabits.deleteGoal(id)],

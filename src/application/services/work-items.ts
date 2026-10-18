@@ -61,7 +61,7 @@ export class PreparationService {
     }
     /** Puts a removed to-do back exactly as it was, for undo. */
     restore(record: PreparationRecord): Promise<void> {
-        return this.repository.save(record);
+        return this.repository.restore(record);
     }
     delete(id: WorkItemId): Promise<void> {
         return this.repository.delete(id);
@@ -105,6 +105,7 @@ export class TaskService {
         };
         const task = Records.patch(base, {
             dueAt: await this.normalizeDueAt(tripId, input.dueAtLocal),
+            dueOnDay: input.dueOnDay,
             note: this.validateNote(input.note),
         });
         await this.repository.save(task);
@@ -112,10 +113,11 @@ export class TaskService {
     }
     async update(id: WorkItemId, input: TaskInput): Promise<TaskRecord> {
         const existing = await this.requireTask(id);
+        const dueAt = await this.normalizeDueAt(existing.tripId, input.dueAtLocal);
         const task = Records.patch(existing, {
             title: this.validateTitle(input.title),
             priority: this.validatePriority(input.priority ?? "normal"),
-            dueAt: await this.normalizeDueAt(existing.tripId, input.dueAtLocal),
+            dueAt, dueOnDay: input.dueOnDay ?? (dueAt === existing.dueAt ? existing.dueOnDay : undefined),
             note: this.validateNote(input.note),
             updatedAt: Records.now(),
         });
@@ -131,7 +133,7 @@ export class TaskService {
     }
     /** Puts a removed to-do back exactly as it was, for undo. */
     restore(record: TaskRecord): Promise<void> {
-        return this.repository.save(record);
+        return this.repository.restore(record);
     }
     delete(id: WorkItemId): Promise<void> {
         return this.repository.delete(id);

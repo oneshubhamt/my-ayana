@@ -305,6 +305,7 @@ export type BackupRestoreResult = Omit<BackupInspection, "backup">;
 
 export interface PreparationInput { readonly title?: string; }
 export interface TaskInput {
+    readonly dueOnDay?: boolean;
     readonly title?: string;
     readonly priority?: TaskPriority | string;
     readonly dueAtLocal?: string;

@@ -1,3 +1,4 @@
+import { openIntentSheet, openIntentDeleteSheet } from "../views/intent-sheet";
 import { marksFor } from "../shortcut";
 import { anticipate, inTurn } from "../anticipate";
 import { Temporal, parseHabit, type GoalsHabitsCatalog, type JourneyGlance, type HabitStatus } from "../../application";
@@ -5,7 +6,7 @@ import type { Habit, HabitCadence, HabitId, ISODate, Trip, TripId, WorkItemId } 
 import type { Screen, ScreenContext } from "../contracts";
 import { closestAction, errorMessage, formValue, haptic, html, morph } from "../dom";
 import { icon } from "../icons";
-import { confirmSheet, emptyNote, openSheet, toast } from "../ui";
+import { emptyNote, openSheet, toast } from "../ui";
 import { adder, sectionFrame } from "./section";
 import { CADENCES, habitRow } from "../views/rhythm";
 
@@ -75,8 +76,8 @@ export class RhythmScreen implements Screen {
             <section class="card chapter">
                 ${head("check", "Goals", this.catalog.goals.length ? `${this.catalog.goals.filter((goal) => goal.completed).length} of ${this.catalog.goals.length} reached` : "Something to do or see before you're back")}
                 ${this.catalog.goals.length ? html`<ul class="loose__list" role="list">${this.catalog.goals.map((goal) => html`<li class="moment ${goal.completed ? "is-done" : ""}" data-key="${goal.id}">
-                    <button class="moment__tick" type="button" data-act="goal-done" data-id="${goal.id}" data-done="${goal.completed ? "1" : "0"}" aria-pressed="${goal.completed ? "true" : "false"}" aria-label="${goal.completed ? "Reopen" : "Done"}: ${goal.title}"><span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span></button>
-                    <button class="moment__body" type="button" data-act="goal" data-id="${goal.id}"><span class="moment__title">${goal.title}</span></button>
+                    <button class="moment__tick" type="button" ${goal.cancelled ? "disabled" : ""} data-act="goal-done" data-id="${goal.id}" data-done="${goal.completed ? "1" : "0"}" aria-pressed="${goal.completed ? "true" : "false"}" aria-label="${goal.completed ? "Reopen" : "Done"}: ${goal.title}"><span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span></button>
+                    <button class="moment__body" type="button" data-act="goal" data-id="${goal.id}"><span class="moment__title">${goal.title}${goal.cancelled ? " · Cancelled" : ""}</span></button>
                 </li>`)}</ul>` : ""}
                 ${adder("goal", "See the sunrise at the ghat", "Add a goal")}
             </section>
@@ -106,19 +107,17 @@ export class RhythmScreen implements Screen {
             title: "Goal",
             className: "sheet--compact",
             body: html`<form class="form"><label class="field field--hero"><span class="field__label">Goal</span><input name="title" maxlength="180" required value="${goal.title}"></label>
-                <div class="sheet__actions"><button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button><button class="btn btn--primary" type="submit">Save</button></div></form>`,
+                <div class="sheet__actions"><button class="btn btn--quiet" type="button" data-act="facets">Timing & rhythm</button><button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button><button class="btn btn--primary" type="submit">Save</button></div></form>`,
             onSubmit: async (form) => {
                 await this.context.deps.goalsHabits.updateGoal(id, { title: formValue(form, "title") });
                 this.context.changed();
                 await this.refresh();
                 return true;
             },
-            onAction: async (action) => {
-                if (action.dataset.act !== "delete" || !(await confirmSheet("Delete this goal?", goal.title, "Delete", true))) return false;
-                await this.context.deps.goalsHabits.deleteGoal(id);
-                this.context.changed();
-                await this.refresh();
-                return true;
+            onAction: async (action, sheet) => {
+                if (action.dataset.act === "facets") { sheet.close(); await openIntentSheet(this.context, id, () => this.refresh()); return false; }
+                if (action.dataset.act === "delete") { sheet.close(); openIntentDeleteSheet(this.context, id, () => this.refresh()); }
+                return false;
             },
         });
     }
@@ -129,7 +128,7 @@ export class RhythmScreen implements Screen {
             <fieldset class="choices"><legend class="field__label">How often</legend>
                 ${CADENCES.map((option) => html`<button class="chip ${cadence === option.cadence ? "is-on" : ""}" type="button" data-act="cadence" data-cadence="${option.cadence}">${option.label}</button>`)}
             </fieldset>
-            <div class="sheet__actions"><button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button><button class="btn btn--primary" type="submit">Save</button></div></form>`;
+            <div class="sheet__actions"><button class="btn btn--quiet" type="button" data-act="facets">Timing & rhythm</button><button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button><button class="btn btn--primary" type="submit">Save</button></div></form>`;
         openSheet({
             title: "Habit",
             body: body(),
@@ -140,6 +139,7 @@ export class RhythmScreen implements Screen {
                 return true;
             },
             onAction: async (action, sheet) => {
+                if (action.dataset.act === "facets") { sheet.close(); await openIntentSheet(this.context, habit.id, () => this.refresh()); return false; }
                 if (action.dataset.act === "cadence") {
                     const title = sheet.element.querySelector("input")?.value;
                     cadence = action.dataset.cadence as HabitCadence;
@@ -148,11 +148,8 @@ export class RhythmScreen implements Screen {
                     if (input && title !== undefined) input.value = title;
                     return false;
                 }
-                if (action.dataset.act !== "delete" || !(await confirmSheet("Delete this habit?", "Its check-ins go with it.", "Delete", true))) return false;
-                await this.context.deps.goalsHabits.deleteHabit(habit.id);
-                this.context.changed();
-                await this.refresh();
-                return true;
+                if (action.dataset.act === "delete") { sheet.close(); openIntentDeleteSheet(this.context, habit.id, () => this.refresh()); }
+                return false;
             },
         });
     }

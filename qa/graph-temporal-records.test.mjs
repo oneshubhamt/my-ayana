@@ -93,7 +93,7 @@ describe("intent facets combine with one authoritative recurrence anchor", () =>
 
 describe("moments and notes retain observed history", () => {
   test("moments may be undated or date-only, and survive losing their last relationship", () => {
-    const moment = record("moment", { name: "Yoga", occurred: { type: "day", day: "2026-10-13" }, quantity: 3, nominal: { day: "2026-10-13" } }, { id: id(5) });
+    const moment = record("moment", { name: "Yoga", occurred: { type: "day", day: "2026-10-13" }, quantity: 3, nominalIntent: intentId, nominal: { day: "2026-10-13" } }, { id: id(5) });
     const habit = record("intent", intent());
     assert.equal(graph([habit, moment], [{ from: id(5), role: "from", to: intentId }]).links.length, 1);
     assert.deepEqual(graph([moment]).records[0].data.nominal, moment.data.nominal);

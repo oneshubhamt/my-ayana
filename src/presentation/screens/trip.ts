@@ -28,6 +28,7 @@ import { hero } from "../views/hero";
 import { openItemSheet } from "../views/item-sheet";
 import { openLibrarySheet } from "../views/library-sheet";
 import { openMoneySheet } from "../views/money-sheet";
+import { openIntentSheet } from "../views/intent-sheet";
 import { openEventSheet, openPayableSheet, openPrepSheet, openTaskSheet } from "../views/plan-sheets";
 import { compartments, guesses, openGuesses, openPage, openSort, scrollToGroup, spread, suitcase, token } from "../views/spread";
 import { sectionFrame } from "./section";
@@ -598,7 +599,7 @@ export class TripScreen implements Screen {
         const otherIssues = journey.status.issues.filter((issue) => !/item|habit|reminder/.test(issue) && !(journey.leaving && /payment|task|to-do|paid/i.test(issue)));
         if (!journey.reminders.length && !journey.pinned.length && !otherIssues.length) return html``;
         return html`<div class="attention">
-            ${journey.reminders.map((entry) => html`<button class="reminder" type="button" data-act="open-moment" data-kind="event" data-id="${entry.id}" data-key="reminder-${entry.id}">
+            ${journey.reminders.map((entry) => html`<button class="reminder" type="button" data-act="open-moment" data-kind="${entry.kind}" data-id="${entry.id}" data-key="reminder-${entry.id}-${entry.at}">
                 <span class="reminder__pulse" aria-hidden="true"></span>
                 <span class="reminder__text"><small>${entry.at ? until(entry.at) || "now" : ""}${entry.location ? ` · ${entry.location}` : ""}</small><strong>${entry.title}</strong></span>
                 <span class="reminder__time">${entry.at && entry.timeZone ? clock(entry.at, entry.timeZone) : ""}</span>
@@ -675,7 +676,11 @@ export class TripScreen implements Screen {
                 }
                 case "complete": {
                     const done = !wasOn;
-                    if (action.dataset.kind === "event") await deps.itinerary.setCompleted(id as ItineraryEventId, done);
+                    if (action.dataset.kind === "event" && action.dataset.occurrence) {
+                        const nominal = { day: action.dataset.nominalDay, ...(action.dataset.nominalTime ? { time: action.dataset.nominalTime } : {}) };
+                        if (done) await deps.intents.keep(id, action.dataset.occurrence, 1, nominal as import("../../domain/graph/recurrence").Nominal);
+                        else { const kept = await deps.intents.kept(id); const match = kept.find((row) => row.data.nominal?.day === nominal.day && row.data.nominal?.time === nominal.time); if (match) await deps.intents.unkeep(match.id); }
+                    } else if (action.dataset.kind === "event") await deps.itinerary.setCompleted(id as ItineraryEventId, done);
                     else if (action.dataset.kind === "payment") await deps.money.setPayablePaid(id as PayableId, done);
                     else if (action.dataset.kind === "prep") await deps.preparation.setCompleted(id as WorkItemId, done);
                     else if (action.dataset.kind === "goal") await deps.goalsHabits.setGoalCompleted(id as WorkItemId, done);
@@ -804,6 +809,7 @@ export class TripScreen implements Screen {
                     const id = action.dataset.id ?? "";
                     const refresh = () => this.refresh();
                     if (action.dataset.kind === "event") await openEventSheet(this.context, journey.trip, id as ItineraryEventId, refresh);
+                    else if (action.dataset.kind === "habit") await openIntentSheet(this.context, id, refresh);
                     else if (action.dataset.kind === "task") await openTaskSheet(this.context, journey.trip, id as WorkItemId, refresh);
                     else if (action.dataset.kind === "prep") await openPrepSheet(this.context, id as WorkItemId, refresh);
                     else if (action.dataset.kind === "payment") await openPayableSheet(this.context, journey.trip, id as PayableId, refresh);

@@ -1,5 +1,6 @@
 import type {
     ActService,
+    IntentService,
   BackupService,
   CaptureService,
   CorrectionService,
@@ -38,6 +39,7 @@ export interface AppDependencies {
     readonly library: ItemLibraryService;
     readonly grouping: ThingGrouping;
     readonly money: MoneyService;
+    readonly intents: IntentService;
     readonly itinerary: ItineraryService;
     readonly tasks: TaskService;
     readonly preparation: PreparationService;

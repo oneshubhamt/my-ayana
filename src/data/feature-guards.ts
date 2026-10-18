@@ -4,7 +4,7 @@ import type { AtomicWrite } from "./database";
 import { STORES } from "./schema";
 
 /** Remaining features share the record store's transaction scope, so deletion cannot race a new reference. */
-export const FEATURE_REFERENCE_STORES = [STORAGE.graph.records, STORES.habits, STORES.expenses] as const;
+export const FEATURE_REFERENCE_STORES = [STORAGE.graph.records, STORES.expenses] as const;
 export function guardFeatureWrites(transaction: IDBTransaction, writes: readonly AtomicWrite[], fail: (error: Error) => void): void {
     for (const write of writes) {
         if (write.kind !== "put") continue;
@@ -26,6 +26,6 @@ export function guardFeatureWrites(transaction: IDBTransaction, writes: readonly
         for (const id of Array.isArray(value["personIds"]) ? value["personIds"] : []) check(id, "person");
         for (const id of Array.isArray(value["documentIds"]) ? value["documentIds"] : []) check(id, "document");
         for (const id of Array.isArray(value["expenseIds"]) ? value["expenseIds"] : []) check(id, "expense", STORES.expenses, true);
-        check(value["habitId"], "habit", STORES.habits, true); check(value["expenseId"], "expense", STORES.expenses, true);
+        check(value["intentId"], "intent"); check(value["expenseId"], "expense", STORES.expenses, true);
     }
 }

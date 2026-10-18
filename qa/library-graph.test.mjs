@@ -23,7 +23,7 @@ test("library collections have one graph authority and no shadow physical stores
   for (const kind of ["journey", "thing", "group", "person", "place", "document", "category", "budget"]) assert.equal(graph.records.filter((row) => G.isLive(row) && row.kind === kind).length, 1, kind);
   assert.equal(graph.links.filter((link) => !link.deleted && link.role === "in").length, 1);
   const backup = await app.backup.exportBackup();
-  assert.equal(backup.formatVersion, 4); assert.equal(backup.databaseSchemaVersion, 21);
+  assert.equal(backup.formatVersion, 5); assert.equal(backup.databaseSchemaVersion, 22);
   assert.deepEqual(Object.keys(backup.data).sort(), [...Data.USER_STORES].sort());
   for (const name of Data.LIBRARY_COLLECTIONS) assert.throws(() => app.backup.parse(JSON.stringify({ ...backup, data: { ...backup.data, [name]: [] } })), /unknown store/);
 });
@@ -91,7 +91,7 @@ test("library deletion and a concurrent feature reference cannot leave an orphan
     const save = () => peer.putRecord("encounters", { id: Application.Records.createId("encounter"), tripId: trip.id, personId: person.id, met: false, createdAt: Application.Records.now(), updatedAt: Application.Records.now() });
     const remove = () => app.database.deleteRecord("people", person.id);
     const results = await Promise.allSettled((deletionFirst ? [remove, save] : [save, remove]).map((run) => run()));
-    assert.equal(results.filter((result) => result.status === "fulfilled").length, 1);
+    assert.equal(results.filter((result) => result.status === "fulfilled").length, deletionFirst ? 1 : 2, "deleting a person after a moment unlinks the ordinary relationship");
     const encounters = await peer.getAll("encounters"), people = await peer.getAll("people");
     assert.ok(encounters.every((encounter) => people.some((person) => person.id === encounter.personId)));
     peer.close();
@@ -177,7 +177,7 @@ test("documents named by a plan are created with that plan or not at all", async
   const input = { title: "Train", startsAtLocal: "2026-10-03T10:00", documents: "Ticket, Reservation" };
   await assert.rejects(app.itinerary.create(trip.id, { ...input, personIds: [G.uuid7()] }), /saved people/);
   assert.deepEqual(await storedData(app), before, "validation cannot leave documents behind");
-  app.idb.fail({ store: "itineraryEvents", operation: "put", name: "QuotaExceededError" });
+  app.idb.fail({ store: "records", operation: "put", after: 1, name: "QuotaExceededError" });
   await assert.rejects(app.itinerary.create(trip.id, input), { name: "QuotaExceededError" });
   assert.deepEqual(await storedData(app), before, "storage failure rolls back documents and history too");
   const plan = await app.itinerary.create(trip.id, input);

@@ -33,6 +33,7 @@ import {
   type BackupEnvelope,
 } from "./data";
 import {
+  IntentService,
   BackupService,
   ActService,
   CaptureService,
@@ -71,6 +72,7 @@ import { BrowserDownloadBackupDestination } from "./presentation/backup-destinat
  */
 export function composeServices() {
   const database = new AppDatabase();
+  const intentService = new IntentService(database);
   const tripRepository = new TripRepository(database);
   const tripAggregateRepository = new TripAggregateRepository(database);
   const inboxRepository = new InboxRepository(database);
@@ -158,15 +160,10 @@ export function composeServices() {
     documentService,
     snapshotLoader,
     tripRepository,
-    rememberService,
   );
   const tripService = new TripService(tripRepository, tripAggregateRepository);
   const peopleService = new PeopleService(personRepository, encounterRepository, itineraryRepository);
-  const travelService = new TravelService(
-    goalsHabitsService,
-    habitCheckInRepository,
-    snapshotLoader,
-  );
+  const travelService = new TravelService(intentService, snapshotLoader);
   const itemLibraryService = new ItemLibraryService(itemRepository, tripItemRepository, grouping);
   const settingsService = new SettingsService(appSettingsRepository);
   const backupService = new BackupService(
@@ -226,6 +223,7 @@ export function composeServices() {
 
   return {
     database,
+    intents: intentService,
     journeys: journeyService,
     capture: captureService,
     acts: actService,

@@ -1,3 +1,4 @@
+import { projectIntents, writeIntentCollection, INTENT_COLLECTIONS } from "./intent-model";
 import type { DomainEntityMap, Document, Item, Person, Trip, TripMoneySettings, TripItem, TripWhereabouts, ISOInstant } from "../domain";
 import { unpackTrail } from "../domain/graph/trail";
 import type { Role } from "../domain/graph/schema";
@@ -10,7 +11,7 @@ import { amountFromDecimal, amountToDecimal } from "../domain/graph/values";
 import { LEGACY_STORES } from "../domain/storage";
 
 /** Service collections, not physical stores. Each is projected from one graph authority. */
-export const LIBRARY_COLLECTIONS = [LEGACY_STORES.trips, LEGACY_STORES.items, LEGACY_STORES.people, LEGACY_STORES.places, LEGACY_STORES.documents, LEGACY_STORES.expenseCategories, LEGACY_STORES.tripMoneySettings, LEGACY_STORES.tripItems, LEGACY_STORES.tripWhereabouts] as const;
+export const LIBRARY_COLLECTIONS = [LEGACY_STORES.trips, LEGACY_STORES.items, LEGACY_STORES.people, LEGACY_STORES.places, LEGACY_STORES.documents, LEGACY_STORES.expenseCategories, LEGACY_STORES.tripMoneySettings, LEGACY_STORES.tripItems, LEGACY_STORES.tripWhereabouts, ...INTENT_COLLECTIONS] as const;
 export type LibraryCollection = typeof LIBRARY_COLLECTIONS[number];
 export type LibraryViews = { readonly [K in LibraryCollection]: readonly DomainEntityMap[K][] };
 export const isLibraryCollection = (name: string): name is LibraryCollection => (LIBRARY_COLLECTIONS as readonly string[]).includes(name);
@@ -75,16 +76,16 @@ export function projectLibrary(snapshot: Pick<GraphSnapshot, "records" | "links"
             }
         }
     }
-    return Object.freeze({ trips, items, people, places, documents, expenseCategories, tripMoneySettings, tripItems, tripWhereabouts });
+    return Object.freeze({ trips, items, people, places, documents, expenseCategories, tripMoneySettings, tripItems, tripWhereabouts, ...projectIntents(snapshot) });
 }
 
 export type LibraryWrite = { readonly kind: "put"; readonly storeName: LibraryCollection; readonly record: DomainEntityMap[LibraryCollection] } | { readonly kind: "delete"; readonly storeName: LibraryCollection; readonly key: IDBValidKey };
-type Draft = { readonly id: UUID; readonly kind: GraphRecord["kind"]; readonly data: object; readonly owner?: UUID; readonly inbox: boolean };
+export type LibraryDraft = { readonly id: UUID; readonly kind: GraphRecord["kind"]; readonly data: object; readonly owner?: UUID; readonly inbox: boolean };
 
 /** Build one graph action from explicit service edits, preserving richer fields the screen doesn't edit. */
 export function libraryAction(snapshot: GraphSnapshot, operations: readonly LibraryWrite[]) {
     const live = snapshot.records.filter(isLive), byId = new Map(live.map((record) => [record.id, record]));
-    const put = new Map<UUID, Draft>(), remove = new Set<UUID>(), expect = new Map<UUID, Revision | null>();
+    const put = new Map<UUID, LibraryDraft>(), remove = new Set<UUID>(), expect = new Map<UUID, Revision | null>();
     const putLinks: { from: UUID; role: Role; to: UUID; suggested?: boolean }[] = [];
     const removeLinks: { from: string; role: Role; to: string }[] = [], transitions: UUID[] = [];
     const relationship = (from: UUID, role: Role, targets: readonly string[]) => {
@@ -115,10 +116,11 @@ export function libraryAction(snapshot: GraphSnapshot, operations: readonly Libr
         return id;
     };
     for (const operation of operations) {
+        if (writeIntentCollection(operation, { snapshot, byId, save, relationship, putLinks, removeLinks, remove, expect, transitions })) continue;
         if (operation.kind === "delete") {
             if (operation.storeName === LEGACY_STORES.tripMoneySettings || operation.storeName === LEGACY_STORES.tripWhereabouts) throw new ContractError("Journey money settings cannot be deleted independently of their journey.");
             const id = recordId(operation.key), previous = byId.get(id);
-            const kind = { trips: "journey", items: "thing", people: "person", places: "place", documents: "document", expenseCategories: "category", tripItems: "carried" }[operation.storeName];
+            const kind = { trips: "journey", items: "thing", people: "person", places: "place", documents: "document", expenseCategories: "category", tripItems: "carried" }[operation.storeName as "trips" | "items" | "people" | "places" | "documents" | "expenseCategories" | "tripItems"];
             if (previous && previous.kind !== kind) throw new ContractError("The record does not belong to this library collection.");
             if (previous) { remove.add(id); expect.set(id, previous.revision); }
             continue;
