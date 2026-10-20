@@ -1,3 +1,4 @@
+import { isChange } from "../domain/graph/persistence";
 import { occurrences, occurrenceKey, quotaSpan } from "../domain/graph/recurrence";
 import { atArrivalPlace } from "../domain/graph/arrival";
 import { unpackTrail } from "../domain/graph/trail";
@@ -29,7 +30,7 @@ export function untouchedCompletion(snapshot: GraphSnapshot, moment: RecordOf<"m
     const status = intent.data.status;
     if (status.state !== "done" && status.state !== "reached") return false;
     if (moment.data.occurred?.type !== "instant" || moment.data.occurred.at.milliseconds !== status.at.milliseconds) return false;
-    return snapshot.events.some((event) => event.records.some((delta) => delta.before === null && JSON.stringify(delta.after) === JSON.stringify(moment)))
+    return snapshot.events.some((event) => isChange(event) && event.records.some((delta) => delta.before === null && JSON.stringify(delta.after) === JSON.stringify(moment)))
         && !snapshot.links.some((link) => !link.deleted && link.to === moment.id);
 }
 export function intentStart(when: When, zone: string): number | undefined {
@@ -94,6 +95,7 @@ export function projectIntents(snapshot: Pick<GraphSnapshot, "records" | "links"
 }
 export interface LibraryBuilder {
     snapshot: GraphSnapshot; byId: Map<UUID, GraphRecord>;
+    markInbox(id: UUID, inbox: boolean): void;
     save(id: UUID, kind: GraphRecord["kind"], data: object, revision: Revision | undefined, owner?: UUID): void;
     relationship(from: UUID, role: Role, targets: readonly string[]): void;
     putLinks: { from: UUID; role: Role; to: UUID; suggested?: boolean }[];
@@ -133,7 +135,7 @@ export function writeIntentCollection(operation: LibraryWrite, b: LibraryBuilder
     }
     if (operation.storeName === "encounters") {
         const meeting = value as Encounter;
-        b.save(id, "moment", { ...(previous?.kind === "moment" ? { ...optional("nominal", previous.data.nominal), ...optional("nominalIntent", previous.data.nominalIntent), ...optional("quantity", previous.data.quantity), ...optional("occurred", previous.data.occurred) } : {}), ...optional("name", meeting.context), ...optional("notes", meeting.notes), ...(meeting.occurredAt ? { occurred: { type: "instant", at: { milliseconds: Date.parse(meeting.occurredAt), zone } } } : {}) }, meeting.revision, owner);
+        b.save(id, "moment", { ...(previous?.kind === "moment" ? previous.data : {}), name: meeting.context, notes: meeting.notes, occurred: meeting.occurredAt ? { type: "instant", at: { milliseconds: Date.parse(meeting.occurredAt), zone } } : previous?.kind === "moment" && previous.data.occurred?.type === "day" ? previous.data.occurred : undefined }, meeting.revision, owner);
         b.relationship(id, "with", meeting.personIds ?? [meeting.personId]); b.relationship(id, "at", place(meeting.place)); b.relationship(id, "from", meeting.fromPlanId ? [meeting.fromPlanId] : []);
         const follow = [...b.byId.values()].find((row) => row.kind === "intent" && b.snapshot.links.some((link) => !link.deleted && link.from === row.id && link.to === id && link.role === "from"));
         if (meeting.followUpNote) { const followId = follow?.id ?? uuid7(); b.save(followId, "intent", { ...(follow?.kind === "intent" ? follow.data : { end: "action", status: { state: "open" }, important: false }), name: meeting.followUpNote }, follow?.revision, owner); b.relationship(followId, "from", [id]); }

@@ -1,3 +1,6 @@
+import type { PreparedObservation } from "../application/services/corrections";
+import { captureEvidence } from "../application/reading/evidence";
+import type { ReadingEvidence } from "../domain/graph/observations";
 import { PREFERENCES_EVENT } from "./preferences";
 import { CAPTURE_KINDS, MOST_CANDIDATES, READER_ENGINES, Routes, Temporal, indexRecords, latticeEngine, rememberCorrections, settle, type Act, type Kept, type Meaning, type RecordsIndex, type ActCandidate, type Answer, type Ask, type CaptureContext, type CaptureIntent, type CaptureKind, type LineReading, type SettledReading } from "../application";
 import type { AppDependencies, CaptureTarget } from "./contracts";
@@ -46,6 +49,8 @@ export class CaptureBar {
     private forcedKind: CaptureKind | undefined;
     /** The lines you corrected, by shape, with *Learn from my corrections* on: read again as you kept them. */
     private remembered: ReadonlyMap<string, CaptureKind> | undefined;
+    private rememberedVersion: string | undefined;
+    private learningRead = 0;
     /** The last answer to a question in the bar, for the words and journey it was asked about. */
     private answered: { readonly key: string; readonly answer: Answer | undefined } | undefined;
     private readonly habits = new Map<string, readonly string[]>();
@@ -79,6 +84,12 @@ export class CaptureBar {
         this.input = root.querySelector<HTMLInputElement>("[data-capture-input]")!;
         this.hint = root.querySelector<HTMLElement>("[data-capture-hint]")!;
         this.bind();
+        this.deps.corrections.onChange(() => {
+            // Erasure also invalidates derived learning immediately, including in another tab.
+            this.chosenReading = undefined;
+            this.learnCorrections();
+            this.paintHint();
+        });
         window.addEventListener(PREFERENCES_EVENT, () => {
             this.chosenReading = undefined;
             this.grouping++;
@@ -175,12 +186,18 @@ export class CaptureBar {
 
     /** Your corrections, read again each time the bar opens, with *Learn from my corrections* on. */
     private learnCorrections(): void {
-        if (!learningChoice()) { this.remembered = undefined; return; }
-        void this.deps.corrections.list().then((corrections) => {
-            if (!learningChoice()) return;
+        const read = ++this.learningRead;
+        this.remembered = undefined;
+        this.rememberedVersion = undefined;
+        if (!learningChoice()) { this.remembered = undefined; this.rememberedVersion = undefined; return; }
+        void this.deps.corrections.list().then(async (corrections) => {
+            const bytes = new TextEncoder().encode(JSON.stringify(corrections.map(({ id, text, kind, guessed }) => ({ id, text, kind, guessed }))));
+            const digest = await crypto.subtle.digest("SHA-256", bytes);
+            if (!learningChoice() || read !== this.learningRead) return;
+            this.rememberedVersion = [...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, "0")).join("");
             this.remembered = rememberCorrections(corrections);
             if (this.input.value.trim()) this.paintHint();
-        }, () => undefined);
+        }).catch(() => undefined);
     }
 
     /** The line in the bar, read once by the engine chosen in Settings: the screen only shows what it says. */
@@ -191,6 +208,18 @@ export class CaptureBar {
             ...(chosenByYou && this.forcedKind ? { kind: this.forcedKind } : {}),
             ...(chosen ? { chosen } : {}),
         });
+    }
+
+    private evidence(selected: unknown, action: ReadingEvidence["action"], previous?: unknown, offered: readonly string[] = [], picked: readonly string[] = []): ReadingEvidence | undefined {
+        if (!learningChoice()) return undefined;
+        const target = this.activeTarget();
+        return captureEvidence(this.input.value, readerChoice(), { ...this.captureContext(), journeys: this.trips, inJourney: Boolean(target) }, selected,
+            { action, ...(this.rememberedVersion ? { correctionsVersion: this.rememberedVersion } : {}), screen: this.host.onJourneyPage() ? "journey" : "home", ...(target ? { journey: target.id } : {}), ...(previous ? { previous } : {}), offered, picked });
+    }
+    private async keepEvidence(evidence: PreparedObservation | undefined) {
+        if (!evidence) return undefined;
+        try { const id = await this.deps.corrections.commit(evidence); this.learnCorrections(); return id; }
+        catch { toast("Saved. The reading could not be kept for learning."); return undefined; }
     }
 
     /** The reading, settled against the records it may name; finding them starts here if it hasn't. */
@@ -244,7 +273,11 @@ export class CaptureBar {
         const target = this.activeTarget();
         if (!target) return;
         try {
+            const offered = this.acting?.candidates?.map((row) => row.id) ?? [candidate.id];
+            const evidence = this.evidence(candidate, offered.length > 1 ? "changed-record" : "kept", undefined, offered, [candidate.id]);
+            const prepared = evidence ? await this.deps.corrections.prepare(evidence) : undefined;
             const outcome = await this.deps.acts.apply(candidate, target.id);
+            const observation = await this.keepEvidence(prepared);
             haptic([6, 30, 10]);
             this.learnRecords();
             this.closeCapture();
@@ -253,6 +286,7 @@ export class CaptureBar {
                 label: "Undo",
                 run: async () => {
                     await outcome.undo();
+                    if (observation) await this.deps.corrections.feedback(observation, "undo").catch(() => undefined);
                     this.host.changed();
                     await this.host.refresh();
                 },
@@ -600,11 +634,13 @@ export class CaptureBar {
         const original = this.input.value;
         const target = this.activeTarget();
         // Kept as another kind than the bar guessed (a chip, the "or"): a correction, to learn from if you let it.
-        const own = learningChoice() && (this.forcedKind || this.chosenReading) ? settle(this.reading(original, false)) : undefined;
+        const own = learningChoice() ? settle(this.reading(original, false)) : undefined;
         const guessed = own?.as === "keep" ? own.intent.kind : undefined;
         try {
+            const evidence = this.evidence(intent, guessed && guessed !== intent.kind ? "changed-kind" : this.chosenReading ? "changed-reading" : "kept", own?.as === "keep" ? own.intent : undefined, intent.links?.map((row) => row.id));
+            const prepared = evidence ? await this.deps.corrections.prepare(evidence) : undefined;
             const outcome = await this.deps.capture.save(intent, target?.id, original);
-            if (guessed && guessed !== intent.kind) void this.deps.corrections.record({ text: original, kind: intent.kind, guessed }).then(() => this.learnCorrections(), () => undefined);
+            await this.keepEvidence(prepared);
             haptic([6, 30, 10]);
             this.learnRecords();
             // Clear what was sent, but never words typed since.

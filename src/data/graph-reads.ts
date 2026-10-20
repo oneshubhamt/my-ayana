@@ -1,10 +1,10 @@
 import { ContractError, member } from "../domain/graph/codec";
 import { dependency } from "../domain/graph/changes";
 import { recordId, type UUID } from "../domain/graph/identity";
-import { isLive, linkKey, recordState, storedLink, type StoredLink } from "../domain/graph/persistence";
+import { isLive, linkKey, storedLink, type StoredLink } from "../domain/graph/persistence";
 import { recordGraph, type GraphRecord } from "../domain/graph/records";
 import { KINDS, ROLE_NAMES, type Kind, type Role } from "../domain/graph/schema";
-import { GRAPH_STORES } from "./graph-layout";
+import { GRAPH_STORES, readStoredRecord } from "./graph-layout";
 
 export const GRAPH_READ_LIMITS = Object.freeze({ records: 10_000, links: 50_000, requests: 100_000 });
 export interface GraphRead<T> { readonly value: T; readonly dependencies: ReadonlySet<string> }
@@ -47,7 +47,7 @@ export function readLibrary(database: IDBDatabase, kinds: readonly Kind[], roles
     return read(database, (transaction, enqueue) => {
         for (const kind of kinds) enqueue(transaction.objectStore(GRAPH_STORES.records).index("kind").getAll(kind, GRAPH_READ_LIMITS.records + 1), (raw) => {
             rows(raw, GRAPH_READ_LIMITS.records);
-            records.push(...raw.map(recordState).filter(isLive));
+            records.push(...raw.map(readStoredRecord).filter(isLive));
             rows(records, GRAPH_READ_LIMITS.records);
         });
         for (const role of roles) enqueue(transaction.objectStore(GRAPH_STORES.links).index("role").getAll(role, GRAPH_READ_LIMITS.links + 1), (raw) => {
@@ -78,7 +78,7 @@ export function readRecords(database: IDBDatabase, query: { readonly kind?: Kind
         const key = query.owner && query.kind ? [query.owner, query.kind] : query.owner ?? query.kind!;
         enqueue(store.index(index).getAll(key, GRAPH_READ_LIMITS.records + 1), (raw) => {
             rows(raw, GRAPH_READ_LIMITS.records);
-            result = sorted(raw.map(recordState).filter(isLive), (item) => item.id);
+            result = sorted(raw.map(readStoredRecord).filter(isLive), (item) => item.id);
         });
     }, () => ({ value: result, dependencies }));
 }
@@ -89,8 +89,8 @@ export function readRelated(database: IDBDatabase, id: UUID, role?: Role) {
     let record: GraphRecord | undefined, owned: readonly GraphRecord[] = [], incoming: readonly StoredLink[] = [], outgoing: readonly StoredLink[] = [];
     return read(database, (transaction, enqueue) => {
         const records = transaction.objectStore(GRAPH_STORES.records), links = transaction.objectStore(GRAPH_STORES.links);
-        enqueue(records.get(id), (raw: unknown) => { if (raw !== undefined) { const state = recordState(raw); if (isLive(state)) record = state; } });
-        enqueue(records.index("owner").getAll(id, GRAPH_READ_LIMITS.records + 1), (raw) => { rows(raw, GRAPH_READ_LIMITS.records); owned = sorted(raw.map(recordState).filter(isLive), (item) => item.id); });
+        enqueue(records.get(id), (raw: unknown) => { if (raw !== undefined) { const state = readStoredRecord(raw); if (isLive(state)) record = state; } });
+        enqueue(records.index("owner").getAll(id, GRAPH_READ_LIMITS.records + 1), (raw) => { rows(raw, GRAPH_READ_LIMITS.records); owned = sorted(raw.map(readStoredRecord).filter(isLive), (item) => item.id); });
         for (const direction of ["from", "to"] as const) enqueue(links.index(role ? `${direction}Role` : direction).getAll(role ? [id, role] : id, GRAPH_READ_LIMITS.links + 1), (raw) => {
             rows(raw, GRAPH_READ_LIMITS.links);
             const result = sorted(raw.map(storedLink).filter((item) => !item.deleted), (item) => item.key);
@@ -131,7 +131,7 @@ export function readJourney(database: IDBDatabase, id: UUID): Promise<GraphRead<
             dependencies.add(dependency.owner(record.id)); dependencies.add(dependency.to(record.id));
             enqueue(recordStore.index("owner").getAll(record.id, GRAPH_READ_LIMITS.records + 1), (raw) => {
                 rows(raw, GRAPH_READ_LIMITS.records);
-                for (const value of raw) { const state = recordState(value); if (isLive(state)) { requested.add(state.id); include(state); descend(state); } }
+                for (const value of raw) { const state = readStoredRecord(value); if (isLive(state)) { requested.add(state.id); include(state); descend(state); } }
             });
             enqueue(linkStore.index("to").getAll(record.id, GRAPH_READ_LIMITS.links + 1), includeLinks);
         };
@@ -141,7 +141,7 @@ export function readJourney(database: IDBDatabase, id: UUID): Promise<GraphRead<
             if (requested.size > GRAPH_READ_LIMITS.records) throw new ContractError("The journey reference closure is too large.");
             enqueue(recordStore.get(key), (raw: unknown) => {
                 if (raw === undefined) return;
-                const record = recordState(raw); if (!isLive(record)) return;
+                const record = readStoredRecord(raw); if (!isLive(record)) return;
                 if (key === id && record.kind !== "journey") throw new ContractError("This record is not a journey.");
                 include(record); if (key === id) descend(record);
             });
@@ -157,4 +157,13 @@ export function readJourney(database: IDBDatabase, id: UUID): Promise<GraphRead<
         return { value: Object.freeze({ journey: records.get(id) as Extract<GraphRecord, { kind: "journey" }> | undefined,
             owned: Object.freeze([...scope].filter((key) => key !== id).sort()), records: sorted(records.values(), (item) => item.id), links: sorted(links.values(), (item) => item.key) }), dependencies };
     });
+}
+
+export function readInbox(database: IDBDatabase): Promise<GraphRead<Pick<JourneyGraph, "records" | "links">>> {
+    let records: readonly GraphRecord[] = [];
+    return read(database, (transaction, enqueue) => {
+        enqueue(transaction.objectStore(GRAPH_STORES.records).index("_waiting").getAll(1, GRAPH_READ_LIMITS.records + 1), (raw) => {
+            rows(raw, GRAPH_READ_LIMITS.records); records = sorted(raw.map(readStoredRecord).filter(isLive), (row) => row.id);
+        });
+    }, () => ({ value: { records, links: [] }, dependencies: new Set(KINDS.map(dependency.kind)) }));
 }

@@ -49,94 +49,6 @@
     return value === void 0 ? {} : { [key3]: decode(value) };
   }
 
-  // src/domain/graph/currencies.ts
-  var groups = [
-    [0, "BIF CLP DJF GNF ISK JPY KMF KRW PYG RWF UGX UYI VND VUV XAF XOF XPF"],
-    [2, "AED AFN ALL AMD AOA ARS AUD AWG AZN BAM BBD BDT BMD BND BOB BOV BRL BSD BTN BWP BYN BZD CAD CDF CHE CHF CHW CNY COP COU CRC CUP CVE CZK DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GHS GIP GMD GTQ GYD HKD HNL HTG HUF IDR ILS INR IRR JMD KES KGS KHR KPW KYD KZT LAK LBP LKR LRD LSL MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MXV MYR MZN NAD NGN NIO NOK NPR NZD PAB PEN PGK PHP PKR PLN QAR RON RSD RUB SAR SBD SCR SDG SEK SGD SHP SLE SOS SRD SSP STN SVC SYP SZL THB TJS TMT TOP TRY TTD TWD TZS UAH USD USN UYU UZS VED VES WST XAD XCD XCG YER ZAR ZMW ZWG"],
-    [3, "BHD IQD JOD KWD LYD OMR TND"],
-    [4, "CLF UYW"]
-  ];
-  var CURRENCY_MINOR_UNITS = Object.freeze(Object.fromEntries(
-    groups.flatMap(([digits, codes]) => codes.split(" ").map((code2) => [code2, digits]))
-  ));
-
-  // src/domain/graph/values.ts
-  var DAY_MS = 864e5;
-  function dayMilliseconds(value) {
-    return Date.parse(`${value}T00:00:00.000Z`);
-  }
-  function day(value) {
-    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000")) throw new ContractError("Invalid calendar day.");
-    const milliseconds = dayMilliseconds(value);
-    if (!Number.isFinite(milliseconds) || new Date(milliseconds).toISOString().slice(0, 10) !== value) throw new ContractError("Invalid calendar day.");
-    return value;
-  }
-  function addDays(value, count2) {
-    day(value);
-    if (!Number.isSafeInteger(count2)) throw new ContractError("Invalid calendar-day count.");
-    const result = dayMilliseconds(value) + count2 * DAY_MS;
-    if (!Number.isSafeInteger(result) || result < dayMilliseconds("0001-01-01") || result > dayMilliseconds("9999-12-31")) throw new ContractError("Calendar day is out of range.");
-    return day(new Date(result).toISOString().slice(0, 10));
-  }
-  function daysBetween(from, to) {
-    return (dayMilliseconds(day(to)) - dayMilliseconds(day(from))) / DAY_MS;
-  }
-  function daySpan(value) {
-    const fields = object(value, ["first", "last"]);
-    const first = day(fields["first"]), last = day(fields["last"]);
-    if (last < first) throw new ContractError("The last day precedes the first.");
-    return Object.freeze({ first, last });
-  }
-  function intersectDays(left, right) {
-    const a = daySpan(left), b = daySpan(right);
-    const first = a.first > b.first ? a.first : b.first;
-    const last = a.last < b.last ? a.last : b.last;
-    return first <= last ? daySpan({ first, last }) : void 0;
-  }
-  function position(value) {
-    const fields = object(value, ["latitude", "longitude", "accuracy"]);
-    const latitude = fields["latitude"], longitude = fields["longitude"], accuracy = fields["accuracy"];
-    if (typeof latitude !== "number" || !Number.isFinite(latitude) || Math.abs(latitude) > 90 || typeof longitude !== "number" || !Number.isFinite(longitude) || Math.abs(longitude) > 180 || typeof accuracy !== "number" || !Number.isFinite(accuracy) || accuracy < 0) throw new ContractError("Invalid position.");
-    return Object.freeze({ latitude: latitude === 0 ? 0 : latitude, longitude: longitude === 0 ? 0 : longitude, accuracy: accuracy === 0 ? 0 : accuracy });
-  }
-  function currency(value) {
-    if (typeof value !== "string" || !Object.prototype.hasOwnProperty.call(CURRENCY_MINOR_UNITS, value)) throw new ContractError("Unsupported currency.");
-    return value;
-  }
-  function minorDigits(code2) {
-    const digits = CURRENCY_MINOR_UNITS[currency(code2)];
-    if (digits === void 0) throw new ContractError("Currency precision is unavailable.");
-    return digits;
-  }
-  function amount(value) {
-    const fields = object(value, ["minor", "currency"]);
-    return Object.freeze({ minor: integer(fields["minor"], "amount"), currency: currency(fields["currency"]) });
-  }
-  function amountFromDecimal(decimal2, code2) {
-    const digits = minorDigits(code2);
-    const match = /^(0|[1-9]\d*)(?:\.(\d+))?$/.exec(decimal2);
-    if (!match || (match[2]?.length ?? 0) > digits) throw new ContractError("Use an exact amount in the currency's smallest unit.");
-    const units = `${match[1]}${(match[2] ?? "").padEnd(digits, "0")}`;
-    return amount({ minor: Number(units), currency: code2 });
-  }
-  function amountToDecimal(value) {
-    const checked = amount(value), digits = minorDigits(checked.currency);
-    const units = String(checked.minor).padStart(digits + 1, "0");
-    return digits ? `${units.slice(0, -digits)}.${units.slice(-digits)}` : units;
-  }
-  function moneyValue(value) {
-    const fields = object(value, ["state", "direction", "amount"]);
-    const state = member(fields["state"], ["planned", "done"], "money state");
-    const direction = member(fields["direction"], ["in", "out"], "money direction");
-    if (fields["amount"] === void 0) {
-      if (state === "done") throw new ContractError("A recorded sum needs an amount.");
-      return Object.freeze({ state, direction });
-    }
-    const known = amount(fields["amount"]);
-    if (known.minor === 0) throw new ContractError("A sum must be positive.");
-    return Object.freeze({ state, direction, amount: known });
-  }
-
   // src/domain/graph/identity.ts
   var MAX_CLOCK_WALL = 281474976710655;
   function uuid(value) {
@@ -255,6 +167,199 @@
     return less && more ? "concurrent" : less ? "before" : more ? "after" : "equal";
   }
 
+  // src/domain/graph/record-values.ts
+  var knownZones = /* @__PURE__ */ new Set();
+  function timeZone(value) {
+    if (typeof value !== "string" || value.length > 100 || !/^[A-Za-z][A-Za-z0-9._+-]*(?:\/[A-Za-z0-9._+-]+)*$/.test(value)) throw new ContractError("Invalid named time zone.");
+    if (knownZones.has(value)) return value;
+    try {
+      new Intl.DateTimeFormat("en", { timeZone: value }).format(0);
+    } catch {
+      throw new ContractError("Unknown time zone.");
+    }
+    if (knownZones.size >= 128) knownZones.delete(knownZones.values().next().value);
+    knownZones.add(value);
+    return value;
+  }
+  function recordedInstant(value) {
+    const fields = object(value, ["milliseconds", "zone"]);
+    const milliseconds = integer(fields["milliseconds"], "instant milliseconds", -621355968e5);
+    if (milliseconds > 253402300799999) throw new ContractError("Instant is outside years 0001–9999.");
+    return Object.freeze({ milliseconds, zone: timeZone(fields["zone"]) });
+  }
+  var CARRIED_STATES = ["need", "ready", "packed", "with-me", "packed-for-home", "home"];
+  function carriedState(value) {
+    const fields = object(value, ["state", "previous"]);
+    if (fields["state"] === "lost") return Object.freeze({ state: "lost", previous: member(fields["previous"], CARRIED_STATES, "previous carried state") });
+    if (fields["previous"] !== void 0) throw new ContractError("Only a lost thing retains its previous state.");
+    return Object.freeze({ state: member(fields["state"], CARRIED_STATES, "carried state") });
+  }
+  function count(value) {
+    return integer(value, "count", 1);
+  }
+  function webUrl(value) {
+    if (typeof value !== "string" || value !== value.trim() || value.length > 4096 || /[\u0000-\u0020\u007f]/.test(value)) throw new ContractError("Invalid web link.");
+    let url;
+    try {
+      url = new URL(value);
+    } catch {
+      throw new ContractError("Invalid web link.");
+    }
+    if (!/^https?:\/\//i.test(value) || !["http:", "https:"].includes(url.protocol) || url.username || url.password) throw new ContractError("Use an HTTP or HTTPS link without credentials.");
+    return value;
+  }
+
+  // src/domain/graph/observations.ts
+  var MAX_OBSERVATIONS = 500;
+  function evidence(value, depth = 0) {
+    if (depth > 12) throw new ContractError("Reading evidence is nested too deeply.");
+    if (value === null || typeof value === "boolean") return value;
+    if (typeof value === "number" && Number.isFinite(value)) return value;
+    if (typeof value === "string" && value.length <= 1e4) return value;
+    if (Array.isArray(value)) return list(value, (item) => evidence(item, depth + 1), 100);
+    if (value && typeof value === "object") {
+      const fields = object(value, Object.keys(value));
+      if (Object.keys(fields).length > 100) throw new ContractError("Too many evidence fields.");
+      return Object.freeze(Object.fromEntries(Object.entries(fields).map(([key3, item]) => [text(key3, "evidence field", 100), evidence(item, depth + 1)])));
+    }
+    throw new ContractError("Evidence must be bounded plain JSON.");
+  }
+  var number = (raw) => {
+    if (typeof raw !== "number" || !Number.isFinite(raw)) throw new ContractError("Invalid candidate score.");
+    return raw;
+  };
+  function readingEvidence(value) {
+    const f = object(value, ["utterance", "engine", "engineVersion", "modelVersion", "semanticsVersion", "observedAt", "context", "selected", "candidates", "spans", "offered", "picked", "uncertainty", "sampling", "action", "previous", "observation"]);
+    if (typeof f["utterance"] !== "string" || !f["utterance"].trim() || f["utterance"].length > 1e4) throw new ContractError("Invalid observed utterance.");
+    const utterance = f["utterance"];
+    const u = object(f["uncertainty"], ["scope", "entropy", "margin"]), scope = member(u["scope"], ["unavailable", "kind-only"], "uncertainty scope");
+    if (scope === "unavailable" && (u["entropy"] !== void 0 || u["margin"] !== void 0)) throw new ContractError("Unavailable uncertainty cannot carry scores.");
+    const candidates = list(f["candidates"], (raw) => {
+      const c = object(raw, ["reading", "score", "probability"]), p = c["probability"] === void 0 ? void 0 : number(c["probability"]);
+      if (p !== void 0 && (p < 0 || p > 1 || scope === "unavailable")) throw new ContractError("Invalid candidate probability.");
+      return Object.freeze({ reading: evidence(c["reading"]), ...optional("score", c["score"], number), ...optional("probability", p, number) });
+    }, 20);
+    const spans = list(f["spans"], (raw) => {
+      const s = object(raw, ["start", "end", "field"]), start = integer(s["start"], "span start"), end = integer(s["end"], "span end");
+      if (end <= start || end > utterance.length) throw new ContractError("A span must refer to the original utterance.");
+      return Object.freeze({ start, end, field: text(s["field"], "span field", 100) });
+    }, 200);
+    const result = Object.freeze({
+      utterance,
+      engine: text(f["engine"], "engine", 100),
+      engineVersion: text(f["engineVersion"], "engine version", 100),
+      modelVersion: text(f["modelVersion"], "model version", 200),
+      semanticsVersion: text(f["semanticsVersion"], "semantics version", 100),
+      observedAt: recordedInstant(f["observedAt"]),
+      context: evidence(f["context"]),
+      selected: evidence(f["selected"]),
+      candidates,
+      spans,
+      offered: list(f["offered"], recordId, 100),
+      picked: list(f["picked"], recordId, 100),
+      uncertainty: Object.freeze({ scope, ...optional("entropy", u["entropy"], number), ...optional("margin", u["margin"], number) }),
+      sampling: member(f["sampling"], ["all-committed-v1", "explicit-feedback-v1"], "sampling policy"),
+      action: member(f["action"], ["kept", "changed-kind", "changed-reading", "changed-record", "undo", "merge"], "feedback action"),
+      ...optional("previous", f["previous"], evidence),
+      ...optional("observation", f["observation"], recordId)
+    });
+    if ((result.uncertainty.entropy ?? 0) < 0 || (result.uncertainty.margin ?? 0) < 0 || JSON.stringify(result).length > 64e3) throw new ContractError("Invalid evidence size or uncertainty.");
+    return result;
+  }
+  function observationEvent(raw) {
+    const f = object(raw, ["id", "type", "schema", "stamp", "evidence"]);
+    if (f["type"] !== "observation" || f["schema"] !== 1) throw new ContractError("Unsupported observation event.");
+    return Object.freeze({ id: recordId(f["id"]), type: "observation", schema: 1, stamp: changeStamp(f["stamp"]), evidence: readingEvidence(f["evidence"]) });
+  }
+
+  // src/domain/graph/currencies.ts
+  var groups = [
+    [0, "BIF CLP DJF GNF ISK JPY KMF KRW PYG RWF UGX UYI VND VUV XAF XOF XPF"],
+    [2, "AED AFN ALL AMD AOA ARS AUD AWG AZN BAM BBD BDT BMD BND BOB BOV BRL BSD BTN BWP BYN BZD CAD CDF CHE CHF CHW CNY COP COU CRC CUP CVE CZK DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GHS GIP GMD GTQ GYD HKD HNL HTG HUF IDR ILS INR IRR JMD KES KGS KHR KPW KYD KZT LAK LBP LKR LRD LSL MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MXV MYR MZN NAD NGN NIO NOK NPR NZD PAB PEN PGK PHP PKR PLN QAR RON RSD RUB SAR SBD SCR SDG SEK SGD SHP SLE SOS SRD SSP STN SVC SYP SZL THB TJS TMT TOP TRY TTD TWD TZS UAH USD USN UYU UZS VED VES WST XAD XCD XCG YER ZAR ZMW ZWG"],
+    [3, "BHD IQD JOD KWD LYD OMR TND"],
+    [4, "CLF UYW"]
+  ];
+  var CURRENCY_MINOR_UNITS = Object.freeze(Object.fromEntries(
+    groups.flatMap(([digits, codes]) => codes.split(" ").map((code2) => [code2, digits]))
+  ));
+
+  // src/domain/graph/values.ts
+  var DAY_MS = 864e5;
+  function dayMilliseconds(value) {
+    return Date.parse(`${value}T00:00:00.000Z`);
+  }
+  function day(value) {
+    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000")) throw new ContractError("Invalid calendar day.");
+    const milliseconds = dayMilliseconds(value);
+    if (!Number.isFinite(milliseconds) || new Date(milliseconds).toISOString().slice(0, 10) !== value) throw new ContractError("Invalid calendar day.");
+    return value;
+  }
+  function addDays(value, count2) {
+    day(value);
+    if (!Number.isSafeInteger(count2)) throw new ContractError("Invalid calendar-day count.");
+    const result = dayMilliseconds(value) + count2 * DAY_MS;
+    if (!Number.isSafeInteger(result) || result < dayMilliseconds("0001-01-01") || result > dayMilliseconds("9999-12-31")) throw new ContractError("Calendar day is out of range.");
+    return day(new Date(result).toISOString().slice(0, 10));
+  }
+  function daysBetween(from, to) {
+    return (dayMilliseconds(day(to)) - dayMilliseconds(day(from))) / DAY_MS;
+  }
+  function daySpan(value) {
+    const fields = object(value, ["first", "last"]);
+    const first = day(fields["first"]), last = day(fields["last"]);
+    if (last < first) throw new ContractError("The last day precedes the first.");
+    return Object.freeze({ first, last });
+  }
+  function intersectDays(left, right) {
+    const a = daySpan(left), b = daySpan(right);
+    const first = a.first > b.first ? a.first : b.first;
+    const last = a.last < b.last ? a.last : b.last;
+    return first <= last ? daySpan({ first, last }) : void 0;
+  }
+  function position(value) {
+    const fields = object(value, ["latitude", "longitude", "accuracy"]);
+    const latitude = fields["latitude"], longitude = fields["longitude"], accuracy = fields["accuracy"];
+    if (typeof latitude !== "number" || !Number.isFinite(latitude) || Math.abs(latitude) > 90 || typeof longitude !== "number" || !Number.isFinite(longitude) || Math.abs(longitude) > 180 || typeof accuracy !== "number" || !Number.isFinite(accuracy) || accuracy < 0) throw new ContractError("Invalid position.");
+    return Object.freeze({ latitude: latitude === 0 ? 0 : latitude, longitude: longitude === 0 ? 0 : longitude, accuracy: accuracy === 0 ? 0 : accuracy });
+  }
+  function currency(value) {
+    if (typeof value !== "string" || !Object.prototype.hasOwnProperty.call(CURRENCY_MINOR_UNITS, value)) throw new ContractError("Unsupported currency.");
+    return value;
+  }
+  function minorDigits(code2) {
+    const digits = CURRENCY_MINOR_UNITS[currency(code2)];
+    if (digits === void 0) throw new ContractError("Currency precision is unavailable.");
+    return digits;
+  }
+  function amount(value) {
+    const fields = object(value, ["minor", "currency"]);
+    return Object.freeze({ minor: integer(fields["minor"], "amount"), currency: currency(fields["currency"]) });
+  }
+  function amountFromDecimal(decimal2, code2) {
+    const digits = minorDigits(code2);
+    const match = /^(0|[1-9]\d*)(?:\.(\d+))?$/.exec(decimal2);
+    if (!match || (match[2]?.length ?? 0) > digits) throw new ContractError("Use an exact amount in the currency's smallest unit.");
+    const units = `${match[1]}${(match[2] ?? "").padEnd(digits, "0")}`;
+    return amount({ minor: Number(units), currency: code2 });
+  }
+  function amountToDecimal(value) {
+    const checked = amount(value), digits = minorDigits(checked.currency);
+    const units = String(checked.minor).padStart(digits + 1, "0");
+    return digits ? `${units.slice(0, -digits)}.${units.slice(-digits)}` : units;
+  }
+  function moneyValue(value) {
+    const fields = object(value, ["state", "direction", "amount"]);
+    const state = member(fields["state"], ["planned", "done"], "money state");
+    const direction = member(fields["direction"], ["in", "out"], "money direction");
+    if (fields["amount"] === void 0) {
+      if (state === "done") throw new ContractError("A recorded sum needs an amount.");
+      return Object.freeze({ state, direction });
+    }
+    const known = amount(fields["amount"]);
+    if (known.minor === 0) throw new ContractError("A sum must be positive.");
+    return Object.freeze({ state, direction, amount: known });
+  }
+
   // src/domain/graph/money.ts
   function exact(value) {
     const result = Number(value);
@@ -315,48 +420,6 @@
       return total + BigInt(limit.minor);
     }, 0n);
     return Object.freeze({ currency: currency(home), minor: exact(minor) });
-  }
-
-  // src/domain/graph/record-values.ts
-  var knownZones = /* @__PURE__ */ new Set();
-  function timeZone(value) {
-    if (typeof value !== "string" || value.length > 100 || !/^[A-Za-z][A-Za-z0-9._+-]*(?:\/[A-Za-z0-9._+-]+)*$/.test(value)) throw new ContractError("Invalid named time zone.");
-    if (knownZones.has(value)) return value;
-    try {
-      new Intl.DateTimeFormat("en", { timeZone: value }).format(0);
-    } catch {
-      throw new ContractError("Unknown time zone.");
-    }
-    if (knownZones.size >= 128) knownZones.delete(knownZones.values().next().value);
-    knownZones.add(value);
-    return value;
-  }
-  function recordedInstant(value) {
-    const fields = object(value, ["milliseconds", "zone"]);
-    const milliseconds = integer(fields["milliseconds"], "instant milliseconds", -621355968e5);
-    if (milliseconds > 253402300799999) throw new ContractError("Instant is outside years 0001–9999.");
-    return Object.freeze({ milliseconds, zone: timeZone(fields["zone"]) });
-  }
-  var CARRIED_STATES = ["need", "ready", "packed", "with-me", "packed-for-home", "home"];
-  function carriedState(value) {
-    const fields = object(value, ["state", "previous"]);
-    if (fields["state"] === "lost") return Object.freeze({ state: "lost", previous: member(fields["previous"], CARRIED_STATES, "previous carried state") });
-    if (fields["previous"] !== void 0) throw new ContractError("Only a lost thing retains its previous state.");
-    return Object.freeze({ state: member(fields["state"], CARRIED_STATES, "carried state") });
-  }
-  function count(value) {
-    return integer(value, "count", 1);
-  }
-  function webUrl(value) {
-    if (typeof value !== "string" || value !== value.trim() || value.length > 4096 || /[\u0000-\u0020\u007f]/.test(value)) throw new ContractError("Invalid web link.");
-    let url;
-    try {
-      url = new URL(value);
-    } catch {
-      throw new ContractError("Invalid web link.");
-    }
-    if (!/^https?:\/\//i.test(value) || !["http:", "https:"].includes(url.protocol) || url.username || url.password) throw new ContractError("Use an HTTP or HTTPS link without credentials.");
-    return value;
   }
 
   // src/domain/graph/time.ts
@@ -1326,11 +1389,26 @@
   }
   function graphSnapshot(value) {
     const fields = object(value, ["records", "links", "settings", "events"]);
-    const records2 = list(fields["records"], recordState, 1e5), links = list(fields["links"], storedLink, 5e5), settings2 = list(fields["settings"], graphSetting, SETTING_KEYS.length), events = list(fields["events"], changeEvent, 2e4);
+    const records2 = list(fields["records"], recordState, 1e5), links = list(fields["links"], storedLink, 5e5), settings2 = list(fields["settings"], graphSetting, SETTING_KEYS.length), events = list(fields["events"], graphEvent, 2e4);
+    if (events.filter((event) => !isChange(event)).length > MAX_OBSERVATIONS) throw new ContractError("Too many reading observations.");
     distinct(records2.map((item) => item.id));
     distinct(links.map((item) => item.key));
     distinct(settings2.map((item) => item.key));
     distinct(events.map((item) => item.id));
+    const observations = new Map(events.filter((event) => !isChange(event)).map((event) => [event.id, event]));
+    const checked = /* @__PURE__ */ new Set();
+    for (const event of observations.values()) {
+      const path = /* @__PURE__ */ new Set();
+      let id2 = event.id;
+      while (id2 !== void 0 && !checked.has(id2)) {
+        if (path.has(id2)) throw new ContractError("Reading feedback cannot form a cycle.");
+        const source2 = observations.get(id2);
+        if (!source2) throw new ContractError("Reading feedback needs its retained source observation.");
+        path.add(id2);
+        id2 = source2.evidence.observation;
+      }
+      for (const key3 of path) checked.add(key3);
+    }
     const live = records2.filter(isLive), byId = new Map(live.map((item) => [item.id, item]));
     for (const link2 of links.filter((item) => !item.deleted)) {
       const source2 = byId.get(link2.from);
@@ -1340,11 +1418,280 @@
     const ordered = (items, key3) => Object.freeze([...items].sort((a, b) => key3(a) < key3(b) ? -1 : key3(a) > key3(b) ? 1 : 0));
     return Object.freeze({ records: ordered(records2, (item) => item.id), links: ordered(links, (item) => item.key), settings: ordered(settings2, (item) => item.key), events: ordered(events, (item) => item.id) });
   }
+  var isChange = (event) => !("type" in event);
+  function graphEvent(value) {
+    return value && typeof value === "object" && Object.getOwnPropertyDescriptor(value, "type")?.value === "observation" ? observationEvent(value) : changeEvent(value);
+  }
+
+  // src/domain/graph/actions.ts
+  var StaleGraphAction = class extends ContractError {
+    constructor() {
+      super("This record changed since it was read. Read it again before saving.");
+      this.name = "StaleGraphAction";
+    }
+  };
+  var same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  var node2 = (record) => record.kind === "carried" ? { id: record.id, kind: record.kind, owner: record.owner, thing: record.data.thing } : { id: record.id, kind: record.kind, ...optional("owner", record.owner, recordId) };
+  var arrays = (value, decode) => value === void 0 ? [] : list(value, decode, 1e3);
+  function detachGraphAction(value, depth = 0) {
+    if (depth > 32) throw new ContractError("The action is nested too deeply.");
+    if (value === null || typeof value === "string" || typeof value === "boolean" || typeof value === "number" || value === void 0) return value;
+    if (typeof value !== "object") throw new ContractError("An action contains unsupported data.");
+    if (Array.isArray(value)) {
+      if (Object.getPrototypeOf(value) !== Array.prototype || Reflect.ownKeys(value).length !== value.length + 1) throw new ContractError("An action array must be dense plain data.");
+      return Object.freeze(Array.from({ length: value.length }, (_, index) => {
+        const field = Object.getOwnPropertyDescriptor(value, String(index));
+        if (!field || !("value" in field) || !field.enumerable) throw new ContractError("An action array must contain values.");
+        return detachGraphAction(field.value, depth + 1);
+      }));
+    }
+    const fields = object(value, Object.keys(value));
+    return Object.freeze(Object.fromEntries(Object.entries(fields).map(([key3, raw]) => [key3, detachGraphAction(raw, depth + 1)])));
+  }
+  function stateMove(before, after, transition2, retype) {
+    if (before.kind !== after.kind) {
+      if (before.kind === "trail" || after.kind === "trail") throw new ContractError("Trail observations cannot be retyped.");
+      if (!retype) throw new ContractError("Changing kind requires an explicit retype action.");
+      return;
+    }
+    if (retype) throw new ContractError("A retype action must change kind.");
+    if (before.kind === "journey" && after.kind === "journey" && before.data.currency !== after.data.currency && before.data.rates.length) {
+      throw new ContractError("Clear this journey's exchange rates before changing its home currency.");
+    }
+    if (before.kind === "carried" && after.kind === "carried" && !same(before.data.condition, after.data.condition)) {
+      if (!transition2) throw new ContractError("Packing state changes require an explicit transition.");
+      const from = before.data.condition, to = after.data.condition;
+      if (from.state === "lost" ? to.state !== from.previous : to.state === "lost" && to.previous !== from.state) throw new ContractError("Losing retains the previous state; finding restores it.");
+    }
+    if (before.kind === "trail" && after.kind === "trail") {
+      const old = before.data, next = after.data;
+      if (before.owner !== after.owner || old.day !== next.day || old.part !== next.part) throw new ContractError("A trail keeps its journey and day identity.");
+      const previous = unpackTrail(old.day, old.points), points = unpackTrail(next.day, next.points);
+      if (transition2) {
+        if (next.points !== "" || next.forgottenThrough === void 0 || next.forgottenThrough < Math.max(old.forgottenThrough ?? -Infinity, ...previous.map((point) => point.milliseconds))) throw new ContractError("Forgetting must erase the entire chunk and retain its boundary.");
+      } else if (next.forgottenThrough !== old.forgottenThrough || !same(points.slice(0, previous.length), previous)) throw new ContractError("Trail points can only be appended.");
+    }
+    if (before.kind === "moment" && after.kind === "moment" && !same([before.data.nominal, before.data.nominalIntent], [after.data.nominal, after.data.nominalIntent])) throw new ContractError("A kept moment retains its nominal identity.");
+    if (before.kind === "intent" && after.kind === "intent" && !same(before.data.status, after.data.status)) {
+      if (!transition2) throw new ContractError("Intent state changes require an explicit transition.");
+      if (before.data.status.state !== "open" && after.data.status.state !== "open") throw new ContractError("Reopen an intent before completing or cancelling it again.");
+    }
+    if (before.kind === "money" && after.kind === "money" && before.data.value.state !== after.data.value.state && !transition2) throw new ContractError("Payment state changes require an explicit transition.");
+  }
+  function planGraphAction(input, value, context2) {
+    const before = graphSnapshot(input), fields = object(value, ["expect", "put", "remove", "putLinks", "removeLinks", "transitions", "retypes", "settings"]);
+    const actor = provenance(context2.actor), at = recordedInstant(context2.at);
+    if (actor.device !== context2.stamp.device) throw new ContractError("The action actor differs from its clock.");
+    if (before.events.some((entry) => entry.id === context2.id)) throw new ContractError("An action id cannot be reused.");
+    const all = new Map(before.records.map((item) => [item.id, item])), live = before.records.filter(isLive);
+    const expectations = /* @__PURE__ */ new Map();
+    for (const raw of arrays(fields["expect"], (raw2) => object(raw2, ["id", "revision"]))) {
+      const id2 = recordId(raw["id"]), expected = raw["revision"] === null ? null : revision(raw["revision"]);
+      if (expectations.has(id2)) throw new ContractError("Duplicate action precondition.");
+      const current2 = all.get(id2);
+      if (expected === null ? current2 !== void 0 : !current2 || revisionRelation(current2.revision, expected) !== "equal") throw new StaleGraphAction();
+      expectations.set(id2, expected);
+    }
+    const requireExpected = (id2) => {
+      if (!expectations.has(recordId(id2))) throw new ContractError("Every explicitly changed record needs a read precondition.");
+    };
+    const transitions = new Set(arrays(fields["transitions"], recordId)), retypes = new Set(arrays(fields["retypes"], recordId));
+    const puts = arrays(fields["put"], (raw) => {
+      const draft2 = object(raw, ["id", "kind", "owner", "inbox", "data"]), id2 = recordId(draft2["id"]), previous = all.get(id2);
+      requireExpected(id2);
+      if (previous && !isLive(previous)) throw new ContractError("A deleted identity cannot be reused.");
+      if (typeof draft2["kind"] !== "string" || !Object.prototype.hasOwnProperty.call(RECORD_CODECS, draft2["kind"])) throw new ContractError("Unsupported record kind.");
+      const kind = draft2["kind"];
+      const next = graphRecord({
+        ...draft2,
+        schema: 1,
+        version: RECORD_CODECS[kind].version,
+        createdAt: previous?.createdAt ?? at,
+        provenance: previous?.provenance ?? actor,
+        stamp: context2.stamp,
+        revision: advanceRevision(previous?.revision ?? [], actor.device),
+        inbox: boolean(draft2["inbox"])
+      });
+      if (previous) stateMove(previous, next, transitions.has(id2), retypes.has(id2));
+      else if (transitions.has(id2) || retypes.has(id2)) throw new ContractError("A new record has no state to transition or retype.");
+      return next;
+    });
+    const putIds = new Set(puts.map((item) => item.id));
+    for (const id2 of [...transitions, ...retypes]) if (!putIds.has(id2)) throw new ContractError("A transition or retype must supply its resulting record.");
+    const removes = arrays(fields["remove"], recordId);
+    if (new Set(removes).size !== removes.length) throw new ContractError("Duplicate deletion.");
+    for (const id2 of removes) {
+      requireExpected(id2);
+      if (!all.has(id2) || !isLive(all.get(id2))) throw new ContractError("Only a live record can be deleted.");
+    }
+    const putLinks = arrays(fields["putLinks"], (value2) => {
+      const fields2 = object(value2, ["from", "role", "to", "suggested"]);
+      return {
+        ...edge({ from: fields2["from"], role: fields2["role"], to: fields2["to"] }),
+        ...fields2["suggested"] === void 0 ? {} : { suggested: boolean(fields2["suggested"]) }
+      };
+    }), removeLinks = arrays(fields["removeLinks"], edge);
+    for (const link2 of [...putLinks, ...removeLinks]) requireExpected(link2.from);
+    const existingLinks = before.links.filter((item) => !item.deleted).map(({ from, role, to }) => ({ from, role, to }));
+    const topology2 = editTopology({ nodes: live.map(node2), links: existingLinks }, { putNodes: puts.map(node2), removeNodes: removes, putLinks: putLinks.map(({ from, role, to }) => ({ from, role, to })), removeLinks });
+    const finalIds = new Set(topology2.nodes.map((item) => item.id));
+    const values = new Map(live.map((item) => [item.id, item]));
+    for (const item of puts) values.set(item.id, item);
+    for (const id2 of values.keys()) if (!finalIds.has(id2)) values.delete(id2);
+    const checked = recordGraph({ records: [...values.values()], links: topology2.links });
+    const sourcesChanged = /* @__PURE__ */ new Set(), links = new Map(before.links.map((item) => [item.key, item]));
+    const finalLinks = new Map(checked.links.map((item) => [linkKey(item, values.get(recordId(item.from))), item]));
+    const proposedLinks = new Map(putLinks.map((item) => [linkKey(item, values.get(recordId(item.from))), item]));
+    for (const [key3, previous] of links) {
+      if (!previous.deleted && !finalLinks.has(key3)) {
+        links.set(key3, storedLink({ ...previous, deleted: true, stamp: context2.stamp, revision: advanceRevision(previous.revision, actor.device) }));
+        sourcesChanged.add(previous.from);
+      }
+    }
+    for (const [key3, item] of finalLinks) {
+      const previous = links.get(key3);
+      const proposed = proposedLinks.get(key3);
+      const suggested = proposed ? proposed.suggested === true : previous?.suggested === true;
+      if (previous && !previous.deleted && previous.to === item.to && previous.suggested === true === suggested) continue;
+      links.set(key3, storedLink({ ...item, key: key3, deleted: false, stamp: context2.stamp, revision: advanceRevision(previous?.revision ?? [], actor.device), provenance: actor, ...suggested ? { suggested: true } : {} }));
+      sourcesChanged.add(item.from);
+    }
+    const records2 = new Map(all);
+    for (const previous of live) {
+      if (!finalIds.has(previous.id)) records2.set(previous.id, recordState({ id: previous.id, deleted: true, stamp: context2.stamp, revision: advanceRevision(previous.revision, actor.device) }));
+    }
+    for (const item of checked.records) {
+      const previous = all.get(item.id);
+      const changed2 = !previous || !isLive(previous) || !same([previous.kind, previous.owner, previous.inbox, previous.data], [item.kind, item.owner, item.inbox, item.data]);
+      if (changed2 || sourcesChanged.has(item.id)) records2.set(item.id, graphRecord({ ...item, stamp: context2.stamp, revision: advanceRevision(previous?.revision ?? [], actor.device) }));
+    }
+    const settings2 = new Map(before.settings.map((item) => [item.key, item])), settingKeys = /* @__PURE__ */ new Set();
+    for (const raw of arrays(fields["settings"], (raw2) => object(raw2, ["key", "value", "expected"]))) {
+      const candidate = graphSetting({ key: raw["key"], value: raw["value"], stamp: context2.stamp, revision: advanceRevision([], actor.device) });
+      if (settingKeys.has(candidate.key)) throw new ContractError("Duplicate setting change.");
+      settingKeys.add(candidate.key);
+      const previous = settings2.get(candidate.key), expected = raw["expected"] === null ? null : revision(raw["expected"]);
+      if (expected === null ? previous !== void 0 : !previous || revisionRelation(previous.revision, expected) !== "equal") throw new StaleGraphAction();
+      if (previous?.value !== candidate.value) settings2.set(candidate.key, graphSetting({ ...candidate, revision: advanceRevision(previous?.revision ?? [], actor.device) }));
+    }
+    return finish(before, [...records2.values()], [...links.values()], [...settings2.values()], context2);
+  }
+  function finish(before, records2, links, settings2, context2) {
+    const diff = (old, next, key3) => {
+      const byKey = new Map(old.map((item) => [key3(item), item]));
+      return next.filter((item) => !same(item, byKey.get(key3(item)))).map((after) => ({ before: byKey.get(key3(after)) ?? null, after }));
+    };
+    const changes = { records: diff(before.records, records2, (item) => item.id), links: diff(before.links, links, (item) => item.key), settings: diff(before.settings, settings2, (item) => item.key) };
+    if (!changes.records.length && !changes.links.length && !changes.settings.length) return Object.freeze({ snapshot: before });
+    const event = changeEvent({ id: context2.id, schema: 1, stamp: context2.stamp, actor: context2.actor, ...changes });
+    return Object.freeze({ snapshot: graphSnapshot({ records: records2, links, settings: settings2, events: [...before.events, event] }), event });
+  }
+  function planGraphUndo(input, eventId, context2) {
+    const before = graphSnapshot(input), original = before.events.find((event) => event.id === recordId(eventId));
+    if (!original || !isChange(original)) throw new ContractError("This change is no longer available to undo.");
+    if (before.events.some((event) => event.id === context2.id)) throw new ContractError("An action id cannot be reused.");
+    const records2 = new Map(before.records.map((item) => [item.id, item])), links = new Map(before.links.map((item) => [item.key, item])), settings2 = new Map(before.settings.map((item) => [item.key, item]));
+    for (const delta of original.records) {
+      const current2 = records2.get(delta.after.id);
+      if (!same(current2, delta.after)) throw new StaleGraphAction();
+      const target = delta.before ?? { id: delta.after.id, deleted: true };
+      records2.set(delta.after.id, recordState({ ...target, stamp: context2.stamp, revision: advanceRevision(current2.revision, context2.actor.device) }));
+    }
+    for (const delta of original.links) {
+      const current2 = links.get(delta.after.key);
+      if (!same(current2, delta.after)) throw new StaleGraphAction();
+      links.set(delta.after.key, storedLink({ ...delta.before ?? { ...delta.after, deleted: true }, stamp: context2.stamp, revision: advanceRevision(current2.revision, context2.actor.device) }));
+    }
+    for (const delta of original.settings) {
+      const current2 = settings2.get(delta.after.key);
+      if (!same(current2, delta.after)) throw new StaleGraphAction();
+      settings2.set(delta.after.key, graphSetting({ ...delta.before ?? { ...delta.after, value: DEFAULT_SETTINGS[delta.after.key] }, stamp: context2.stamp, revision: advanceRevision(current2.revision, context2.actor.device) }));
+    }
+    return finish(before, [...records2.values()], [...links.values()], [...settings2.values()], context2);
+  }
+  function planGraphBatch(input, undos, action, context2) {
+    if (undos.length > 1e3 || new Set(undos).size !== undos.length) throw new ContractError("Invalid undo batch.");
+    let current2 = input;
+    for (const id2 of undos) {
+      const next2 = planGraphUndo(current2, id2, context2);
+      current2 = { ...next2.snapshot, events: input.events };
+    }
+    const next = planGraphAction(current2, action ?? {}, context2);
+    return finish(input, next.snapshot.records, next.snapshot.links, next.snapshot.settings, context2);
+  }
 
   // src/domain/graph/moments.ts
   async function checkMomentIdentity(value) {
     const data = momentData(value.data);
     if (data.nominal && data.nominalIntent && await occurrenceId(data.nominalIntent, data.nominal) !== recordId(value.id)) throw new ContractError("The kept occurrence has an invalid semantic identity.");
+  }
+
+  // src/data/memories.ts
+  var MemoryRepository = class {
+    constructor(database) {
+      this.database = database;
+    }
+    async saveNote(input) {
+      const checked = detachGraphAction(input);
+      return this.save("note", checked, checked);
+    }
+    async saveMoment(data, input = {}) {
+      return this.save("moment", momentData(data), detachGraphAction(input));
+    }
+    async save(kind, data, input) {
+      const id2 = input.id ? recordId(input.id) : uuid7();
+      if (kind === "moment") await checkMomentIdentity({ id: id2, data });
+      const result = await this.database.graph.editFeatures((snapshot) => {
+        const old = snapshot.records.find((row) => row.id === id2 && isLive(row));
+        if (old && (!isLive(old) || old.kind !== kind)) throw new ContractError("This memory changed kind.");
+        let payload;
+        if (kind === "note") {
+          const note = data, previous = old && isLive(old) && old.kind === "note" ? old.data : void 0;
+          const now2 = { milliseconds: Date.now(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone };
+          const wrote = !previous || previous.text !== note.text.trim();
+          payload = noteData({
+            type: note.type ?? previous?.type ?? "note",
+            text: note.text,
+            pinned: note.pinned ?? previous?.pinned ?? false,
+            importantUntil: note.importantUntil === null ? void 0 : note.importantUntil ?? previous?.importantUntil,
+            sessions: writingSessions([...previous?.sessions ?? [], ...wrote ? [note.writing ?? { first: now2, last: now2 }] : []])
+          });
+        } else payload = momentData(data);
+        const owner = input.owner === void 0 && old && isLive(old) ? old.owner : input.owner;
+        if (kind === "note" && payload.type === "final-reflection" && owner && snapshot.records.some((row) => isLive(row) && row.id !== id2 && row.kind === "note" && row.owner === owner && row.data.type === "final-reflection")) throw new ContractError("This journey already has a final reflection. Reopen it before saving.");
+        const putLinks = Object.entries(input.links ?? {}).flatMap(([role, ids]) => ids.map((to) => ({ from: id2, role, to: recordId(to) })));
+        const removeLinks = snapshot.links.filter((link2) => !link2.deleted && link2.from === id2 && input.links?.[link2.role] !== void 0 && !input.links[link2.role].includes(link2.to)).map(({ from, role, to }) => ({ from, role, to }));
+        return { action: { expect: [{ id: id2, revision: input.revision ?? null }], put: [{ id: id2, kind, data: payload, inbox: input.inbox ?? (old && isLive(old) ? old.inbox : false), ...owner ? { owner: recordId(owner) } : {} }], putLinks, removeLinks }, writes: [] };
+      });
+      return { record: result.snapshot.records.find((row) => row.id === id2 && isLive(row)), eventId: result.event?.id };
+    }
+    undo(id2) {
+      return this.database.graph.undo(id2);
+    }
+  };
+
+  // src/data/observations-model.ts
+  var captureKinds = ["thing", "expense", "event", "task", "note", "rhythm", "person", "journey", "document"];
+  var kindOf = (value) => value && typeof value === "object" && "kind" in value && captureKinds.includes(value.kind) ? value.kind : void 0;
+  function projectCorrections(events) {
+    return events.filter((event) => !isChange(event)).flatMap((event) => {
+      const kind = kindOf(event.evidence.selected), guessed = kindOf(event.evidence.previous);
+      if (event.evidence.action !== "changed-kind" || !kind || !guessed || kind === guessed) return [];
+      return [{ id: event.id, text: event.evidence.utterance, kind, guessed, createdAt: new Date(event.evidence.observedAt.milliseconds).toISOString() }];
+    });
+  }
+  function retainObservations(events) {
+    const observations = events.filter((event) => !isChange(event)).sort((a, b) => a.stamp.wall - b.stamp.wall || a.stamp.counter - b.stamp.counter || a.id.localeCompare(b.id));
+    const removed = new Set(observations.slice(0, Math.max(0, observations.length - MAX_OBSERVATIONS)).map((row) => row.id));
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (const row of observations) if (row.evidence.observation && removed.has(row.evidence.observation) && !removed.has(row.id)) {
+        removed.add(row.id);
+        grew = true;
+      }
+    }
+    return { events: Object.freeze(events.filter((event) => !removed.has(event.id))), removed };
   }
 
   // src/domain/storage.ts
@@ -1404,17 +1751,179 @@
     for (const name3 of GRAPH_STORE_NAMES) {
       const keyPath = name3 === GRAPH_STORES.settings || name3 === GRAPH_STORES.links ? "key" : "id";
       const store = database.objectStoreNames.contains(name3) ? transaction.objectStore(name3) : database.createObjectStore(name3, { keyPath });
-      const paths = name3 === GRAPH_STORES.records ? ["kind", "owner"] : name3 === GRAPH_STORES.links ? ["from", "to", "role"] : name3 === GRAPH_STORES.events ? ["stamp.wall"] : [];
+      const paths = name3 === GRAPH_STORES.records ? ["kind", "owner", "_waiting"] : name3 === GRAPH_STORES.links ? ["from", "to", "role"] : name3 === GRAPH_STORES.events ? ["stamp.wall", "type", "evidence.observation"] : [];
       const pairs = name3 === GRAPH_STORES.records ? [["ownerKind", ["owner", "kind"]]] : name3 === GRAPH_STORES.links ? [["fromRole", ["from", "role"]], ["toRole", ["to", "role"]]] : [];
       for (const [index, path] of pairs) if (!store.indexNames.contains(index)) store.createIndex(index, [...path]);
       for (const path of paths) if (!store.indexNames.contains(path)) store.createIndex(path, path);
     }
   }
+  function storedRecord(row) {
+    return { ...row, _waiting: isLive(row) && row.inbox ? 1 : 0 };
+  }
+  function readStoredRecord(raw) {
+    if (!raw || typeof raw !== "object") return recordState(raw);
+    const fields = object(raw, [...Object.keys(raw), "_waiting"]);
+    const { _waiting, ...value } = fields;
+    const row = recordState(value);
+    if (_waiting !== void 0 && _waiting !== (isLive(row) && row.inbox ? 1 : 0)) throw new ContractError("Invalid inbox index key.");
+    return row;
+  }
+
+  // src/data/observations.ts
+  var ObservationRepository = class {
+    constructor(database) {
+      this.database = database;
+    }
+    async list() {
+      return snapshotTransaction(await this.database.open(), [GRAPH_STORES.events], "readonly", (rows3) => rows3[GRAPH_STORES.events].map(graphEvent).filter((event) => !isChange(event)), { [GRAPH_STORES.events]: { index: "type", key: "observation" } });
+    }
+    async lease() {
+      return snapshotTransaction(await this.database.open(), [GRAPH_STORES.settings], "readonly", (rows3) => {
+        const local = installationFromRows(rows3), setting = rows3[GRAPH_STORES.settings].find((row) => row && typeof row === "object" && "key" in row && row.key === "learning");
+        const consent = setting === void 0 ? void 0 : graphSetting(setting);
+        return local && consent?.value === "on" ? Object.freeze({ device: local.device, erasure: local.erasure ?? 0, consent: consent.revision }) : void 0;
+      });
+    }
+    async append(input, lease) {
+      const evidence2 = readingEvidence(input), id2 = uuid7(), freshDevice = uuid7();
+      let changed2 = false;
+      return withGraphLock(async () => {
+        const result = await snapshotTransaction(await this.database.open(), [GRAPH_STORES.events, GRAPH_STORES.settings], "readwrite", (rows3, tx) => {
+          const settings2 = rows3[GRAPH_STORES.settings].filter((row) => !(row && typeof row === "object" && "key" in row && row.key === STORAGE.installation)).map(graphSetting);
+          const consent = settings2.find((row) => row.key === "learning"), current2 = installationFromRows(rows3);
+          if (consent?.value !== "on" || current2?.device !== lease.device || (current2.erasure ?? 0) !== lease.erasure || JSON.stringify(consent.revision) !== JSON.stringify(lease.consent)) return void 0;
+          const events = rows3[GRAPH_STORES.events].map(graphEvent), observations = events.filter((event2) => !isChange(event2)).sort((a, b) => a.id.localeCompare(b.id));
+          if (evidence2.observation && !observations.some((row) => row.id === evidence2.observation)) throw new ContractError("The reading evidence has already been forgotten.");
+          const local = installationFromRows(rows3) ?? installation({ key: STORAGE.installation, device: freshDevice, generation: 0 });
+          const stamp = tickClock(local.device, Date.now(), local.clock), event = observationEvent({ id: id2, type: "observation", schema: 1, stamp, evidence: evidence2 });
+          const store = tx.objectStore(GRAPH_STORES.events);
+          store.add(event);
+          changed2 = true;
+          const { removed } = retainObservations([...events, event]);
+          for (const key3 of removed) store.delete(key3);
+          tx.objectStore(GRAPH_STORES.settings).put(installation({ ...local, clock: stamp, generation: local.generation + 1 }));
+          return removed.has(event.id) ? void 0 : event;
+        }, { [GRAPH_STORES.events]: { index: "type", key: "observation" } });
+        if (changed2) this.database.observationsCommitted();
+        return result;
+      });
+    }
+    async forget(ids) {
+      await withGraphLock(async () => {
+        await snapshotTransaction(await this.database.open(), [GRAPH_STORES.events, GRAPH_STORES.settings], "readwrite", (rows3, tx) => {
+          const observations = rows3[GRAPH_STORES.events].map(graphEvent).filter((event) => !isChange(event));
+          const removed = new Set(ids ?? observations.map((event) => event.id));
+          let grew = true;
+          while (grew) {
+            grew = false;
+            for (const row of observations) if (row.evidence.observation && removed.has(row.evidence.observation) && !removed.has(row.id)) {
+              removed.add(row.id);
+              grew = true;
+            }
+          }
+          for (const event of observations) if (removed.has(event.id)) tx.objectStore(GRAPH_STORES.events).delete(event.id);
+          const local = installationFromRows(rows3);
+          if (local) tx.objectStore(GRAPH_STORES.settings).put(installation({ ...local, generation: local.generation + 1, erasure: (local.erasure ?? 0) + 1 }));
+        }, { [GRAPH_STORES.events]: { index: "type", key: "observation" } });
+        this.database.observationsCommitted();
+      });
+    }
+  };
+
+  // src/data/memory-model.ts
+  var MEMORY_COLLECTIONS = ["journalEntries", "placeVisits", "inboxItems"];
+  var as = (value) => value;
+  var iso = (milliseconds) => new Date(milliseconds).toISOString();
+  var optional2 = (key3, value) => value === void 0 ? {} : { [key3]: value };
+  function projectMemory(snapshot) {
+    const records2 = snapshot.records.filter(isLive), links = snapshot.links.filter((row) => !row.deleted);
+    const journalEntries = [], placeVisits = [], inboxItems = [];
+    for (const row of records2) {
+      const base = { revision: row.revision, createdAt: iso(row.createdAt.milliseconds), updatedAt: iso(row.stamp.wall) };
+      if (row.inbox) inboxItems.push({
+        ...base,
+        id: as(row.id),
+        content: row.kind === "note" ? row.data.text : "name" in row.data && row.data.name ? row.data.name : row.kind,
+        kind: row.kind,
+        ...optional2("owner", row.owner)
+      });
+      if (!row.owner) continue;
+      if (row.kind === "note") journalEntries.push({
+        ...base,
+        id: as(row.id),
+        tripId: as(row.owner),
+        type: row.data.type,
+        content: row.data.text,
+        occurredAt: iso(row.data.sessions[0]?.first.milliseconds ?? row.createdAt.milliseconds),
+        sessions: row.data.sessions,
+        ...row.data.pinned ? { pinnedToToday: true } : {},
+        ...optional2("importantUntil", row.data.importantUntil),
+        mentions: links.filter((link2) => link2.from === row.id && link2.role === "mentions").map((link2) => link2.to)
+      });
+      if (row.kind === "moment") {
+        const placeId = links.find((link2) => link2.from === row.id && link2.role === "at")?.to;
+        if (placeId) placeVisits.push({
+          ...base,
+          id: as(row.id),
+          tripId: as(row.owner),
+          placeId: as(placeId),
+          ...optional2("occurredAt", row.data.occurred?.type === "instant" ? iso(row.data.occurred.at.milliseconds) : void 0),
+          ...optional2("context", row.data.name),
+          ...optional2("notes", row.data.notes)
+        });
+      }
+    }
+    return { journalEntries, placeVisits, inboxItems };
+  }
+  function writeMemoryCollection(operation, b) {
+    if (!MEMORY_COLLECTIONS.includes(operation.storeName)) return false;
+    const id2 = recordId(operation.kind === "delete" ? operation.key : "id" in operation.record ? operation.record.id : void 0), old = b.byId.get(id2);
+    const kind = operation.storeName === "placeVisits" ? "moment" : "note";
+    if (old && (operation.storeName === "inboxItems" ? !old.inbox : old.kind !== kind)) throw new ContractError("This record no longer belongs to this view.");
+    if (operation.kind === "delete") {
+      if (old) {
+        b.remove.add(id2);
+        b.expect.set(id2, old.revision);
+      }
+      return true;
+    }
+    if (operation.storeName === "inboxItems") {
+      const value2 = operation.record;
+      if (old && old.kind !== "note") throw new ContractError("Open this record's editor to change its words.");
+      const at = { milliseconds: old ? Date.now() : Date.parse(value2.createdAt), zone: Intl.DateTimeFormat().resolvedOptions().timeZone };
+      b.save(id2, "note", {
+        ...old?.kind === "note" ? old.data : { type: "note", pinned: false },
+        text: value2.content,
+        sessions: writingSessions([...old?.kind === "note" ? old.data.sessions : [], ...old?.kind !== "note" || old.data.text !== value2.content.trim() ? [{ first: at, last: at }] : []])
+      }, value2.revision, old?.owner);
+      b.markInbox(id2, true);
+      return true;
+    }
+    const value = operation.record, owner = recordId(value.tripId), journey2 = b.byId.get(owner);
+    if (journey2?.kind !== "journey") throw new ContractError("The journey no longer exists.");
+    if (operation.storeName === "journalEntries") {
+      const note = value;
+      const at = { milliseconds: old ? Date.now() : Date.parse(note.occurredAt), zone: Intl.DateTimeFormat().resolvedOptions().timeZone };
+      const previous = old?.kind === "note" ? old.data : void 0;
+      const sessions = writingSessions([...previous?.sessions ?? [], ...!previous || previous.text !== note.content ? [{ first: at, last: at }] : []]);
+      b.save(id2, "note", { type: note.type, text: note.content, pinned: !!note.pinnedToToday, ...optional2("importantUntil", note.importantUntil), sessions }, note.revision, owner);
+    } else {
+      const visit = value;
+      b.save(id2, "moment", {
+        ...old?.kind === "moment" ? old.data : {},
+        name: visit.context,
+        notes: visit.notes,
+        occurred: visit.occurredAt ? { type: "instant", at: { milliseconds: Date.parse(visit.occurredAt), zone: journey2.data.zone } } : old?.kind === "moment" && old.data.occurred?.type === "day" ? old.data.occurred : void 0
+      }, visit.revision, owner);
+      b.relationship(id2, "at", [visit.placeId]);
+    }
+    return true;
+  }
 
   // src/data/money-model.ts
   var MONEY_COLLECTIONS = ["expenses", "payables", "categoryBudgets"];
-  var as = (id2) => id2;
-  var optional2 = (key3, value) => value === void 0 ? {} : { [key3]: value };
+  var as2 = (id2) => id2;
+  var optional3 = (key3, value) => value === void 0 ? {} : { [key3]: value };
   function projectMoney(snapshot) {
     const records2 = snapshot.records.filter(isLive), links = snapshot.links.filter((link2) => !link2.deleted);
     const byId = new Map(records2.map((row) => [row.id, row]));
@@ -1422,9 +1931,9 @@
     const expenses = [], payables = [], categoryBudgets = [];
     for (const row of records2) {
       if (!row.owner) continue;
-      const base = { tripId: as(row.owner), revision: row.revision, createdAt: new Date(row.createdAt.milliseconds).toISOString(), updatedAt: new Date(row.stamp.wall).toISOString() };
+      const base = { tripId: as2(row.owner), revision: row.revision, createdAt: new Date(row.createdAt.milliseconds).toISOString(), updatedAt: new Date(row.stamp.wall).toISOString() };
       const category = target(row.id, "in");
-      if (row.kind === "budget" && category) categoryBudgets.push({ ...base, id: as(row.id), categoryId: as(category), amount: Number(amountToDecimal(row.data.limit)), limit: row.data.limit, ...optional2("span", row.data.span) });
+      if (row.kind === "budget" && category) categoryBudgets.push({ ...base, id: as2(row.id), categoryId: as2(category), amount: Number(amountToDecimal(row.data.limit)), limit: row.data.limit, ...optional3("span", row.data.span) });
       if (row.kind !== "money") continue;
       const data = row.data, on = "on" in data ? data.on : void 0, due = "due" in data ? data.due : void 0, value = data.value, placeId = target(row.id, "at"), place = placeId && byId.get(recordId(placeId));
       const journey2 = byId.get(row.owner), forId = target(row.id, "for");
@@ -1432,25 +1941,25 @@
         ...base,
         direction: value.direction,
         currency: value.amount?.currency ?? (journey2?.kind === "journey" ? journey2.data.currency : "INR"),
-        ...optional2("forId", forId),
-        ...optional2("sum", value.amount),
-        ...optional2("homeAmount", data.homeAmount),
-        ...optional2("categoryId", category ? as(category) : void 0),
-        ...optional2("place", place && place.kind === "place" ? place.data.name : void 0),
-        ...optional2("paymentMethod", data.method)
+        ...optional3("forId", forId),
+        ...optional3("sum", value.amount),
+        ...optional3("homeAmount", data.homeAmount),
+        ...optional3("categoryId", category ? as2(category) : void 0),
+        ...optional3("place", place && place.kind === "place" ? place.data.name : void 0),
+        ...optional3("paymentMethod", data.method)
       };
-      if (value.state === "done") expenses.push({ ...facets, id: as(row.id), sum: value.amount, amount: Number(amountToDecimal(value.amount)), occurredOn: as(on), note: data.name });
+      if (value.state === "done") expenses.push({ ...facets, id: as2(row.id), sum: value.amount, amount: Number(amountToDecimal(value.amount)), occurredOn: as2(on), note: data.name });
       payables.push({
         ...facets,
-        id: as(row.id),
+        id: as2(row.id),
         title: data.name,
         paid: value.state === "done",
         ...value.amount ? { amount: Number(amountToDecimal(value.amount)) } : {},
-        ...optional2("occurredOn", on ? as(on) : void 0),
-        ...optional2("dueDate", due ? as(due) : void 0),
-        ...optional2("dueAt", data.dueAt),
-        ...optional2("reminder", data.reminder),
-        ...optional2("notes", data.notes)
+        ...optional3("occurredOn", on ? as2(on) : void 0),
+        ...optional3("dueDate", due ? as2(due) : void 0),
+        ...optional3("dueAt", data.dueAt),
+        ...optional3("reminder", data.reminder),
+        ...optional3("notes", data.notes)
       });
     }
     return { expenses, payables, categoryBudgets };
@@ -1471,7 +1980,7 @@
     if (journey2?.kind !== "journey") throw new ContractError("The journey no longer exists.");
     if (operation.storeName === "categoryBudgets") {
       const budget = row;
-      b.save(id2, "budget", { limit: budget.limit ?? amountFromDecimal(String(budget.amount), journey2.data.currency), ...optional2("span", budget.span) }, row.revision, owner);
+      b.save(id2, "budget", { limit: budget.limit ?? amountFromDecimal(String(budget.amount), journey2.data.currency), ...optional3("span", budget.span) }, row.revision, owner);
     } else {
       const paid = operation.storeName === "expenses", expense2 = row, payable = row;
       const state = paid || payable.paid ? "done" : "planned", old = previous?.kind === "money" ? previous.data : void 0;
@@ -1480,7 +1989,7 @@
       const data = {
         ...old,
         name: paid ? expense2.note || "Expense" : payable.title,
-        value: { state, direction: expense2.direction ?? "out", ...optional2("amount", sum) },
+        value: { state, direction: expense2.direction ?? "out", ...optional3("amount", sum) },
         on: state === "done" ? expense2.occurredOn : void 0,
         due: state === "planned" ? payable.dueDate : void 0,
         dueAt: state === "planned" ? payable.dueAt : void 0,
@@ -1513,9 +2022,9 @@
 
   // src/data/intent-model.ts
   var INTENT_COLLECTIONS = [LEGACY_STORES.workItems, LEGACY_STORES.habits, LEGACY_STORES.habitCheckIns, LEGACY_STORES.itineraryEvents, LEGACY_STORES.encounters];
-  var as2 = (value) => value;
-  var iso = (milliseconds) => new Date(milliseconds).toISOString();
-  var optional3 = (key3, value) => value === void 0 ? {} : { [key3]: value };
+  var as3 = (value) => value;
+  var iso2 = (milliseconds) => new Date(milliseconds).toISOString();
+  var optional4 = (key3, value) => value === void 0 ? {} : { [key3]: value };
   var calendar = (when3) => when3 && ["day", "days", "clock"].includes(when3.type);
   function intentZone(row, records2) {
     const owner = records2.find((value) => value.id === row.owner);
@@ -1525,7 +2034,7 @@
     const status = intent.data.status;
     if (status.state !== "done" && status.state !== "reached") return false;
     if (moment2.data.occurred?.type !== "instant" || moment2.data.occurred.at.milliseconds !== status.at.milliseconds) return false;
-    return snapshot.events.some((event) => event.records.some((delta) => delta.before === null && JSON.stringify(delta.after) === JSON.stringify(moment2))) && !snapshot.links.some((link2) => !link2.deleted && link2.to === moment2.id);
+    return snapshot.events.some((event) => isChange(event) && event.records.some((delta) => delta.before === null && JSON.stringify(delta.after) === JSON.stringify(moment2))) && !snapshot.links.some((link2) => !link2.deleted && link2.to === moment2.id);
   }
   function intentStart(when3, zone) {
     if (when3.type === "clock") return resolveClock(when3.start).milliseconds;
@@ -1538,47 +2047,47 @@
     const targets = (id2, role) => links.filter((row) => row.from === id2 && row.role === role).map((row) => row.to);
     const workItems = [], habits = [], habitCheckIns = [], itineraryEvents = [], encounters = [];
     for (const row of records2) {
-      const base = { revision: row.revision, createdAt: iso(row.createdAt.milliseconds), updatedAt: iso(row.stamp.wall) };
+      const base = { revision: row.revision, createdAt: iso2(row.createdAt.milliseconds), updatedAt: iso2(row.stamp.wall) };
       if (row.kind === "intent") {
         const data = row.data, zone = intentZone(row, records2), when3 = data.when;
         if (!row.owner) continue;
-        const common = { ...base, tripId: as2(row.owner), title: data.name, completed: data.status.state === "done" || data.status.state === "reached", cancelled: data.status.state === "cancelled", intent: data };
+        const common = { ...base, tripId: as3(row.owner), title: data.name, completed: data.status.state === "done" || data.status.state === "reached", cancelled: data.status.state === "cancelled", intent: data };
         const journey2 = byId.get(row.owner);
         const arrivalPlaceId = when3?.type === "arrival" ? targets(row.id, "at")[0] : void 0;
         const arrivalPlace = arrivalPlaceId ? byId.get(recordId(arrivalPlaceId)) : void 0;
         const position2 = arrivalPlace?.kind === "place" ? arrivalPlace.data.position : void 0;
         const arrival = position2 ? records2.filter((record) => record.kind === "trail" && record.owner === row.owner).flatMap((trail) => unpackTrail(trail.data.day, trail.data.points)).filter((point) => point.milliseconds >= row.createdAt.milliseconds && atArrivalPlace(point, position2)).sort((a, b) => a.milliseconds - b.milliseconds)[0] : void 0;
-        if (data.repeat) habits.push({ ...common, timeZone: as2(zone), ...journey2?.kind === "journey" && journey2.data.dates ? { bounds: journey2.data.dates } : {}, id: as2(row.id), cadence: data.repeat.type === "schedule" ? data.repeat.frequency === "week" ? "weekly" : "daily" : data.repeat.target === void 0 ? "flexible" : data.repeat.unit === "week" ? "weekly" : "daily" });
+        if (data.repeat) habits.push({ ...common, timeZone: as3(zone), ...journey2?.kind === "journey" && journey2.data.dates ? { bounds: journey2.data.dates } : {}, id: as3(row.id), cadence: data.repeat.type === "schedule" ? data.repeat.frequency === "week" ? "weekly" : "daily" : data.repeat.target === void 0 ? "flexible" : data.repeat.unit === "week" ? "weekly" : "daily" });
         if (when3 && calendar(when3)) {
           const place = byId.get(recordId(targets(row.id, "at")[0] ?? row.id));
           const start = intentStart(when3, zone);
           itineraryEvents.push({
             ...common,
-            id: as2(row.id),
-            startsAt: iso(start),
-            timeZone: as2(zone),
-            personIds: targets(row.id, "with").map((id2) => as2(id2)),
-            documentIds: links.filter((link2) => link2.to === row.id && link2.role === "for" && byId.get(recordId(link2.from))?.kind === "document").map((link2) => as2(link2.from)),
-            expenseIds: links.filter((link2) => link2.to === row.id && link2.role === "for" && byId.get(recordId(link2.from))?.kind === "money").map((link2) => as2(link2.from)),
-            ...optional3("location", place?.kind === "place" ? place.data.name : void 0),
-            ...optional3("notes", data.notes),
+            id: as3(row.id),
+            startsAt: iso2(start),
+            timeZone: as3(zone),
+            personIds: targets(row.id, "with").map((id2) => as3(id2)),
+            documentIds: links.filter((link2) => link2.to === row.id && link2.role === "for" && byId.get(recordId(link2.from))?.kind === "document").map((link2) => as3(link2.from)),
+            expenseIds: links.filter((link2) => link2.to === row.id && link2.role === "for" && byId.get(recordId(link2.from))?.kind === "money").map((link2) => as3(link2.from)),
+            ...optional4("location", place?.kind === "place" ? place.data.name : void 0),
+            ...optional4("notes", data.notes),
             ...when3.type !== "clock" ? { allDay: true } : {},
-            ...when3.type === "days" ? { endDate: as2(when3.span.last) } : when3.type === "clock" && when3.end && clockAt(recordedInstant({ ...resolveClock(when3.end), zone: when3.start.zone })).day > when3.start.day ? { endDate: as2(clockAt(recordedInstant({ ...resolveClock(when3.end), zone: when3.start.zone })).day) } : {},
+            ...when3.type === "days" ? { endDate: as3(when3.span.last) } : when3.type === "clock" && when3.end && clockAt(recordedInstant({ ...resolveClock(when3.end), zone: when3.start.zone })).day > when3.start.day ? { endDate: as3(clockAt(recordedInstant({ ...resolveClock(when3.end), zone: when3.start.zone })).day) } : {},
             ...data.reminder?.lead.unit === "minutes" ? { reminderMinutesBefore: data.reminder.lead.value } : {}
           });
         }
-        if (data.end === "state" && !data.repeat) workItems.push({ ...common, id: as2(row.id), kind: "goal", ...data.status.state === "reached" ? { completedAt: iso(data.status.at.milliseconds) } : {} });
+        if (data.end === "state" && !data.repeat) workItems.push({ ...common, id: as3(row.id), kind: "goal", ...data.status.state === "reached" ? { completedAt: iso2(data.status.at.milliseconds) } : {} });
         else if (!calendar(when3) && !data.repeat) {
-          if (when3?.type === "before-leaving") workItems.push({ ...common, id: as2(row.id), kind: "preparation" });
+          if (when3?.type === "before-leaving") workItems.push({ ...common, id: as3(row.id), kind: "preparation" });
           else workItems.push({
             ...common,
-            id: as2(row.id),
+            id: as3(row.id),
             kind: "task",
             ...when3?.type === "by-day" ? { dueOnDay: true } : {},
             priority: data.important ? "important" : "normal",
-            ...optional3("note", data.notes),
+            ...optional4("note", data.notes),
             ...arrivalPlace?.kind === "place" ? { arrivalPlace: arrivalPlace.data.name } : {},
-            ...arrival ? { dueAt: iso(arrival.milliseconds) } : when3 && intentStart(when3, zone) !== void 0 ? { dueAt: iso(intentStart(when3, zone)) } : {}
+            ...arrival ? { dueAt: iso2(arrival.milliseconds) } : when3 && intentStart(when3, zone) !== void 0 ? { dueAt: iso2(intentStart(when3, zone)) } : {}
           });
         }
       } else if (row.kind === "moment") {
@@ -1587,22 +2096,22 @@
         const occurred2 = row.data.occurred;
         if (source2?.kind === "intent" && source2.data.repeat && occurred2) {
           const date = occurred2.type === "day" ? occurred2.day : clockAt({ ...occurred2.at, zone: timeZone(intentZone(source2, records2)) }).day;
-          habitCheckIns.push({ ...base, id: as2(row.id), tripId: as2(row.owner), habitId: as2(source2.id), date: as2(date), ...optional3("quantity", row.data.quantity), ...optional3("nominal", row.data.nominal) });
+          habitCheckIns.push({ ...base, id: as3(row.id), tripId: as3(row.owner), habitId: as3(source2.id), date: as3(date), ...optional4("quantity", row.data.quantity), ...optional4("nominal", row.data.nominal) });
         }
         const people = targets(row.id, "with"), placeId = targets(row.id, "at")[0], place = placeId ? byId.get(recordId(placeId)) : void 0;
         const followUp = records2.find((intent) => intent.kind === "intent" && links.some((link2) => link2.from === intent.id && link2.to === row.id && link2.role === "from"));
         for (const person2 of people) encounters.push({
           ...base,
-          id: as2(row.id),
-          tripId: as2(row.owner),
-          personId: as2(person2),
-          personIds: people.map((id2) => as2(id2)),
-          ...optional3("occurredAt", occurred2?.type === "instant" ? iso(occurred2.at.milliseconds) : void 0),
-          ...optional3("place", place?.kind === "place" ? place.data.name : void 0),
-          ...optional3("context", row.data.name),
-          ...optional3("notes", row.data.notes),
-          ...optional3("followUpNote", followUp?.kind === "intent" ? followUp.data.name : void 0),
-          ...source2?.kind === "intent" ? { fromPlanId: as2(source2.id) } : {}
+          id: as3(row.id),
+          tripId: as3(row.owner),
+          personId: as3(person2),
+          personIds: people.map((id2) => as3(id2)),
+          ...optional4("occurredAt", occurred2?.type === "instant" ? iso2(occurred2.at.milliseconds) : void 0),
+          ...optional4("place", place?.kind === "place" ? place.data.name : void 0),
+          ...optional4("context", row.data.name),
+          ...optional4("notes", row.data.notes),
+          ...optional4("followUpNote", followUp?.kind === "intent" ? followUp.data.name : void 0),
+          ...source2?.kind === "intent" ? { fromPlanId: as3(source2.id) } : {}
         });
       }
     }
@@ -1644,13 +2153,13 @@
       if (rule.type === "schedule") {
         if (!check.nominal || (check.quantity ?? 1) !== 1 || !occurrences(rule, anchor, { first: date, last: date }, journey2.data.dates).some((item2) => item2.key === occurrenceKey(check.nominal))) throw new ContractError("Choose an occurrence scheduled on this day.");
       } else if (check.nominal || !quotaSpan(rule, anchor, date, journey2.data.dates)) throw new ContractError("This keeping is outside its quota period.");
-      b.save(id2, "moment", { name: source2.data.name, occurred: { type: "day", day: check.date }, ...optional3("quantity", check.quantity), ...check.nominal ? { nominal: check.nominal, nominalIntent: source2.id } : {} }, check.revision, owner);
+      b.save(id2, "moment", { name: source2.data.name, occurred: { type: "day", day: check.date }, ...optional4("quantity", check.quantity), ...check.nominal ? { nominal: check.nominal, nominalIntent: source2.id } : {} }, check.revision, owner);
       b.relationship(id2, "from", [source2.id]);
       return true;
     }
     if (operation.storeName === "encounters") {
       const meeting2 = value;
-      b.save(id2, "moment", { ...previous?.kind === "moment" ? { ...optional3("nominal", previous.data.nominal), ...optional3("nominalIntent", previous.data.nominalIntent), ...optional3("quantity", previous.data.quantity), ...optional3("occurred", previous.data.occurred) } : {}, ...optional3("name", meeting2.context), ...optional3("notes", meeting2.notes), ...meeting2.occurredAt ? { occurred: { type: "instant", at: { milliseconds: Date.parse(meeting2.occurredAt), zone } } } : {} }, meeting2.revision, owner);
+      b.save(id2, "moment", { ...previous?.kind === "moment" ? previous.data : {}, name: meeting2.context, notes: meeting2.notes, occurred: meeting2.occurredAt ? { type: "instant", at: { milliseconds: Date.parse(meeting2.occurredAt), zone } } : previous?.kind === "moment" && previous.data.occurred?.type === "day" ? previous.data.occurred : void 0 }, meeting2.revision, owner);
       b.relationship(id2, "with", meeting2.personIds ?? [meeting2.personId]);
       b.relationship(id2, "at", place(meeting2.place));
       b.relationship(id2, "from", meeting2.fromPlanId ? [meeting2.fromPlanId] : []);
@@ -1689,7 +2198,7 @@
         }
         const reminder2 = projected && plan.reminderMinutesBefore === projected.reminderMinutesBefore ? data.reminder : plan.reminderMinutesBefore === void 0 ? void 0 : { lead: { unit: "minutes", value: plan.reminderMinutesBefore } };
         data = intentData({ ...data, when: when3, rhythmStart: void 0, ...data.repeat && when3.type !== "clock" ? { zone: start.zone } : { zone: void 0 }, notes: plan.notes, reminder: reminder2, status: data.repeat ? data.status : status });
-        for (const link2 of b.snapshot.links) if (!link2.deleted && link2.to === id2 && link2.role === "for" && b.byId.get(recordId(link2.from))?.kind === "money" && !plan.expenseIds.includes(as2(link2.from))) {
+        for (const link2 of b.snapshot.links) if (!link2.deleted && link2.to === id2 && link2.role === "for" && b.byId.get(recordId(link2.from))?.kind === "money" && !plan.expenseIds.includes(as3(link2.from))) {
           b.removeLinks.push({ from: link2.from, role: link2.role, to: link2.to });
           const source2 = b.byId.get(recordId(link2.from));
           if (source2) b.expect.set(source2.id, source2.revision);
@@ -1701,7 +2210,7 @@
         }
         b.relationship(id2, "with", plan.personIds);
         b.relationship(id2, "at", place(plan.location));
-        for (const link2 of b.snapshot.links) if (!link2.deleted && link2.to === id2 && link2.role === "for" && b.byId.get(recordId(link2.from))?.kind === "document" && !plan.documentIds.includes(as2(link2.from))) {
+        for (const link2 of b.snapshot.links) if (!link2.deleted && link2.to === id2 && link2.role === "for" && b.byId.get(recordId(link2.from))?.kind === "document" && !plan.documentIds.includes(as3(link2.from))) {
           b.removeLinks.push({ from: link2.from, role: link2.role, to: link2.to });
           const source2 = b.byId.get(recordId(link2.from));
           if (source2) b.expect.set(source2.id, source2.revision);
@@ -1742,11 +2251,11 @@
   }
 
   // src/data/library-model.ts
-  var LIBRARY_COLLECTIONS = [LEGACY_STORES.trips, LEGACY_STORES.items, LEGACY_STORES.people, LEGACY_STORES.places, LEGACY_STORES.documents, LEGACY_STORES.expenseCategories, LEGACY_STORES.tripMoneySettings, LEGACY_STORES.tripItems, LEGACY_STORES.tripWhereabouts, ...INTENT_COLLECTIONS, ...MONEY_COLLECTIONS];
+  var LIBRARY_COLLECTIONS = [LEGACY_STORES.trips, LEGACY_STORES.items, LEGACY_STORES.people, LEGACY_STORES.places, LEGACY_STORES.documents, LEGACY_STORES.expenseCategories, LEGACY_STORES.tripMoneySettings, LEGACY_STORES.tripItems, LEGACY_STORES.tripWhereabouts, ...INTENT_COLLECTIONS, ...MONEY_COLLECTIONS, ...MEMORY_COLLECTIONS, "corrections"];
   var isLibraryCollection = (name3) => LIBRARY_COLLECTIONS.includes(name3);
   var libraryName = (name3) => name3.trim().replace(/\s+/g, " ").toLocaleLowerCase();
   var idAs = (id2) => id2;
-  var optional4 = (key3, value) => value === void 0 ? {} : { [key3]: value };
+  var optional5 = (key3, value) => value === void 0 ? {} : { [key3]: value };
   var metadata = (record) => ({ createdAt: new Date(record.createdAt.milliseconds).toISOString(), updatedAt: new Date(record.stamp.wall).toISOString(), revision: record.revision });
   function overallBudget(records2, links, owner) {
     return records2.find((record) => record.kind === "budget" && record.owner === owner && record.data.span === void 0 && !links.some((link2) => !link2.deleted && link2.from === record.id && link2.role === "in"));
@@ -1761,10 +2270,10 @@
       const base = metadata(record);
       switch (record.kind) {
         case "journey": {
-          trips.push({ ...base, id: idAs(record.id), name: record.data.name, kind: record.data.stay === "long" ? "extended" : "short", ...record.data.dates ? { startDate: idAs(record.data.dates.first), endDate: idAs(record.data.dates.last) } : {}, timeZone: idAs(record.data.zone), ...optional4("parentId", target(record.id, "in")), ...optional4("landscape", record.data.landscape), rates: record.data.rates });
+          trips.push({ ...base, id: idAs(record.id), name: record.data.name, kind: record.data.stay === "long" ? "extended" : "short", ...record.data.dates ? { startDate: idAs(record.data.dates.first), endDate: idAs(record.data.dates.last) } : {}, timeZone: idAs(record.data.zone), ...optional5("parentId", target(record.id, "in")), ...optional5("landscape", record.data.landscape), rates: record.data.rates });
           const trails = records2.filter((row) => row.kind === "trail" && row.owner === record.id);
           const latest = trails.flatMap((row) => unpackTrail(row.data.day, row.data.points).slice(-1).map((point) => ({ point, zone: row.data.zone }))).sort((a, b) => b.point.milliseconds - a.point.milliseconds)[0];
-          if (latest || record.data.landscape) tripWhereabouts.push({ ...base, tripId: idAs(record.id), ...optional4("landscape", record.data.landscape), ...latest ? { latitude: latest.point.latitude, longitude: latest.point.longitude, accuracy: latest.point.accuracy, seenAt: new Date(latest.point.milliseconds).toISOString(), timeZone: idAs(latest.zone) } : {} });
+          if (latest || record.data.landscape) tripWhereabouts.push({ ...base, tripId: idAs(record.id), ...optional5("landscape", record.data.landscape), ...latest ? { latitude: latest.point.latitude, longitude: latest.point.longitude, accuracy: latest.point.accuracy, seenAt: new Date(latest.point.milliseconds).toISOString(), timeZone: idAs(latest.zone) } : {} });
           const budget = overallBudget(records2, links, record.id);
           tripMoneySettings.push({
             ...base,
@@ -1801,14 +2310,14 @@
             quantity: record.data.quantity,
             acquiredDuringTrip: record.data.acquired,
             ...record.data.condition.state === "lost" ? { previousState: state(record.data.condition.previous) } : {},
-            ...optional4("bagId", bagId),
+            ...optional5("bagId", bagId),
             ...thing2?.kind === "thing" ? { bag: thing2.data.name } : {},
-            ...optional4("placeId", target(record.id, "at")),
-            ...optional4("personId", target(record.id, "with")),
+            ...optional5("placeId", target(record.id, "at")),
+            ...optional5("personId", target(record.id, "with")),
             intentIds: links.filter((link2) => link2.from === record.id && link2.role === "for").map((link2) => link2.to),
-            ...optional4("location", record.data.spot),
-            ...optional4("notes", record.data.notes),
-            ...optional4("position", record.data.order),
+            ...optional5("location", record.data.spot),
+            ...optional5("notes", record.data.notes),
+            ...optional5("position", record.data.order),
             ...record.data.maybe ? { maybe: true } : {},
             ...record.data.toGet ? { toGet: true } : {}
           });
@@ -1816,7 +2325,7 @@
         }
         case "person": {
           const first = (kind) => record.data.contacts.find((contact2) => contact2.kind === kind)?.value;
-          people.push({ ...base, id: idAs(record.id), name: record.data.name, ...optional4("phone", first("phone")), ...optional4("email", first("email")), ...optional4("socialLink", first("link")), ...optional4("otherContact", first("other")), ...optional4("notes", record.data.notes) });
+          people.push({ ...base, id: idAs(record.id), name: record.data.name, ...optional5("phone", first("phone")), ...optional5("email", first("email")), ...optional5("socialLink", first("link")), ...optional5("otherContact", first("other")), ...optional5("notes", record.data.notes) });
           break;
         }
         case "place":
@@ -1826,13 +2335,13 @@
           expenseCategories.push({ ...base, id: idAs(record.id), name: record.data.name });
           break;
         case "document": {
-          const details = { ...base, id: idAs(record.id), title: record.data.name, kind: record.data.type, ...optional4("referenceNumber", record.data.number), ...optional4("externalUrl", record.data.url), ...optional4("notes", record.data.notes) };
+          const details = { ...base, id: idAs(record.id), title: record.data.name, kind: record.data.type, ...optional5("referenceNumber", record.data.number), ...optional5("externalUrl", record.data.url), ...optional5("notes", record.data.notes) };
           documents.push(record.owner ? { ...details, reusable: false, tripId: idAs(record.owner) } : { ...details, reusable: true });
           break;
         }
       }
     }
-    return Object.freeze({ trips, items, people, places, documents, expenseCategories, tripMoneySettings, tripItems, tripWhereabouts, ...projectIntents(snapshot), ...projectMoney(snapshot) });
+    return Object.freeze({ trips, items, people, places, documents, expenseCategories, tripMoneySettings, tripItems, tripWhereabouts, ...projectIntents(snapshot), ...projectMoney(snapshot), ...projectMemory(snapshot), corrections: projectCorrections(snapshot.events ?? []) });
   }
   function libraryAction(snapshot, operations) {
     const live = snapshot.records.filter(isLive), byId = new Map(live.map((record) => [record.id, record]));
@@ -1847,6 +2356,11 @@
     const save = (id2, kind, data, revision2, owner) => {
       expect.set(id2, revision2 ?? null);
       put.set(id2, { id: id2, kind, data, inbox: byId.get(id2)?.inbox ?? false, ...owner ? { owner } : {} });
+    };
+    const markInbox = (id2, inbox) => {
+      const row = put.get(id2);
+      if (!row) throw new ContractError("Inbox marking needs a record draft.");
+      put.set(id2, { ...row, inbox });
     };
     const orders = /* @__PURE__ */ new Map();
     for (const row of live) if (row.kind === "carried") orders.set(row.owner, Math.max(orders.get(row.owner) ?? -1, row.data.order ?? -1));
@@ -1871,8 +2385,10 @@
       return id2;
     };
     for (const operation of operations) {
-      if (writeMoneyCollection(operation, { snapshot, byId, save, relationship, putLinks, removeLinks, remove, expect, transitions })) continue;
-      if (writeIntentCollection(operation, { snapshot, byId, save, relationship, putLinks, removeLinks, remove, expect, transitions })) continue;
+      if (operation.storeName === "corrections") throw new ContractError("Corrections are immutable observations; use the learning service.");
+      if (writeMemoryCollection(operation, { snapshot, byId, save, relationship, putLinks, removeLinks, remove, expect, transitions, markInbox })) continue;
+      if (writeMoneyCollection(operation, { snapshot, byId, save, relationship, putLinks, removeLinks, remove, expect, transitions, markInbox })) continue;
+      if (writeIntentCollection(operation, { snapshot, byId, save, relationship, putLinks, removeLinks, remove, expect, transitions, markInbox })) continue;
       if (operation.kind === "delete") {
         if (operation.storeName === LEGACY_STORES.tripMoneySettings || operation.storeName === LEGACY_STORES.tripWhereabouts) throw new ContractError("Journey money settings cannot be deleted independently of their journey.");
         const id3 = recordId(operation.key), previous2 = byId.get(id3);
@@ -1915,7 +2431,7 @@
           const item = value, state = (value2) => value2 === "return-packed" ? "packed-for-home" : value2;
           const old = previous?.kind === "carried" ? previous : void 0;
           const condition = item.state === "lost" ? { state: "lost", previous: old?.data.condition.state === "lost" ? old.data.condition.previous : state(old?.data.condition.state ?? item.previousState ?? "need") } : { state: state(item.state) };
-          save(id2, "carried", { thing: item.itemId, condition, quantity: item.quantity, maybe: item.maybe === true, toGet: item.toGet === true, acquired: item.acquiredDuringTrip, ...optional4("spot", item.location), ...optional4("notes", item.notes), order: item.position ?? old?.data.order ?? orderFor(item.tripId) }, item.revision, recordId(item.tripId));
+          save(id2, "carried", { thing: item.itemId, condition, quantity: item.quantity, maybe: item.maybe === true, toGet: item.toGet === true, acquired: item.acquiredDuringTrip, ...optional5("spot", item.location), ...optional5("notes", item.notes), order: item.position ?? old?.data.order ?? orderFor(item.tripId) }, item.revision, recordId(item.tripId));
           if (old && JSON.stringify(old.data.condition) !== JSON.stringify(condition)) transitions.push(id2);
           const bag = bagFor(item);
           relationship(id2, "in", bag ? [bag] : []);
@@ -1948,7 +2464,7 @@
             } else if (at >= 0) contacts[at] = { ...contacts[at], kind, value: next };
             else contacts.push({ kind, value: next });
           }
-          save(id2, "person", { name: person2.name, aliases: old.aliases, contacts, ...optional4("notes", person2.notes) }, person2.revision);
+          save(id2, "person", { name: person2.name, aliases: old.aliases, contacts, ...optional5("notes", person2.notes) }, person2.revision);
           break;
         }
         case LEGACY_STORES.places:
@@ -1959,7 +2475,7 @@
           break;
         case LEGACY_STORES.documents: {
           const document2 = value, old = previous?.kind === "document" ? previous.data : void 0;
-          save(id2, "document", { name: document2.title, type: document2.kind, ...optional4("number", document2.referenceNumber), ...optional4("url", document2.externalUrl), ...optional4("notes", document2.notes), ...optional4("expires", old?.expires), ...optional4("reminderDays", old?.reminderDays) }, document2.revision, document2.reusable ? void 0 : recordId(document2.tripId));
+          save(id2, "document", { name: document2.title, type: document2.kind, ...optional5("number", document2.referenceNumber), ...optional5("url", document2.externalUrl), ...optional5("notes", document2.notes), ...optional5("expires", old?.expires), ...optional5("reminderDays", old?.reminderDays) }, document2.revision, document2.reusable ? void 0 : recordId(document2.tripId));
           if (document2.reusable && previous?.kind === "document" && previous.owner) {
             const journey2 = byId.get(previous.owner);
             expect.set(journey2.id, journey2.revision);
@@ -1974,7 +2490,7 @@
 
   // src/data/schema.ts
   var DATABASE_NAME = STORAGE.database;
-  var DATABASE_VERSION = 23;
+  var DATABASE_VERSION = 24;
   var DATA_LIMITS = Object.freeze({
     moneyAmount: 1e12,
     tripItemQuantity: 9999
@@ -1988,17 +2504,6 @@
   );
   var USER_STORES = Object.freeze(USER_COLLECTIONS.filter((name3) => !isLibraryCollection(name3)));
   var STORE_DEFINITIONS = [
-    { name: STORES.inboxItems, options: { keyPath: "id" } },
-    { name: STORES.corrections, options: { keyPath: "id" } },
-    { name: STORES.journalEntries, options: { keyPath: "id" }, indexes: [{ name: "byTripId", keyPath: "tripId" }] },
-    {
-      name: STORES.placeVisits,
-      options: { keyPath: "id" },
-      indexes: [
-        { name: "byTripId", keyPath: "tripId" },
-        { name: "byPlaceId", keyPath: "placeId" }
-      ]
-    },
     { name: STORES.appMeta, options: { keyPath: "key" } }
   ];
   function ensureStore(database, transaction, definition) {
@@ -2262,203 +2767,6 @@
     }
   }
 
-  // src/domain/graph/actions.ts
-  var StaleGraphAction = class extends ContractError {
-    constructor() {
-      super("This record changed since it was read. Read it again before saving.");
-      this.name = "StaleGraphAction";
-    }
-  };
-  var same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-  var node2 = (record) => record.kind === "carried" ? { id: record.id, kind: record.kind, owner: record.owner, thing: record.data.thing } : { id: record.id, kind: record.kind, ...optional("owner", record.owner, recordId) };
-  var arrays = (value, decode) => value === void 0 ? [] : list(value, decode, 1e3);
-  function detachGraphAction(value, depth = 0) {
-    if (depth > 32) throw new ContractError("The action is nested too deeply.");
-    if (value === null || typeof value === "string" || typeof value === "boolean" || typeof value === "number" || value === void 0) return value;
-    if (typeof value !== "object") throw new ContractError("An action contains unsupported data.");
-    if (Array.isArray(value)) {
-      if (Object.getPrototypeOf(value) !== Array.prototype || Reflect.ownKeys(value).length !== value.length + 1) throw new ContractError("An action array must be dense plain data.");
-      return Object.freeze(Array.from({ length: value.length }, (_, index) => {
-        const field = Object.getOwnPropertyDescriptor(value, String(index));
-        if (!field || !("value" in field) || !field.enumerable) throw new ContractError("An action array must contain values.");
-        return detachGraphAction(field.value, depth + 1);
-      }));
-    }
-    const fields = object(value, Object.keys(value));
-    return Object.freeze(Object.fromEntries(Object.entries(fields).map(([key3, raw]) => [key3, detachGraphAction(raw, depth + 1)])));
-  }
-  function stateMove(before, after, transition2, retype) {
-    if (before.kind !== after.kind) {
-      if (before.kind === "trail" || after.kind === "trail") throw new ContractError("Trail observations cannot be retyped.");
-      if (!retype) throw new ContractError("Changing kind requires an explicit retype action.");
-      return;
-    }
-    if (retype) throw new ContractError("A retype action must change kind.");
-    if (before.kind === "journey" && after.kind === "journey" && before.data.currency !== after.data.currency && before.data.rates.length) {
-      throw new ContractError("Clear this journey's exchange rates before changing its home currency.");
-    }
-    if (before.kind === "carried" && after.kind === "carried" && !same(before.data.condition, after.data.condition)) {
-      if (!transition2) throw new ContractError("Packing state changes require an explicit transition.");
-      const from = before.data.condition, to = after.data.condition;
-      if (from.state === "lost" ? to.state !== from.previous : to.state === "lost" && to.previous !== from.state) throw new ContractError("Losing retains the previous state; finding restores it.");
-    }
-    if (before.kind === "trail" && after.kind === "trail") {
-      const old = before.data, next = after.data;
-      if (before.owner !== after.owner || old.day !== next.day || old.part !== next.part) throw new ContractError("A trail keeps its journey and day identity.");
-      const previous = unpackTrail(old.day, old.points), points = unpackTrail(next.day, next.points);
-      if (transition2) {
-        if (next.points !== "" || next.forgottenThrough === void 0 || next.forgottenThrough < Math.max(old.forgottenThrough ?? -Infinity, ...previous.map((point) => point.milliseconds))) throw new ContractError("Forgetting must erase the entire chunk and retain its boundary.");
-      } else if (next.forgottenThrough !== old.forgottenThrough || !same(points.slice(0, previous.length), previous)) throw new ContractError("Trail points can only be appended.");
-    }
-    if (before.kind === "moment" && after.kind === "moment" && !same([before.data.nominal, before.data.nominalIntent], [after.data.nominal, after.data.nominalIntent])) throw new ContractError("A kept moment retains its nominal identity.");
-    if (before.kind === "intent" && after.kind === "intent" && !same(before.data.status, after.data.status)) {
-      if (!transition2) throw new ContractError("Intent state changes require an explicit transition.");
-      if (before.data.status.state !== "open" && after.data.status.state !== "open") throw new ContractError("Reopen an intent before completing or cancelling it again.");
-    }
-    if (before.kind === "money" && after.kind === "money" && before.data.value.state !== after.data.value.state && !transition2) throw new ContractError("Payment state changes require an explicit transition.");
-  }
-  function planGraphAction(input, value, context2) {
-    const before = graphSnapshot(input), fields = object(value, ["expect", "put", "remove", "putLinks", "removeLinks", "transitions", "retypes", "settings"]);
-    const actor = provenance(context2.actor), at = recordedInstant(context2.at);
-    if (actor.device !== context2.stamp.device) throw new ContractError("The action actor differs from its clock.");
-    if (before.events.some((entry) => entry.id === context2.id)) throw new ContractError("An action id cannot be reused.");
-    const all = new Map(before.records.map((item) => [item.id, item])), live = before.records.filter(isLive);
-    const expectations = /* @__PURE__ */ new Map();
-    for (const raw of arrays(fields["expect"], (raw2) => object(raw2, ["id", "revision"]))) {
-      const id2 = recordId(raw["id"]), expected = raw["revision"] === null ? null : revision(raw["revision"]);
-      if (expectations.has(id2)) throw new ContractError("Duplicate action precondition.");
-      const current2 = all.get(id2);
-      if (expected === null ? current2 !== void 0 : !current2 || revisionRelation(current2.revision, expected) !== "equal") throw new StaleGraphAction();
-      expectations.set(id2, expected);
-    }
-    const requireExpected = (id2) => {
-      if (!expectations.has(recordId(id2))) throw new ContractError("Every explicitly changed record needs a read precondition.");
-    };
-    const transitions = new Set(arrays(fields["transitions"], recordId)), retypes = new Set(arrays(fields["retypes"], recordId));
-    const puts = arrays(fields["put"], (raw) => {
-      const draft2 = object(raw, ["id", "kind", "owner", "inbox", "data"]), id2 = recordId(draft2["id"]), previous = all.get(id2);
-      requireExpected(id2);
-      if (previous && !isLive(previous)) throw new ContractError("A deleted identity cannot be reused.");
-      if (typeof draft2["kind"] !== "string" || !Object.prototype.hasOwnProperty.call(RECORD_CODECS, draft2["kind"])) throw new ContractError("Unsupported record kind.");
-      const kind = draft2["kind"];
-      const next = graphRecord({
-        ...draft2,
-        schema: 1,
-        version: RECORD_CODECS[kind].version,
-        createdAt: previous?.createdAt ?? at,
-        provenance: previous?.provenance ?? actor,
-        stamp: context2.stamp,
-        revision: advanceRevision(previous?.revision ?? [], actor.device),
-        inbox: boolean(draft2["inbox"])
-      });
-      if (previous) stateMove(previous, next, transitions.has(id2), retypes.has(id2));
-      else if (transitions.has(id2) || retypes.has(id2)) throw new ContractError("A new record has no state to transition or retype.");
-      return next;
-    });
-    const putIds = new Set(puts.map((item) => item.id));
-    for (const id2 of [...transitions, ...retypes]) if (!putIds.has(id2)) throw new ContractError("A transition or retype must supply its resulting record.");
-    const removes = arrays(fields["remove"], recordId);
-    if (new Set(removes).size !== removes.length) throw new ContractError("Duplicate deletion.");
-    for (const id2 of removes) {
-      requireExpected(id2);
-      if (!all.has(id2) || !isLive(all.get(id2))) throw new ContractError("Only a live record can be deleted.");
-    }
-    const putLinks = arrays(fields["putLinks"], (value2) => {
-      const fields2 = object(value2, ["from", "role", "to", "suggested"]);
-      return {
-        ...edge({ from: fields2["from"], role: fields2["role"], to: fields2["to"] }),
-        ...fields2["suggested"] === void 0 ? {} : { suggested: boolean(fields2["suggested"]) }
-      };
-    }), removeLinks = arrays(fields["removeLinks"], edge);
-    for (const link2 of [...putLinks, ...removeLinks]) requireExpected(link2.from);
-    const existingLinks = before.links.filter((item) => !item.deleted).map(({ from, role, to }) => ({ from, role, to }));
-    const topology2 = editTopology({ nodes: live.map(node2), links: existingLinks }, { putNodes: puts.map(node2), removeNodes: removes, putLinks: putLinks.map(({ from, role, to }) => ({ from, role, to })), removeLinks });
-    const finalIds = new Set(topology2.nodes.map((item) => item.id));
-    const values = new Map(live.map((item) => [item.id, item]));
-    for (const item of puts) values.set(item.id, item);
-    for (const id2 of values.keys()) if (!finalIds.has(id2)) values.delete(id2);
-    const checked = recordGraph({ records: [...values.values()], links: topology2.links });
-    const sourcesChanged = /* @__PURE__ */ new Set(), links = new Map(before.links.map((item) => [item.key, item]));
-    const finalLinks = new Map(checked.links.map((item) => [linkKey(item, values.get(recordId(item.from))), item]));
-    const proposedLinks = new Map(putLinks.map((item) => [linkKey(item, values.get(recordId(item.from))), item]));
-    for (const [key3, previous] of links) {
-      if (!previous.deleted && !finalLinks.has(key3)) {
-        links.set(key3, storedLink({ ...previous, deleted: true, stamp: context2.stamp, revision: advanceRevision(previous.revision, actor.device) }));
-        sourcesChanged.add(previous.from);
-      }
-    }
-    for (const [key3, item] of finalLinks) {
-      const previous = links.get(key3);
-      const proposed = proposedLinks.get(key3);
-      const suggested = proposed ? proposed.suggested === true : previous?.suggested === true;
-      if (previous && !previous.deleted && previous.to === item.to && previous.suggested === true === suggested) continue;
-      links.set(key3, storedLink({ ...item, key: key3, deleted: false, stamp: context2.stamp, revision: advanceRevision(previous?.revision ?? [], actor.device), provenance: actor, ...suggested ? { suggested: true } : {} }));
-      sourcesChanged.add(item.from);
-    }
-    const records2 = new Map(all);
-    for (const previous of live) {
-      if (!finalIds.has(previous.id)) records2.set(previous.id, recordState({ id: previous.id, deleted: true, stamp: context2.stamp, revision: advanceRevision(previous.revision, actor.device) }));
-    }
-    for (const item of checked.records) {
-      const previous = all.get(item.id);
-      const changed2 = !previous || !isLive(previous) || !same([previous.kind, previous.owner, previous.inbox, previous.data], [item.kind, item.owner, item.inbox, item.data]);
-      if (changed2 || sourcesChanged.has(item.id)) records2.set(item.id, graphRecord({ ...item, stamp: context2.stamp, revision: advanceRevision(previous?.revision ?? [], actor.device) }));
-    }
-    const settings2 = new Map(before.settings.map((item) => [item.key, item])), settingKeys = /* @__PURE__ */ new Set();
-    for (const raw of arrays(fields["settings"], (raw2) => object(raw2, ["key", "value", "expected"]))) {
-      const candidate = graphSetting({ key: raw["key"], value: raw["value"], stamp: context2.stamp, revision: advanceRevision([], actor.device) });
-      if (settingKeys.has(candidate.key)) throw new ContractError("Duplicate setting change.");
-      settingKeys.add(candidate.key);
-      const previous = settings2.get(candidate.key), expected = raw["expected"] === null ? null : revision(raw["expected"]);
-      if (expected === null ? previous !== void 0 : !previous || revisionRelation(previous.revision, expected) !== "equal") throw new StaleGraphAction();
-      if (previous?.value !== candidate.value) settings2.set(candidate.key, graphSetting({ ...candidate, revision: advanceRevision(previous?.revision ?? [], actor.device) }));
-    }
-    return finish(before, [...records2.values()], [...links.values()], [...settings2.values()], context2);
-  }
-  function finish(before, records2, links, settings2, context2) {
-    const diff = (old, next, key3) => {
-      const byKey = new Map(old.map((item) => [key3(item), item]));
-      return next.filter((item) => !same(item, byKey.get(key3(item)))).map((after) => ({ before: byKey.get(key3(after)) ?? null, after }));
-    };
-    const changes = { records: diff(before.records, records2, (item) => item.id), links: diff(before.links, links, (item) => item.key), settings: diff(before.settings, settings2, (item) => item.key) };
-    if (!changes.records.length && !changes.links.length && !changes.settings.length) return Object.freeze({ snapshot: before });
-    const event = changeEvent({ id: context2.id, schema: 1, stamp: context2.stamp, actor: context2.actor, ...changes });
-    return Object.freeze({ snapshot: graphSnapshot({ records: records2, links, settings: settings2, events: [...before.events, event] }), event });
-  }
-  function planGraphUndo(input, eventId, context2) {
-    const before = graphSnapshot(input), original = before.events.find((event) => event.id === recordId(eventId));
-    if (!original) throw new ContractError("This change is no longer available to undo.");
-    if (before.events.some((event) => event.id === context2.id)) throw new ContractError("An action id cannot be reused.");
-    const records2 = new Map(before.records.map((item) => [item.id, item])), links = new Map(before.links.map((item) => [item.key, item])), settings2 = new Map(before.settings.map((item) => [item.key, item]));
-    for (const delta of original.records) {
-      const current2 = records2.get(delta.after.id);
-      if (!same(current2, delta.after)) throw new StaleGraphAction();
-      const target = delta.before ?? { id: delta.after.id, deleted: true };
-      records2.set(delta.after.id, recordState({ ...target, stamp: context2.stamp, revision: advanceRevision(current2.revision, context2.actor.device) }));
-    }
-    for (const delta of original.links) {
-      const current2 = links.get(delta.after.key);
-      if (!same(current2, delta.after)) throw new StaleGraphAction();
-      links.set(delta.after.key, storedLink({ ...delta.before ?? { ...delta.after, deleted: true }, stamp: context2.stamp, revision: advanceRevision(current2.revision, context2.actor.device) }));
-    }
-    for (const delta of original.settings) {
-      const current2 = settings2.get(delta.after.key);
-      if (!same(current2, delta.after)) throw new StaleGraphAction();
-      settings2.set(delta.after.key, graphSetting({ ...delta.before ?? { ...delta.after, value: DEFAULT_SETTINGS[delta.after.key] }, stamp: context2.stamp, revision: advanceRevision(current2.revision, context2.actor.device) }));
-    }
-    return finish(before, [...records2.values()], [...links.values()], [...settings2.values()], context2);
-  }
-  function planGraphBatch(input, undos, action, context2) {
-    if (undos.length > 1e3 || new Set(undos).size !== undos.length) throw new ContractError("Invalid undo batch.");
-    let current2 = input;
-    for (const id2 of undos) {
-      const next2 = planGraphUndo(current2, id2, context2);
-      current2 = { ...next2.snapshot, events: input.events };
-    }
-    const next = planGraphAction(current2, action ?? {}, context2);
-    return finish(input, next.snapshot.records, next.snapshot.links, next.snapshot.settings, context2);
-  }
-
   // src/domain/graph/changes.ts
   var dependency = {
     record: (id2) => `record:${id2}`,
@@ -2530,7 +2838,7 @@
     return read(database, (transaction, enqueue) => {
       for (const kind of kinds) enqueue(transaction.objectStore(GRAPH_STORES.records).index("kind").getAll(kind, GRAPH_READ_LIMITS.records + 1), (raw) => {
         rows(raw, GRAPH_READ_LIMITS.records);
-        records2.push(...raw.map(recordState).filter(isLive));
+        records2.push(...raw.map(readStoredRecord).filter(isLive));
         rows(records2, GRAPH_READ_LIMITS.records);
       });
       for (const role of roles2) enqueue(transaction.objectStore(GRAPH_STORES.links).index("role").getAll(role, GRAPH_READ_LIMITS.links + 1), (raw) => {
@@ -2561,7 +2869,7 @@
       const key3 = query2.owner && query2.kind ? [query2.owner, query2.kind] : query2.owner ?? query2.kind;
       enqueue(store.index(index).getAll(key3, GRAPH_READ_LIMITS.records + 1), (raw) => {
         rows(raw, GRAPH_READ_LIMITS.records);
-        result = sorted(raw.map(recordState).filter(isLive), (item) => item.id);
+        result = sorted(raw.map(readStoredRecord).filter(isLive), (item) => item.id);
       });
     }, () => ({ value: result, dependencies }));
   }
@@ -2574,13 +2882,13 @@
       const records2 = transaction.objectStore(GRAPH_STORES.records), links = transaction.objectStore(GRAPH_STORES.links);
       enqueue(records2.get(id2), (raw) => {
         if (raw !== void 0) {
-          const state = recordState(raw);
+          const state = readStoredRecord(raw);
           if (isLive(state)) record = state;
         }
       });
       enqueue(records2.index("owner").getAll(id2, GRAPH_READ_LIMITS.records + 1), (raw) => {
         rows(raw, GRAPH_READ_LIMITS.records);
-        owned = sorted(raw.map(recordState).filter(isLive), (item) => item.id);
+        owned = sorted(raw.map(readStoredRecord).filter(isLive), (item) => item.id);
       });
       for (const direction of ["from", "to"]) enqueue(links.index(role ? `${direction}Role` : direction).getAll(role ? [id2, role] : id2, GRAPH_READ_LIMITS.links + 1), (raw) => {
         rows(raw, GRAPH_READ_LIMITS.links);
@@ -2625,7 +2933,7 @@
         enqueue(recordStore.index("owner").getAll(record.id, GRAPH_READ_LIMITS.records + 1), (raw) => {
           rows(raw, GRAPH_READ_LIMITS.records);
           for (const value of raw) {
-            const state = recordState(value);
+            const state = readStoredRecord(value);
             if (isLive(state)) {
               requested.add(state.id);
               include(state);
@@ -2642,7 +2950,7 @@
         if (requested.size > GRAPH_READ_LIMITS.records) throw new ContractError("The journey reference closure is too large.");
         enqueue(recordStore.get(key3), (raw) => {
           if (raw === void 0) return;
-          const record = recordState(raw);
+          const record = readStoredRecord(raw);
           if (!isLive(record)) return;
           if (key3 === id2 && record.kind !== "journey") throw new ContractError("This record is not a journey.");
           include(record);
@@ -2664,17 +2972,26 @@
       }), dependencies };
     });
   }
+  function readInbox(database) {
+    let records2 = [];
+    return read(database, (transaction, enqueue) => {
+      enqueue(transaction.objectStore(GRAPH_STORES.records).index("_waiting").getAll(1, GRAPH_READ_LIMITS.records + 1), (raw) => {
+        rows(raw, GRAPH_READ_LIMITS.records);
+        records2 = sorted(raw.map(readStoredRecord).filter(isLive), (row) => row.id);
+      });
+    }, () => ({ value: { records: records2, links: [] }, dependencies: new Set(KINDS.map(dependency.kind)) }));
+  }
 
   // src/data/graph-store.ts
   function installation(value) {
-    const fields = object(value, ["key", "device", "generation", "clock"]);
+    const fields = object(value, ["key", "device", "generation", "clock", "erasure"]);
     if (fields["key"] !== STORAGE.installation) throw new ContractError("Invalid installation metadata.");
     const device = deviceId(fields["device"]), generation = integer(fields["generation"], "database generation");
     const clock2 = fields["clock"] === void 0 ? void 0 : changeStamp(fields["clock"]);
     if (clock2 && clock2.device !== device) throw new ContractError("Installation clock belongs to another device.");
-    return Object.freeze({ key: STORAGE.installation, device, generation, ...clock2 ? { clock: clock2 } : {} });
+    return Object.freeze({ key: STORAGE.installation, device, generation, ...fields["erasure"] === void 0 ? {} : { erasure: integer(fields["erasure"], "learning erasure") }, ...clock2 ? { clock: clock2 } : {} });
   }
-  function snapshotTransaction(database, names, mode, decide2) {
+  function snapshotTransaction(database, names, mode, decide2, ranges = {}) {
     return new Promise((resolve, reject) => {
       const transaction = database.transaction([...names], mode), rows3 = {};
       let remaining = names.length, result, failure;
@@ -2690,7 +3007,8 @@
       };
       try {
         for (const name3 of names) {
-          const request2 = transaction.objectStore(name3).getAll();
+          const range2 = ranges[name3];
+          const request2 = range2 ? transaction.objectStore(name3).index(range2.index).getAll(range2.key) : transaction.objectStore(name3).getAll();
           request2.onsuccess = () => {
             rows3[name3] = request2.result;
             if (--remaining === 0) try {
@@ -2707,7 +3025,7 @@
   }
   function snapshotFromRows(rows3) {
     return graphSnapshot({
-      records: rows3[GRAPH_STORES.records],
+      records: rows3[GRAPH_STORES.records]?.map(readStoredRecord),
       links: rows3[GRAPH_STORES.links],
       events: rows3[GRAPH_STORES.events],
       settings: rows3[GRAPH_STORES.settings]?.filter((row) => !(typeof row === "object" && row !== null && "key" in row && row.key === STORAGE.installation))
@@ -2757,10 +3075,20 @@
       });
       return entry.promise;
     }
+    /** Meeting and visit views share the same moments and one coherent indexed read. */
+    momentViews() {
+      return this.remembered("collection:momentViews", async (database) => {
+        const result = await readLibrary(database, ["moment", "intent", "journey", "place", "person"], ["at", "with", "from", "for"]);
+        const views = projectLibrary(result.value);
+        return { value: Object.freeze({ encounters: Object.freeze(views.encounters.map((row) => Object.freeze(row))), placeVisits: Object.freeze(views.placeVisits.map((row) => Object.freeze(row))) }), dependencies: result.dependencies };
+      });
+    }
     collection(name3) {
-      const kinds = { expenses: ["money", "journey", "place"], payables: ["money", "journey", "place"], categoryBudgets: ["budget"], items: ["thing", "group"], tripMoneySettings: ["journey", "budget"], tripItems: ["carried", "thing"], tripWhereabouts: ["journey", "trail"], trips: ["journey"], people: ["person"], places: ["place"], documents: ["document"], expenseCategories: ["category"], workItems: ["intent", "journey", "place", "trail"], habits: ["intent", "journey"], habitCheckIns: ["intent", "journey", "moment"], itineraryEvents: ["intent", "journey", "place", "document", "money"], encounters: ["moment", "intent", "journey", "place", "person"] };
+      if (name3 === "encounters" || name3 === "placeVisits") return this.momentViews().then((views) => name3 === "encounters" ? views.encounters : views.placeVisits);
+      if (name3 === "corrections") return this.remembered("collection:corrections", async () => ({ value: Object.freeze(projectCorrections(await new ObservationRepository(this.database).list()).map((row) => Object.freeze(row))), dependencies: /* @__PURE__ */ new Set(["observations"]) }));
+      const kinds = { corrections: [], journalEntries: ["note"], placeVisits: ["moment", "place"], inboxItems: ["journey", "place", "person", "thing", "group", "carried", "intent", "moment", "money", "budget", "category", "document", "note", "trail"], expenses: ["money", "journey", "place"], payables: ["money", "journey", "place"], categoryBudgets: ["budget"], items: ["thing", "group"], tripMoneySettings: ["journey", "budget"], tripItems: ["carried", "thing"], tripWhereabouts: ["journey", "trail"], trips: ["journey"], people: ["person"], places: ["place"], documents: ["document"], expenseCategories: ["category"], workItems: ["intent", "journey", "place", "trail"], habits: ["intent", "journey"], habitCheckIns: ["intent", "journey", "moment"], itineraryEvents: ["intent", "journey", "place", "document", "money"], encounters: ["moment", "intent", "journey", "place", "person"] };
       return this.remembered(`collection:${name3}`, async (database) => {
-        const result = await readLibrary(database, kinds[name3], ["workItems", "habits", "habitCheckIns", "itineraryEvents", "encounters"].includes(name3) ? ["at", "with", "from", "for"] : ["expenses", "payables", "categoryBudgets"].includes(name3) ? ["in", "at", "for"] : name3 === "tripItems" ? ["in", "at", "with", "for"] : name3 === "items" || name3 === "tripMoneySettings" || name3 === "trips" ? ["in"] : []);
+        const result = name3 === "inboxItems" ? await readInbox(database) : await readLibrary(database, kinds[name3], ["workItems", "habits", "habitCheckIns", "itineraryEvents", "encounters", "placeVisits"].includes(name3) ? ["at", "with", "from", "for"] : ["expenses", "payables", "categoryBudgets"].includes(name3) ? ["in", "at", "for"] : name3 === "journalEntries" ? ["mentions"] : name3 === "tripItems" ? ["in", "at", "with", "for"] : name3 === "items" || name3 === "tripMoneySettings" || name3 === "trips" ? ["in"] : []);
         const value = Object.freeze(projectLibrary(result.value)[name3].map((record) => Object.freeze(record)));
         return { value, dependencies: result.dependencies };
       });
@@ -2771,12 +3099,13 @@
     }
     /** Synchronous planning under the same lock and transaction as the graph and remaining features. */
     editFeatures(decide2) {
-      let writes = [];
+      let writes = [], observation;
       return this.write((snapshot, context2, rows3) => {
         const decision = decide2(snapshot, rows3);
         writes = decision.writes;
+        observation = decision.observation;
         return decision.undos ? planGraphBatch(snapshot, decision.undos, decision.action, context2) : decision.undo ? planGraphUndo(snapshot, decision.undo, context2) : planGraphAction(snapshot, decision.action ?? {}, context2);
-      }, () => writes);
+      }, () => writes, () => observation);
     }
     /** Graph-only coherent snapshots; the feature cutover consumes these in later phases. */
     journey(id2) {
@@ -2858,17 +3187,23 @@
       return this.write((snapshot, context2) => planGraphAction(snapshot, detached, context2));
     }
     undo(eventId) {
-      return this.write((snapshot, context2) => planGraphUndo(snapshot, eventId, context2));
+      let observation;
+      return this.write((snapshot, context2) => {
+        const original = snapshot.events.find((event) => "type" in event && event.evidence.context && typeof event.evidence.context === "object" && "changeEvent" in event.evidence.context && event.evidence.context.changeEvent === eventId);
+        if (original && "type" in original) observation = { ...original.evidence, action: "undo", sampling: "explicit-feedback-v1", observation: original.id, observedAt: context2.at };
+        return planGraphUndo(snapshot, eventId, context2);
+      }, () => [], () => observation);
     }
-    async write(plan, features = () => []) {
+    async write(plan, features = () => [], observed = () => void 0) {
       const id2 = uuid7(), freshDevice = uuid7();
+      let observationChanged = false;
       return withGraphLock(async () => {
         const database = await this.database.open();
         const result = await snapshotTransaction(database, [...GRAPH_STORE_NAMES, ...USER_STORES], "readwrite", (rows3, transaction) => {
           const before = snapshotFromRows(rows3), local = installationFromRows(rows3) ?? installation({ key: STORAGE.installation, device: freshDevice, generation: 0 });
           const now2 = Date.now(), stamp = tickClock(local.device, now2, local.clock, latestStamp(before));
           const context2 = { id: id2, stamp, at: recordedInstant({ milliseconds: now2, zone: Intl.DateTimeFormat().resolvedOptions().timeZone }), actor: { source: "user", device: local.device } };
-          const next = plan(before, context2, rows3);
+          let next = plan(before, context2, rows3);
           const writes = features();
           validateLibraryReferences(featureResult(rows3, writes), next.snapshot, before);
           for (const write2 of writes) {
@@ -2877,19 +3212,32 @@
             else store.delete(write2.key);
           }
           if (!next.event) return next;
-          for (const delta of next.event.records) transaction.objectStore(GRAPH_STORES.records).put(delta.after);
-          for (const delta of next.event.links) transaction.objectStore(GRAPH_STORES.links).put(delta.after);
-          for (const delta of next.event.settings) transaction.objectStore(GRAPH_STORES.settings).put(delta.after);
-          const records2 = next.event.records.filter((delta) => !(isLive(delta.after) && delta.after.kind === "trail") && !(delta.before && isLive(delta.before) && delta.before.kind === "trail"));
+          const change = next.event;
+          const evidence2 = observed();
+          if (evidence2 && next.snapshot.settings.find((row) => row.key === "learning")?.value === "on") {
+            const checked = readingEvidence(evidence2);
+            const event = observationEvent({ id: uuid7(), type: "observation", schema: 1, stamp, evidence: { ...checked, context: { ...checked.context && typeof checked.context === "object" && !Array.isArray(checked.context) ? checked.context : { reading: checked.context }, changeEvent: change.id } } });
+            const retained = retainObservations([...next.snapshot.events, event]);
+            const store = transaction.objectStore(GRAPH_STORES.events);
+            if (!retained.removed.has(event.id)) store.add(event);
+            for (const key3 of retained.removed) store.delete(key3);
+            next = { ...next, snapshot: Object.freeze({ ...next.snapshot, events: retained.events }) };
+            observationChanged = true;
+          }
+          for (const delta of change.records) transaction.objectStore(GRAPH_STORES.records).put(storedRecord(delta.after));
+          for (const delta of change.links) transaction.objectStore(GRAPH_STORES.links).put(delta.after);
+          for (const delta of change.settings) transaction.objectStore(GRAPH_STORES.settings).put(delta.after);
+          const records2 = change.records.filter((delta) => !(isLive(delta.after) && delta.after.kind === "trail") && !(delta.before && isLive(delta.before) && delta.before.kind === "trail"));
           const trails = new Set(before.records.filter((row) => isLive(row) && row.kind === "trail").map((row) => row.id));
-          next.event.records.forEach((delta) => {
+          change.records.forEach((delta) => {
             if (isLive(delta.after) && delta.after.kind === "trail") trails.add(delta.after.id);
           });
-          const links = next.event.links.filter((delta) => !trails.has(delta.after.from) && !trails.has(delta.after.to) && !(delta.before && (trails.has(delta.before.from) || trails.has(delta.before.to))));
-          if (records2.length || links.length || next.event.settings.length) transaction.objectStore(GRAPH_STORES.events).add({ ...next.event, records: records2, links });
+          const links = change.links.filter((delta) => !trails.has(delta.after.from) && !trails.has(delta.after.to) && !(delta.before && (trails.has(delta.before.from) || trails.has(delta.before.to))));
+          if (records2.length || links.length || change.settings.length) transaction.objectStore(GRAPH_STORES.events).add({ ...change, records: records2, links });
           transaction.objectStore(GRAPH_STORES.settings).put(installation({ ...local, clock: stamp, generation: local.generation + 1 }));
           return next;
         });
+        if (observationChanged) this.database.observationsCommitted();
         if (result.event || features().length) this.database.graphCommitted(result.event, features().map((write2) => write2.storeName));
         return result;
       });
@@ -2986,6 +3334,10 @@
       if (event.links.length) stores.push(STORAGE.graph.links);
       if (event.settings.length) stores.push(STORAGE.graph.settings);
       this.forget(stores, true, changeDependencies(event));
+    }
+    observationsCommitted() {
+      this.listenForOtherTabs();
+      this.forget([STORAGE.graph.events], true, ["observations"]);
     }
     remembered(store, key3, read3) {
       this.listenForOtherTabs();
@@ -3205,7 +3557,8 @@
     async placeLifecycle(visit, deleting, newPlace) {
       await this.graph.editFeatures((snapshot) => {
         const edits = newPlace ? [{ kind: "put", storeName: STORES.places, record: newPlace }] : [];
-        return { action: libraryAction(snapshot, edits), writes: [deleting ? { kind: "delete", storeName: STORES.placeVisits, key: visit.id } : { kind: "put", storeName: STORES.placeVisits, record: visit }] };
+        edits.push(deleting ? { kind: "delete", storeName: STORES.placeVisits, key: visit.id } : { kind: "put", storeName: STORES.placeVisits, record: visit });
+        return { action: libraryAction(snapshot, edits), writes: [] };
       });
     }
     async setMeta(key3, value) {
@@ -3371,6 +3724,148 @@
     }
   });
 
+  // src/data/inbox.ts
+  var INBOX_DESTINATIONS = ["keep", "preparation", "task", "packing", "itinerary", "goal", "habit", "note", "person", "place", "expense", "document"];
+  function sortPlan(snapshot, identity, input) {
+    const id2 = recordId(identity), live = snapshot.records.filter(isLive), old = live.find((row) => row.id === id2);
+    if (!old?.inbox) throw new ContractError("This record is no longer waiting in the inbox.");
+    const destination2 = member(input.destination, INBOX_DESTINATIONS, "inbox destination");
+    const owner = input.tripId ? recordId(input.tripId) : void 0, journey2 = owner ? live.find((row) => row.id === owner) : void 0;
+    if (owner && journey2?.kind !== "journey") throw new ContractError("Choose a valid journey.");
+    if (["packing", "preparation"].includes(destination2) && !owner) throw new ContractError("Choose a journey for this destination.");
+    const zone = journey2?.kind === "journey" ? journey2.data.zone : Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const now2 = recordedInstant({ milliseconds: Date.now(), zone }), today = clockAt(now2).day;
+    const words2 = input.content ?? (old.kind === "note" ? old.data.text : "name" in old.data && old.data.name ? old.data.name : old.kind);
+    const name3 = destination2 === "note" || destination2 === "keep" ? words2 : text(words2, "name", 500);
+    const drafts = [], expect = /* @__PURE__ */ new Map([[id2, input.revision ?? old.revision]]);
+    const links = [];
+    const named2 = (kind2, name4) => {
+      const matches = live.filter((row) => row.kind === kind2 && "name" in row.data && libraryName(row.data.name) === libraryName(name4));
+      if (matches.length > 1) throw new ContractError("Several records have this name. Choose a record in its editor before sorting.");
+      const known = matches[0];
+      if (known) {
+        expect.set(known.id, known.revision);
+        return known.id;
+      }
+      const key3 = uuid7();
+      expect.set(key3, null);
+      drafts.push({ id: key3, kind: kind2, inbox: false, data: { name: name4, ...kind2 === "category" ? {} : { aliases: [] }, ...kind2 === "person" ? { contacts: [] } : kind2 === "thing" ? { essential: false, quantity: 1 } : {} } });
+      return key3;
+    };
+    let kind = old.kind, data = old.data, nextOwner = owner;
+    if (destination2 === "keep") nextOwner = OWNERSHIP[kind].owners.length ? owner : void 0;
+    else if (destination2 === "note") {
+      kind = "note";
+      const previous = old.kind === "note" ? old.data : void 0;
+      data = {
+        ...previous ?? { type: "note", pinned: false },
+        text: words2,
+        sessions: writingSessions([...previous?.sessions ?? [], ...!previous || previous.text !== words2.trim() ? [{ first: now2, last: now2 }] : []])
+      };
+    } else if (["task", "preparation", "itinerary", "goal", "habit"].includes(destination2)) {
+      kind = "intent";
+      data = { name: name3, end: destination2 === "goal" ? "state" : "action", status: { state: "open" }, important: false };
+      if (destination2 === "preparation") data = { ...data, when: { type: "before-leaving" } };
+      if (destination2 === "itinerary") {
+        const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}(?::\d{2})?)$/.exec(input.startsAtLocal ?? "");
+        if (!match) throw new ContractError("Add when this event happens.");
+        const start = clockTime({ day: match[1], time: match[2], zone, disambiguation: "compatible" });
+        resolveClock(start);
+        data = { ...data, when: { type: "clock", start } };
+      }
+      if (destination2 === "habit") {
+        const cadence = member(input.cadence ?? "flexible", ["daily", "weekly", "flexible"], "cadence");
+        data = { ...data, rhythmStart: { day: today, zone }, repeat: cadence === "daily" ? { type: "schedule", scope: "independent", frequency: "day", interval: 1, except: [], also: [], moves: [] } : { type: "quota", scope: "independent", unit: cadence === "weekly" ? "week" : "day", ...cadence === "weekly" ? { target: 1 } : {} } };
+      }
+    } else if (destination2 === "packing") {
+      kind = "carried";
+      data = { thing: named2("thing", name3), condition: { state: "need" }, quantity: 1, maybe: false, toGet: false, acquired: false };
+    } else if (destination2 === "person" || destination2 === "place") {
+      kind = "moment";
+      data = {};
+      links.push({ from: id2, role: destination2 === "person" ? "with" : "at", to: named2(destination2, name3) });
+    } else if (destination2 === "expense") {
+      kind = "money";
+      if (input.amount === void 0) throw new ContractError("Add the expense amount.");
+      data = { name: name3, on: today, value: { state: "done", direction: "out", amount: amountFromDecimal(String(input.amount), input.currency ?? (journey2?.kind === "journey" ? journey2.data.currency : snapshot.settings.find((row) => row.key === "defaultCurrency")?.value ?? "INR")) } };
+      if (input.categoryName?.trim()) links.push({ from: id2, role: "in", to: named2("category", input.categoryName.trim()) });
+    } else {
+      kind = "document";
+      nextOwner = input.documentScope === "trip" ? owner : void 0;
+      if (input.documentScope === "trip" && !owner) throw new ContractError("Choose a journey for this document.");
+      data = { name: name3, type: input.documentKind ?? "other", ...input.documentReference?.trim() ? { number: input.documentReference.trim() } : {}, ...input.documentUrl?.trim() ? { url: input.documentUrl.trim() } : {}, ...input.documentNotes?.trim() ? { notes: input.documentNotes.trim() } : {} };
+    }
+    const draft2 = { id: id2, kind, data, inbox: false, ...nextOwner ? { owner: nextOwner } : {} };
+    const byId = new Map([...live, ...drafts, draft2].map((row) => [row.id, row]));
+    const affected = snapshot.links.filter((link2) => !link2.deleted && (link2.from === id2 || link2.to === id2));
+    const removeLinks = affected.filter((link2) => {
+      const from = byId.get(recordId(link2.from)), to = byId.get(recordId(link2.to)), rule = roleRule(link2.role, from.kind, to.kind);
+      return !rule || rule.sameOwner && from.owner !== to.owner || rule.libraryTarget && to.owner !== void 0 || link2.from === id2 && roleCardinality(link2.role, old.kind) !== roleCardinality(link2.role, kind) || links.some((next) => next.from === link2.from && next.role === link2.role && next.to !== link2.to && roleCardinality(next.role, kind) === "one");
+    });
+    const removals = removeLinks.map((link2) => ({ key: JSON.stringify([link2.key, link2.to, link2.revision, live.find((row) => row.id === link2.from)?.revision]), label: `${link2.role}: ${[link2.from, link2.to].map((key3) => {
+      const row = live.find((row2) => row2.id === key3);
+      return row && "name" in row.data && row.data.name ? row.data.name : row?.kind ?? key3;
+    }).join(" → ")}` }));
+    const blocked = live.filter((row) => row.owner === id2 && !OWNERSHIP[row.kind].owners.includes(kind) || row.kind === "carried" && row.data.thing === id2 && kind !== "thing").map((row) => `Move or remove the dependent ${row.kind} first.`);
+    if (old.kind === "trail") blocked.push("Trail observations cannot be sorted into another kind.");
+    for (const link2 of removeLinks) {
+      const source2 = live.find((row) => row.id === link2.from);
+      expect.set(source2.id, source2.id === id2 ? input.revision ?? old.revision : source2.revision);
+    }
+    return { preview: { kind, removals, blocked }, action: { expect: [...expect].map(([id3, revision2]) => ({ id: id3, revision: revision2 })), put: [...drafts, draft2], putLinks: links, removeLinks: removeLinks.map(({ from, role, to }) => ({ from, role, to })), ...kind !== old.kind ? { retypes: [id2] } : {} } };
+  }
+  var InboxGraphRepository = class {
+    constructor(database) {
+      this.database = database;
+    }
+    async preview(id2, input) {
+      const checked = detachGraphAction(input);
+      return sortPlan(await this.database.graph.snapshot(), id2, checked).preview;
+    }
+    async sort(id2, input) {
+      const checked = detachGraphAction(input);
+      return this.database.graph.editFeatures((snapshot) => {
+        const { action, preview } = sortPlan(snapshot, id2, checked);
+        if (preview.blocked.length) throw new ContractError(preview.blocked.join(" "));
+        if (JSON.stringify([...preview.removals.map((row) => row.key)].sort()) !== JSON.stringify([...checked.acceptedRemovals ?? []].sort())) throw new ContractError("Review the relationships that will be removed before saving.");
+        const source2 = snapshot.records.find((row) => row.id === id2 && isLive(row));
+        const target = action.put.find((row) => row.id === id2);
+        const utterance = checked.content ?? (isLive(source2) && source2.kind === "note" ? source2.data.text : isLive(source2) && "name" in source2.data && source2.data.name ? source2.data.name : target.kind);
+        const selected = JSON.parse(JSON.stringify({ kind: target.kind, data: { ...target.data, sessions: void 0 }, links: action.putLinks }));
+        if (utterance.length > 1e4 || JSON.stringify(selected).length > 4e4) return { action, writes: [] };
+        const observation = readingEvidence({
+          utterance,
+          engine: "inbox-editor",
+          engineVersion: "1",
+          modelVersion: "explicit-editor-v1",
+          semanticsVersion: "graph-v1",
+          observedAt: recordedInstant({ milliseconds: Date.now(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+          context: { screen: "inbox", destination: checked.destination },
+          selected,
+          previous: isLive(source2) ? { kind: source2.kind } : {},
+          candidates: [],
+          spans: [],
+          offered: [],
+          picked: [id2],
+          uncertainty: { scope: "unavailable" },
+          sampling: "explicit-feedback-v1",
+          action: "changed-reading"
+        });
+        return { action, observation, writes: [] };
+      });
+    }
+    async mark(id2, inbox, revision2) {
+      return this.database.graph.editFeatures((snapshot) => {
+        const row = snapshot.records.find((row2) => row2.id === id2 && isLive(row2));
+        if (!row || !isLive(row)) throw new ContractError("This record no longer exists.");
+        return { action: { expect: [{ id: id2, revision: revision2 }], put: [{ id: id2, kind: row.kind, data: row.data, inbox, ...row.owner ? { owner: row.owner } : {} }] }, writes: [] };
+      });
+    }
+    undo(id2) {
+      return this.database.graph.undo(id2);
+    }
+  };
+
   // src/data/trails.ts
   var TrailRepository = class {
     constructor(database) {
@@ -3443,7 +3938,7 @@
         await this.save(entity);
         return;
       }
-      const event = [...snapshot.events].reverse().find((event2) => event2.records.some((delta) => delta.after.id === String(entity.id) && JSON.stringify(delta.after) === JSON.stringify(current2) && delta.before && isLive(delta.before) && JSON.stringify(delta.before.revision) === JSON.stringify("revision" in entity ? entity.revision : void 0)));
+      const event = [...snapshot.events].reverse().find((event2) => isChange(event2) && event2.records.some((delta) => delta.after.id === String(entity.id) && JSON.stringify(delta.after) === JSON.stringify(current2) && delta.before && isLive(delta.before) && JSON.stringify(delta.before.revision) === JSON.stringify("revision" in entity ? entity.revision : void 0)));
       if (!event) throw new Error("This removed record changed; its undo is no longer available.");
       await this.database.graph.undo(event.id);
     }
@@ -3475,6 +3970,13 @@
   var InboxRepository = class extends EntityRepository {
     constructor(database) {
       super(database, STORES.inboxItems);
+      this.graph = new InboxGraphRepository(database);
+    }
+    async capture(item, writing) {
+      await new MemoryRepository(this.database).saveNote({ id: item.id, text: item.content, inbox: true, ...writing ? { writing } : {} });
+    }
+    restore(item) {
+      return this.restoreEntity(item);
     }
   };
   var WORK_ITEM_KINDS = [
@@ -3482,16 +3984,24 @@
     "task",
     "goal"
   ];
-  var CorrectionRepository = class extends EntityRepository {
+  var CorrectionRepository = class {
     constructor(database) {
-      super(database, STORES.corrections);
+      this.database = database;
+      this.observations = new ObservationRepository(database);
     }
-    /** Several corrections kept or let go together: all or none. */
-    replace(save, remove) {
-      return this.database.writeAtomically([
-        ...save.map((correction) => persistedPut(STORES.corrections, correction)),
-        ...remove.map((key3) => ({ kind: "delete", storeName: STORES.corrections, key: key3 }))
-      ]);
+    onChange(listener) {
+      return this.database.onChange((stores, dependencies) => {
+        if (stores === "all" || dependencies?.includes("observations") || stores.includes(STORAGE.graph.events) && !dependencies) listener();
+      });
+    }
+    async list() {
+      return projectCorrections(await this.observations.list());
+    }
+    async get(id2) {
+      return (await this.list()).find((row) => row.id === id2);
+    }
+    async delete(id2) {
+      await this.observations.forget([id2]);
     }
   };
   var WorkItemRepository = class extends TripScopedRepository {
@@ -3801,22 +4311,16 @@
 
   // src/data/backup.ts
   var BACKUP_FORMAT = "ayana.backup";
-  var BACKUP_FORMAT_VERSION = 6;
+  var BACKUP_FORMAT_VERSION = 7;
   var BackupContract = Object.freeze({
     format: BACKUP_FORMAT,
     formatVersion: BACKUP_FORMAT_VERSION
   });
   var BACKUP_RECORD_SCHEMAS = Object.freeze({
-    [STORES.inboxItems]: { key: "id", required: ["id", "content", "createdAt", "updatedAt"], optional: [] },
-    [STORES.corrections]: { key: "id", required: ["id", "text", "kind", "guessed", "createdAt"], optional: [] },
-    [STORES.journalEntries]: { key: "id", required: ["id", "tripId", "type", "content", "occurredAt", "createdAt", "updatedAt"], optional: ["pinnedToToday", "importantUntil"] },
-    [STORES.placeVisits]: { key: "id", required: ["id", "tripId", "placeId", "createdAt", "updatedAt"], optional: ["occurredAt", "context", "notes"] }
+    [STORES.corrections]: { key: "id", required: ["id", "text", "kind", "guessed", "createdAt"], optional: [] }
   });
   var BACKUP_TEXT_LIMITS = Object.freeze({
-    [STORES.inboxItems]: { content: 1200 },
-    [STORES.corrections]: { text: 1200, kind: 20, guessed: 20 },
-    [STORES.journalEntries]: { content: 6e3 },
-    [STORES.placeVisits]: { context: 500, notes: 1500 }
+    [STORES.corrections]: { text: 1200, kind: 20, guessed: 20 }
   });
   var BackupValidationError = class extends Error {
     constructor(message, details = []) {
@@ -3940,7 +4444,7 @@
     } catch (error) {
       errors.push(error instanceof Error ? error.message : "Invalid graph snapshot.");
     }
-    if (graph?.events.some((event) => event.records.some((delta) => isLive(delta.after) && delta.after.kind === "trail" || delta.before && isLive(delta.before) && delta.before.kind === "trail"))) errors.push("Autonomous trail observations cannot be kept in undo history.");
+    if (graph?.events.some((event) => isChange(event) && event.records.some((delta) => isLive(delta.after) && delta.after.kind === "trail" || delta.before && isLive(delta.before) && delta.before.kind === "trail"))) errors.push("Autonomous trail observations cannot be kept in undo history.");
     for (const key3 of Object.keys(value)) if (!["format", "formatVersion", "databaseSchemaVersion", "exportedAt", "settings", "data", "graph"].includes(key3)) errors.push(`Unsupported backup field ${key3}.`);
     if (value.format !== BACKUP_FORMAT) {
       errors.push("Backup format identifier is not recognized.");
@@ -3982,6 +4486,10 @@
           continue;
         }
         const schema = BACKUP_RECORD_SCHEMAS[store];
+        if (!schema) {
+          errors.push(`Unsupported feature store ${store}.`);
+          continue;
+        }
         storeData.forEach(
           (record, index) => validateRecord(store, record, schema, index, errors)
         );
@@ -4035,7 +4543,7 @@
       }));
     }
     async summary() {
-      const snapshot = await this.exportSnapshot(), records2 = USER_STORES.map((store) => snapshot.data[store]);
+      const snapshot = await this.exportSnapshot(), records2 = USER_STORES.map((store) => snapshot.data[store] ?? []);
       return {
         recordCount: records2.reduce((total, entries) => total + entries.length, 0) + snapshot.graph.records.filter(isLive).length,
         tripCount: snapshot.graph.records.filter((record) => isLive(record) && record.kind === "journey").length,
@@ -4052,12 +4560,12 @@
           for (const name3 of USER_STORES) {
             const store = transaction.objectStore(name3);
             store.clear();
-            for (const record of data[name3]) store.put(record);
+            for (const record of data[name3] ?? []) store.put(record);
           }
           for (const name3 of GRAPH_STORE_NAMES) {
             const store = transaction.objectStore(name3);
             store.clear();
-            for (const record of checked[name3]) store.put(record);
+            for (const record of checked[name3]) store.put(name3 === GRAPH_STORES.records ? storedRecord(record) : record);
           }
           transaction.objectStore(GRAPH_STORES.settings).put(installation({ key: STORAGE.installation, device, generation: 0, clock: tickClock(device, Date.now(), void 0, latestStamp(checked)) }));
         });
@@ -4218,7 +4726,7 @@
         const previous = snapshot.records.find((record) => record.id === identity);
         if (previous && isLive(previous)) return { writes: [] };
         if (previous) {
-          const deletion = [...snapshot.events].reverse().find((event) => event.records.length === 1 && event.records.some((delta) => delta.after.id === identity && JSON.stringify(delta.after) === JSON.stringify(previous)));
+          const deletion = [...snapshot.events].reverse().find((event) => isChange(event) && event.records.length === 1 && event.records.some((delta) => delta.after.id === identity && JSON.stringify(delta.after) === JSON.stringify(previous)));
           if (!deletion) throw new ContractError("The removed occurrence cannot be restored safely.");
           return { writes: [], undo: deletion.id };
         }
@@ -4260,8 +4768,8 @@
         const undos = /* @__PURE__ */ new Set();
         for (const restore2 of restoreIds) {
           const previous = snapshot.records.find((row2) => row2.id === restore2);
-          const event = [...snapshot.events].reverse().find((event2) => event2.records.some((delta) => delta.after.id === restore2 && JSON.stringify(delta.after) === JSON.stringify(previous)));
-          if (!event || event.records.some((delta) => !restoreIds.has(delta.after.id))) throw new ContractError("These kept times changed; restore them from their original change.");
+          const event = [...snapshot.events].reverse().find((event2) => isChange(event2) && event2.records.some((delta) => delta.after.id === restore2 && JSON.stringify(delta.after) === JSON.stringify(previous)));
+          if (!event || !isChange(event) || event.records.some((delta) => !restoreIds.has(delta.after.id))) throw new ContractError("These kept times changed; restore them from their original change.");
           undos.add(event.id);
         }
         const fresh = candidates.filter((item) => !restoreIds.has(item.id));
@@ -4339,7 +4847,7 @@
       if (normalized.length > maxLength)
         throw makeError(longMessage);
       return normalized;
-    }, optional7 = function(value, maxLength, longMessage, makeError, collapseWhitespace = true) {
+    }, optional8 = function(value, maxLength, longMessage, makeError, collapseWhitespace = true) {
       const trimmed = value?.trim() ?? "";
       const normalized = collapseWhitespace ? trimmed.replace(/\s+/g, " ") : trimmed.replace(/\r\n?/g, "\n");
       if (normalized.length > maxLength)
@@ -4356,9 +4864,9 @@
       else
         target[key4] = value;
     };
-    required = required2, optional5 = optional7, key = key3, assignOptional = assignOptional2, setOptional = setOptional2;
+    required = required2, optional6 = optional8, key = key3, assignOptional = assignOptional2, setOptional = setOptional2;
     Text.required = required2;
-    Text.optional = optional7;
+    Text.optional = optional8;
     Text.key = key3;
     const collator = new Intl.Collator(void 0, { sensitivity: "base" });
     Text.compare = (a, b) => collator.compare(a, b);
@@ -4366,7 +4874,7 @@
     Text.setOptional = setOptional2;
   }
   var required;
-  var optional5;
+  var optional6;
   var key;
   var assignOptional;
   var setOptional;
@@ -5202,6 +5710,18 @@
     selectTravel
   });
 
+  // src/application/memories.ts
+  function writingDays(entry, fallbackZone) {
+    const sessions = entry.sessions?.length ? entry.sessions : [{ first: recordedInstant({ milliseconds: Date.parse(entry.occurredAt), zone: fallbackZone }) }];
+    const days = /* @__PURE__ */ new Map();
+    for (const session of sessions) {
+      const day2 = clockAt(session.first).day, at = new Date(session.first.milliseconds).toISOString();
+      const previous = days.get(day2);
+      if (!previous || at < previous.at) days.set(day2, { day: day2, at, zone: session.first.zone });
+    }
+    return [...days.values()].sort((a, b) => a.day.localeCompare(b.day));
+  }
+
   // src/application/things/knowledge.ts
   var CATEGORY_KEYWORDS = [
     ["Electronics", ["charger", "cable", "adapter", "adaptor", "phone", "laptop", "tablet", "ipad", "kindle", "headphone", "earphone", "earbuds", "airpods", "power bank", "powerbank", "camera", "battery", "batteries", "usb", "plug", "watch", "speaker", "hard drive", "sd card", "tripod", "mouse", "keyboard"]],
@@ -5921,11 +6441,14 @@
   function selectMemories(entries, trip, timeZone2) {
     if (!trip.startDate || !trip.endDate) return [];
     const first = trip.startDate, days = Temporal.dayDistance(first, trip.endDate) + 1;
-    return entries.filter((entry) => entry.content.trim()).map((entry) => {
-      const when3 = new Date(entry.occurredAt), parts2 = Temporal.zonedParts(when3, timeZone2);
-      const day2 = Temporal.dayDistance(first, Temporal.dateInTimeZone(when3, timeZone2));
-      const into = Math.min(days, Math.max(0, day2 + (parts2.hour + parts2.minute / 60) / 24));
-      return { id: entry.id, content: entry.content, at: entry.occurredAt, final: entry.type === "final-reflection", into };
+    return entries.filter((entry) => entry.content.trim()).flatMap((entry) => {
+      const dates = writingDays(entry, timeZone2);
+      return (entry.type === "final-reflection" ? dates.slice(-1) : dates).map((written) => {
+        const when3 = new Date(written.at), parts2 = Temporal.zonedParts(when3, written.zone);
+        const day2 = Temporal.dayDistance(first, written.day);
+        const into = Math.min(days, Math.max(0, day2 + (parts2.hour + parts2.minute / 60) / 24));
+        return { id: entry.id, content: entry.content, at: written.at, zone: written.zone, final: entry.type === "final-reflection", into };
+      });
     }).sort((a, b) => a.into - b.into || a.at.localeCompare(b.at));
   }
   function selectExpected(snapshot, trip, today) {
@@ -9439,39 +9962,39 @@
       }
       const count2 = COUNT.exec(token2.text);
       const spoken2 = count2 ? void 0 : spokenNumber(tokens, from2);
-      const number = count2 ? Number(count2[1] ?? count2[2] ?? count2[3]) : spoken2?.value ?? 0;
+      const number2 = count2 ? Number(count2[1] ?? count2[2] ?? count2[3]) : spoken2?.value ?? 0;
       const end = spoken2?.to ?? from2 + 1;
       const plain2 = Boolean(count2?.[1] || spoken2);
-      if (number > 0 && (count2 || spoken2)) {
+      if (number2 > 0 && (count2 || spoken2)) {
         if (TIME_UNIT.test(word(end))) pieces.push(piece(from2, end + 1, { kind: "duration" }, ["duration"]));
         const marked2 = Boolean(count2?.[2] || count2?.[3]);
-        if (marked2 || number < 100) {
+        if (marked2 || number2 < 100) {
           const features = [marked2 ? "quantity.marked" : "quantity"];
-          if (!marked2 && number > 12) features.push("quantity.large");
+          if (!marked2 && number2 > 12) features.push("quantity.large");
           if (!marked2 && countAfter(from2, end)) features.push("quantity.after");
-          pieces.push(piece(from2, end, { kind: "quantity", count: number }, features));
+          pieces.push(piece(from2, end, { kind: "quantity", count: number2 }, features));
         }
         if (spoken2) {
-          if (!UNIT.test(word(end)) && !CLOCK_WORD.test(word(from2 - 1))) pieces.push(piece(from2, end, { kind: "amount", amount: number, currency: false }, word(from2 - 1) === "for" ? ["amount.priced", ...amountSize(number)] : ["amount.bare", ...amountSize(number)]));
+          if (!UNIT.test(word(end)) && !CLOCK_WORD.test(word(from2 - 1))) pieces.push(piece(from2, end, { kind: "amount", amount: number2, currency: false }, word(from2 - 1) === "for" ? ["amount.priced", ...amountSize(number2)] : ["amount.bare", ...amountSize(number2)]));
           const hourSaid = NUMBER_WORDS[token2.lower];
           const minutes = { fifteen: 15, thirty: 30, "forty five": 45, "forty-five": 45 }[`${word(from2 + 1)}${word(from2 + 1) === "forty" ? ` ${word(from2 + 2)}` : ""}`];
           if (hourSaid !== void 0 && hourSaid >= 1 && hourSaid <= 12 && minutes !== void 0 && (/^(?:at|around|by|@)$/.test(word(from2 - 1)) || isDayWord(from2 - 1) || isDayWord(from2 + (word(from2 + 1) === "forty" ? 3 : 2)))) {
             const clockFrom = /^(?:at|around|by|@)$/.test(word(from2 - 1)) ? from2 - 1 : from2;
             pieces.push(piece(clockFrom, from2 + (word(from2 + 1) === "forty" ? 3 : 2), { kind: "when", hour: onTheClock(hourSaid, text2), minute: minutes }, ["when.time", "time.loose"]));
           }
-          if (end === from2 + 1 && number <= 12) {
+          if (end === from2 + 1 && number2 <= 12) {
             if (AM_PM.test(word(end))) {
               const pm = /^p/.test(word(end));
-              pieces.push(piece(from2, end + 1, { kind: "when", hour: word(end).startsWith("o") ? onTheClock(number, text2) : number % 12 + (pm ? 12 : 0), minute: 0 }, ["when.time"]));
+              pieces.push(piece(from2, end + 1, { kind: "when", hour: word(end).startsWith("o") ? onTheClock(number2, text2) : number2 % 12 + (pm ? 12 : 0), minute: 0 }, ["when.time"]));
             }
-            if (CLOCK_WORD.test(word(from2 - 1)) && from2 > 0) pieces.push(piece(from2 - 1, end, { kind: "when", hour: onTheClock(number, text2), minute: 0 }, ["when.time", "time.loose"]));
+            if (CLOCK_WORD.test(word(from2 - 1)) && from2 > 0) pieces.push(piece(from2 - 1, end, { kind: "when", hour: onTheClock(number2, text2), minute: 0 }, ["when.time", "time.loose"]));
           }
         }
       }
-      if (plain2 && number >= 1 && number <= 12 && end === from2 + 1 && !UNIT.test(word(end))) {
+      if (plain2 && number2 >= 1 && number2 <= 12 && end === from2 + 1 && !UNIT.test(word(end))) {
         const beside = isDayWord(from2 - 1) || isDayWord(end) || word(end) === "last";
         const gone = [word(from2 - 1), word(end)].some((each) => each === "yesterday" || each === "last");
-        pieces.push(piece(from2, from2 + 1, { kind: "when", hour: onTheClock(number, text2), minute: 0, bare: true }, [beside ? gone ? "time.gone" : "time.beside" : "time.bare"]));
+        pieces.push(piece(from2, from2 + 1, { kind: "when", hour: onTheClock(number2, text2), minute: 0, bare: true }, [beside ? gone ? "time.gone" : "time.beside" : "time.bare"]));
       }
       const next = tokens[from2 + 1];
       const hour = next && /^\d{1,2}$/.test(next.text) ? Number(next.text) : 0;
@@ -11778,7 +12301,7 @@
       return this.itineraryRepository.get(id2);
     }
     async create(tripId, input) {
-      const { title, startsAt, personIds, documentIds, expenseIds, newDocuments, ...optional7 } = await this.normalize(input, tripId);
+      const { title, startsAt, personIds, documentIds, expenseIds, newDocuments, ...optional8 } = await this.normalize(input, tripId);
       const timestamp = Records.now();
       const event = Records.patch({
         id: Records.createId("event"),
@@ -11791,7 +12314,7 @@
         completed: false,
         createdAt: timestamp,
         updatedAt: timestamp
-      }, optional7);
+      }, optional8);
       await this.itineraryRepository.saveWithDocuments(event, newDocuments);
       return event;
     }
@@ -11931,13 +12454,35 @@
     }
   };
   var RememberService = class {
-    constructor(journal, people, encounters, places, placeVisits, tripRepository) {
+    constructor(journal, people, encounters, places, placeVisits, tripRepository, memories) {
       this.journal = journal;
       this.people = people;
       this.encounters = encounters;
       this.places = places;
       this.placeVisits = placeVisits;
       this.tripRepository = tripRepository;
+      this.memories = memories;
+      this.writing = () => void 0;
+    }
+    observeWritingWith(provider) {
+      this.writing = provider;
+    }
+    writingObservation() {
+      return this.writing();
+    }
+    async saveJournal(entry, creating = false) {
+      const first = { milliseconds: Date.parse(entry.occurredAt), zone: Intl.DateTimeFormat().resolvedOptions().timeZone };
+      const writing = this.writing() ?? (creating ? { first, last: first } : void 0);
+      await this.memories.saveNote({ id: entry.id, ...entry.revision ? { revision: entry.revision } : {}, owner: entry.tripId, text: entry.content, type: entry.type, pinned: !!entry.pinnedToToday, importantUntil: entry.importantUntil ?? null, ...writing ? { writing } : {} });
+    }
+    saveNote(input) {
+      return this.memories.saveNote(input);
+    }
+    saveMoment(data, input) {
+      return this.memories.saveMoment(data, input);
+    }
+    undo(id2) {
+      return this.memories.undo(id2);
     }
     async catalog(tripId) {
       const [journalEntries, encounters, people, placeVisits, places, trip] = await Promise.all([
@@ -11957,29 +12502,30 @@
         { id: Records.createId("journal"), tripId, ...normalized, createdAt: timestamp, updatedAt: timestamp },
         { pinnedToToday: pinnedToToday || void 0, importantUntil }
       );
-      await this.journal.save(entry);
-      return entry;
+      await this.saveJournal(entry, true);
+      return await this.journal.get(entry.id);
     }
     async updateJournalEntry(id2, input) {
       const existing = await Records.require(this.journal.get(id2), "Journal entry not found.");
       if (existing.type === "final-reflection")
         throw new RememberValidationError("Edit the final reflection in its dedicated field.");
       const { pinnedToToday, ...normalized } = this.normalizeJournal(input, await this.timeZoneForTrip(existing.tripId));
-      const entry = Records.patch(existing, { ...normalized, pinnedToToday: pinnedToToday || void 0, updatedAt: Records.now() });
-      await this.journal.save(entry);
-      return entry;
+      const entry = Records.patch(existing, { revision: input.revision ?? existing.revision, ...normalized, pinnedToToday: pinnedToToday || void 0, updatedAt: Records.now() });
+      await this.saveJournal(entry);
+      return await this.journal.get(entry.id);
     }
     deleteJournalEntry(id2) {
       return this.journal.delete(id2);
     }
-    async saveFinalReflection(tripId, contentValue) {
-      const content2 = this.requiredText(contentValue, 6e3, "Write a final reflection before saving it.", "Keep the final reflection under 6,000 characters.", false);
+    async saveFinalReflection(tripId, contentValue, expected) {
+      const content2 = this.requiredText(contentValue, 1e6, "Write a final reflection before saving it.", "Keep the final reflection under 1,000,000 characters.", false);
       const entries = await this.journal.listForTrip(tripId);
       const existing = entries.find((entry2) => entry2.type === "final-reflection");
+      if (expected === null && existing || expected && existing?.id !== expected.id) throw new RememberValidationError("The final reflection changed. Reopen it before saving.");
       const timestamp = Records.now();
-      const entry = existing ? { ...existing, content: content2, updatedAt: timestamp } : { id: Records.createId("reflection"), tripId, type: "final-reflection", content: content2, occurredAt: timestamp, createdAt: timestamp, updatedAt: timestamp };
-      await this.journal.save(entry);
-      return entry;
+      const entry = existing ? { ...existing, ...expected?.revision ? { revision: expected.revision } : {}, content: content2, updatedAt: timestamp } : { id: Records.createId("reflection"), tripId, type: "final-reflection", content: content2, occurredAt: timestamp, createdAt: timestamp, updatedAt: timestamp };
+      await this.saveJournal(entry, !existing);
+      return await this.journal.get(entry.id);
     }
     async createEncounter(tripId, input) {
       const { person: personInput, ...details } = this.normalizeEncounter(input, await this.timeZoneForTrip(tripId));
@@ -11990,15 +12536,15 @@
         details
       );
       await this.saveEncounter(encounter, personState);
-      return encounter;
+      return await this.encounters.get(encounter.id);
     }
     async updateEncounter(id2, input) {
       const existing = await Records.require(this.encounters.get(id2), "Encounter not found.");
       const { person: personInput, ...details } = this.normalizeEncounter(input, await this.timeZoneForTrip(existing.tripId));
       const personState = await this.resolvePerson(personInput);
-      const encounter = Records.patch(existing, { personId: personState.record.id, ...existing.personIds ? { personIds: existing.personIds.map((person2) => person2 === existing.personId ? personState.record.id : person2) } : {}, ...details, updatedAt: Records.now() });
+      const encounter = Records.patch(existing, { revision: input.revision ?? existing.revision, personId: personState.record.id, ...existing.personIds ? { personIds: existing.personIds.map((person2) => person2 === existing.personId ? personState.record.id : person2) } : {}, ...details, updatedAt: Records.now() });
       await this.saveEncounter(encounter, personState);
-      return encounter;
+      return await this.encounters.get(encounter.id);
     }
     deleteEncounter(id2) {
       return this.encounters.delete(id2);
@@ -12012,15 +12558,15 @@
         details
       );
       await this.placeVisits.saveWithLifecycle(visit, placeState.created ? placeState.record : void 0);
-      return visit;
+      return await this.placeVisits.get(visit.id);
     }
     async updatePlaceVisit(id2, input) {
       const existing = await Records.require(this.placeVisits.get(id2), "Place visit not found.");
       const { placeId, name: name3, ...details } = this.normalizePlaceVisit(input, await this.timeZoneForTrip(existing.tripId));
       const placeState = await this.resolvePlace(placeId, name3);
-      const visit = Records.patch(existing, { placeId: placeState.record.id, ...details, updatedAt: Records.now() });
+      const visit = Records.patch(existing, { revision: input.revision ?? existing.revision, placeId: placeState.record.id, ...details, updatedAt: Records.now() });
       await this.placeVisits.saveWithLifecycle(visit, placeState.created ? placeState.record : void 0);
-      return visit;
+      return await this.placeVisits.get(visit.id);
     }
     async deletePlaceVisit(id2) {
       const visit = await this.placeVisits.get(id2);
@@ -12035,7 +12581,7 @@
     }
     normalizeJournal(input, timeZone2) {
       const type = oneOf(input.type, JOURNAL_TYPES, () => new RememberValidationError("Choose a valid journal entry type."));
-      const content2 = this.requiredText(input.content, 6e3, "Write something worth keeping.", "Keep the entry under 6,000 characters.", false);
+      const content2 = this.requiredText(input.content, 1e6, "Write something worth keeping.", "Keep the entry under 1,000,000 characters.", false);
       const occurredAt = this.optionalDateTime(input.occurredAtLocal, timeZone2) ?? Records.now();
       const rawImportantUntil = input.importantUntil?.trim();
       let importantUntil;
@@ -12220,73 +12766,9 @@
       this.name = "InboxValidationError";
     }
   };
-  function requireTrip(trip) {
-    if (!trip)
-      throw new InboxValidationError("Choose a trip for this destination.");
-    return trip;
-  }
   var InboxDestinationHandlers = class {
-    constructor(services) {
-      const tripHandler = (label2, move) => ({
-        label: label2,
-        tripRequired: true,
-        move: (item, input, trip) => move(item, input, requireTrip(trip))
-      });
-      this.handlers = /* @__PURE__ */ new Map([
-        ["preparation", tripHandler("Preparation", (item, _input, trip) => services.preparation.create(trip.id, { title: item.content }))],
-        ["task", tripHandler("Task", (item, _input, trip) => services.tasks.create(trip.id, { title: item.content }))],
-        ["packing", tripHandler("Packing", (item, _input, trip) => services.packing.add(trip.id, { name: item.content, quantity: 1, acquiredDuringTrip: false }))],
-        ["itinerary", tripHandler("Itinerary", async (item, input, trip) => {
-          if (!input.startsAtLocal?.trim())
-            throw new InboxValidationError("Add when this event happens.");
-          return services.itinerary.create(trip.id, { title: item.content, startsAtLocal: input.startsAtLocal });
-        })],
-        ["goal", tripHandler("Goal", (item, _input, trip) => services.goalsHabits.createGoal(trip.id, { title: item.content }))],
-        ["habit", tripHandler("Habit", (item, input, trip) => services.goalsHabits.createHabit(trip.id, { title: item.content, cadence: input.cadence ?? "flexible" }))],
-        ["note", tripHandler("Remember · Note", (item, _input, trip) => services.remember.createJournalEntry(trip.id, { type: "note", content: item.content }))],
-        ["person", tripHandler("Remember · Person", (item, _input, trip) => services.remember.createEncounter(trip.id, { name: item.content }))],
-        ["place", tripHandler("Remember · Place", (item, _input, trip) => services.remember.createPlaceVisit(trip.id, { name: item.content }))],
-        ["expense", tripHandler("Money · Expense", async (item, input, trip) => {
-          if (input.amount === void 0)
-            throw new InboxValidationError("Add the expense amount.");
-          return services.money.createExpense(trip.id, {
-            amount: input.amount,
-            ...input.categoryName?.trim() ? { categoryName: input.categoryName } : {},
-            note: item.content
-          });
-        })],
-        ["document", {
-          label: "Document",
-          tripRequired: false,
-          move: (item, input) => services.documents.create({
-            title: item.content,
-            kind: input.documentKind ?? "other",
-            reusable: input.documentScope !== "trip",
-            ...input.documentScope === "trip" && input.tripId ? { tripId: input.tripId } : {},
-            ...input.documentReference?.trim() ? { referenceNumber: input.documentReference } : {},
-            ...input.documentUrl?.trim() ? { externalUrl: input.documentUrl } : {},
-            ...input.documentNotes?.trim() ? { notes: input.documentNotes } : {}
-          })
-        }]
-      ]);
-    }
-    has(destination2) {
-      return this.handlers.has(destination2);
-    }
-    requiresTrip(destination2) {
-      return this.require(destination2).tripRequired;
-    }
-    move(destination2, item, input, trip) {
-      return this.require(destination2).move(item, input, trip);
-    }
     label(destination2) {
-      return this.require(destination2).label;
-    }
-    require(destination2) {
-      const handler = this.handlers.get(destination2);
-      if (!handler)
-        throw new InboxValidationError("Choose where this Inbox item belongs.");
-      return handler;
+      return { keep: "its home", preparation: "Preparation", task: "Task", packing: "Packing", itinerary: "Itinerary", goal: "Goal", habit: "Habit", note: "Remember · Note", person: "Remember · Person", place: "Remember · Place", expense: "Money · Expense", document: "Document" }[destination2];
     }
   };
   var InboxService = class {
@@ -12302,7 +12784,7 @@
         trips: tripCatalog.items
       };
     }
-    async capture(contentValue) {
+    async capture(contentValue, writing) {
       const timestamp = Records.now();
       const item = {
         id: Records.createId("inbox"),
@@ -12310,32 +12792,32 @@
         createdAt: timestamp,
         updatedAt: timestamp
       };
-      await this.repository.save(item);
-      return item;
+      await this.repository.capture(item, writing);
+      return await this.repository.get(item.id);
     }
     async update(id2, contentValue) {
       const existing = await this.requireItem(id2);
       const item = Records.patch(existing, { content: this.validateContent(contentValue), updatedAt: Records.now() });
       await this.repository.save(item);
-      return item;
+      return await this.repository.get(item.id);
     }
     delete(id2) {
       return this.repository.delete(id2);
     }
+    preview(id2, input) {
+      return this.repository.graph.preview(id2, input);
+    }
     async organize(id2, input) {
-      const item = await this.requireItem(id2);
-      if (!this.destinations.has(input.destination))
-        throw new InboxValidationError("Choose where this Inbox item belongs.");
-      let trip;
-      if (this.destinations.requiresTrip(input.destination)) {
-        if (!input.tripId)
-          throw new InboxValidationError("Choose a trip for this destination.");
-        trip = await this.trips.get(input.tripId);
-        if (!trip)
-          throw new InboxValidationError("Choose a valid trip.");
-      }
-      await this.destinations.move(input.destination, item, input, trip);
-      await this.repository.delete(item.id);
+      return (await this.repository.graph.sort(id2, input)).event?.id;
+    }
+    mark(id2, inbox, revision2) {
+      return this.repository.graph.mark(id2, inbox, revision2);
+    }
+    undo(id2) {
+      return this.repository.graph.undo(id2);
+    }
+    restore(item) {
+      return this.repository.restore(item);
     }
     destinationLabel(destination2) {
       return this.destinations.label(destination2);
@@ -12344,8 +12826,8 @@
       const content2 = value.replace(/\r\n?/g, "\n").trim();
       if (!content2)
         throw new InboxValidationError("Capture something before adding it.");
-      if (content2.length > 1200)
-        throw new InboxValidationError("Keep an Inbox item under 1,200 characters.");
+      if (content2.length > 1e6)
+        throw new InboxValidationError("Keep an Inbox item under 1,000,000 characters.");
       return content2;
     }
     requireItem(id2) {
@@ -12354,7 +12836,7 @@
   };
 
   // src/application/services/money.ts
-  var optional6 = (key3, value) => value === void 0 ? {} : { [key3]: value };
+  var optional7 = (key3, value) => value === void 0 ? {} : { [key3]: value };
   var code = (value) => currency(value.trim().toUpperCase());
   var name2 = (value, fallback) => Text.required(value || fallback, 500, "Add what this sum is for.", "Keep the name under 500 characters.", (message) => new ContractError(message));
   var decimal = (value, currency2, positive = true) => {
@@ -12375,7 +12857,7 @@
         const expenses = snapshot.expenses.filter((row) => (!categoryId || row.categoryId === categoryId) && (!span || String(row.occurredOn) >= String(span.first) && String(row.occurredOn) <= String(span.last)));
         const total = totalMoney(expenses, { currency: target, rates: target === snapshot.moneySettings.currency ? snapshot.moneySettings.rates ?? [] : [] });
         const remaining = budgetBalance(record.data.limit, total);
-        return [{ record, total, ...optional6("category", category), ...remaining === void 0 ? {} : { remaining } }];
+        return [{ record, total, ...optional7("category", category), ...remaining === void 0 ? {} : { remaining } }];
       });
       return { ...TripSelectors.selectMoneySummary(snapshot, now2, snapshot.trip.timeZone), budgets };
     }
@@ -12393,7 +12875,7 @@
       if (!home) throw new ContractError("Choose the budget currency.");
       const limit = decimal(input.amount, code(input.currency ?? home), false);
       const span = input.first || input.last ? daySpan({ first: input.first, last: input.last ?? input.first }) : void 0;
-      const result = await this.repository.save("budget", { limit, ...optional6("span", span) }, { ...optional6("id", input.id), ...optional6("revision", input.revision), ...optional6("owner", tripId), links: { categoryName: input.categoryName?.trim() ?? "" } });
+      const result = await this.repository.save("budget", { limit, ...optional7("span", span) }, { ...optional7("id", input.id), ...optional7("revision", input.revision), ...optional7("owner", tripId), links: { categoryName: input.categoryName?.trim() ?? "" } });
       return { ...await this.repository.get(result.id), eventId: result.eventId };
     }
     async saveCategoryBudget(tripId, input) {
@@ -12401,7 +12883,7 @@
       const category = snapshot.expenseCategories.find((row) => Text.key(row.name) === Text.key(categoryName));
       const existing = snapshot.categoryBudgets.find((row) => row.categoryId === category?.id && !row.span);
       if (input.amount === void 0) throw new ContractError("Add the budget amount.");
-      const saved = await this.saveBudget(tripId, { amount: input.amount, categoryName, ...optional6("id", existing?.id), ...optional6("revision", existing?.revision) });
+      const saved = await this.saveBudget(tripId, { amount: input.amount, categoryName, ...optional7("id", existing?.id), ...optional7("revision", existing?.revision) });
       return (await this.repository.catalog(tripId)).categoryBudgets.find((row) => String(row.id) === saved.id);
     }
     async deleteCategoryBudget(id2, revision2) {
@@ -12425,7 +12907,7 @@
         notes: input.notes?.trim() || void 0,
         homeAmount: this.homeCost(input.homeCost, home)
       });
-      return this.repository.save("money", data, { ...optional6("id", id2), ...optional6("revision", input.revision ?? old?.revision), owner: tripId, links: this.links(input) });
+      return this.repository.save("money", data, { ...optional7("id", id2), ...optional7("revision", input.revision ?? old?.revision), owner: tripId, links: this.links(input) });
     }
     async createExpense(tripId, input) {
       const snapshot = await this.repository.catalog(tripId), currency2 = code(input.currency ?? snapshot.moneySettings.currency);
@@ -12435,9 +12917,9 @@
         name: name2(input.note, "Expense"),
         value: { state: "done", direction: input.direction ?? "out", amount: sum },
         on: Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), snapshot.trip.timeZone),
-        ...optional6("method", input.paymentMethod?.trim() || void 0),
-        ...optional6("notes", input.notes?.trim() || void 0),
-        ...optional6("homeAmount", this.homeCost(input.homeCost, snapshot.moneySettings.currency)),
+        ...optional7("method", input.paymentMethod?.trim() || void 0),
+        ...optional7("notes", input.notes?.trim() || void 0),
+        ...optional7("homeAmount", this.homeCost(input.homeCost, snapshot.moneySettings.currency)),
         ...input.occurredOn ? { on: input.occurredOn } : {}
       };
       const result = await this.repository.save("money", RECORD_CODECS.money.decode(data), { owner: tripId, links: this.links(input) });
@@ -12457,7 +12939,7 @@
         homeAmount: input.homeCost === void 0 ? record.data.homeAmount : this.homeCost(input.homeCost, snapshot.moneySettings.currency)
       };
       const result = await this.repository.save("money", RECORD_CODECS.money.decode(data), { id: id2, revision: input.revision ?? existing.revision, owner: existing.tripId, links: this.links(input) });
-      return { ...await this.repository.expense(id2), ...optional6("eventId", result.eventId) };
+      return { ...await this.repository.expense(id2), ...optional7("eventId", result.eventId) };
     }
     async createPayable(tripId, input) {
       const snapshot = await this.repository.catalog(tripId);
@@ -12471,7 +12953,7 @@
       const next = this.planned({ ...input, currency: input.currency ?? existing.currency ?? snapshot.moneySettings.currency }, snapshot.moneySettings.currency, snapshot.trip.timeZone, record.data);
       const data = existing.paid ? { ...next, value: { ...next.value, state: "done" }, due: void 0, dueAt: void 0, reminder: void 0, on: existing.occurredOn } : next;
       const result = await this.repository.save("money", RECORD_CODECS.money.decode(data), { id: id2, revision: input.revision ?? existing.revision, owner: existing.tripId, links: this.links(input) });
-      return { ...await this.repository.payable(id2), ...optional6("eventId", result.eventId) };
+      return { ...await this.repository.payable(id2), ...optional7("eventId", result.eventId) };
     }
     async setPayablePaid(id2, paid, options = {}) {
       const record = await this.moneyRecord(id2), existing = await Records.require(this.repository.payable(id2), "Payment not found.");
@@ -12487,7 +12969,7 @@
         reminder: void 0
       };
       const result = await this.repository.save("money", RECORD_CODECS.money.decode(data), { id: id2, revision: options.revision ?? record.revision, owner: existing.tripId });
-      return { ...await this.repository.payable(id2), ...optional6("eventId", result.eventId) };
+      return { ...await this.repository.payable(id2), ...optional7("eventId", result.eventId) };
     }
     async deleteExpense(id2) {
       const expense2 = await this.repository.expense(id2);
@@ -12530,7 +13012,7 @@
       return value == null || value === "" ? void 0 : decimal(value, home);
     }
     links(input) {
-      return { categoryName: input.categoryName?.trim() ?? "", placeName: input.place?.trim() ?? "", ...optional6("forId", input.forId), ...optional6("people", input.people) };
+      return { categoryName: input.categoryName?.trim() ?? "", placeName: input.place?.trim() ?? "", ...optional7("forId", input.forId), ...optional7("people", input.people) };
     }
     planned(input, home, zone, old) {
       const currency2 = code(input.currency ?? home), amount2 = input.amount === void 0 || input.amount === "" ? void 0 : decimal(input.amount, currency2);
@@ -12540,7 +13022,7 @@
       return RECORD_CODECS.money.decode({
         ...old,
         name: name2(input.title),
-        value: { state: "planned", direction: input.direction ?? old?.value.direction ?? "out", ...optional6("amount", amount2) },
+        value: { state: "planned", direction: input.direction ?? old?.value.direction ?? "out", ...optional7("amount", amount2) },
         on: void 0,
         due: input.dueDate || void 0,
         dueAt,
@@ -12912,7 +13394,8 @@
       return result;
     }
     async captureNow(now2) {
-      const envelope = await this.backups.exportBackup();
+      const exported = await this.backups.exportBackup();
+      const envelope = { ...exported, graph: { ...exported.graph, events: exported.graph.events.filter(isChange) } };
       const recordCount = countRecords(envelope);
       if (recordCount === 0)
         return "empty";
@@ -12956,6 +13439,17 @@
         }
         this.capturedAt = void 0;
         return work();
+      });
+    }
+    forgetObservations(work) {
+      return this.exclusive(async () => {
+        for (const checkpoint of await this.checkpoints.list()) {
+          const old = checkpoint.payload.envelope;
+          const envelope = { ...old, graph: { ...old.graph, events: old.graph.events.filter(isChange) } };
+          await this.checkpoints.save({ ...checkpoint, payload: { ...checkpoint.payload, envelope, fingerprint: fingerprint(JSON.stringify([envelope.data, envelope.graph])) } });
+        }
+        this.capturedAt = void 0;
+        await work();
       });
     }
     async markExported(now2 = /* @__PURE__ */ new Date()) {
@@ -13180,7 +13674,7 @@
           }
           return { kind: "thing", label: drafts.length === 1 ? `${intent.text} added to your things` : `${added} added to your things` };
         }
-        await this.inbox.capture(original.replace(/^\s*(?:note|task|todo|pack|thing|plan|event|spent|expense)\s*[:\-]\s*/i, "") || original);
+        await this.inbox.capture(original.replace(/^\s*(?:note|task|todo|pack|thing|plan|event|spent|expense)\s*[:\-]\s*/i, "") || original, this.remember.writingObservation());
         return { kind: "inbox", label: "Saved to your inbox" };
       }
       switch (intent.kind) {
@@ -13580,40 +14074,52 @@
   }
 
   // src/application/services/corrections.ts
-  var MOST_CORRECTIONS = 500;
   var CorrectionService = class {
-    constructor(repository) {
+    constructor(repository, safety) {
       this.repository = repository;
+      this.safety = safety;
     }
-    /** Every correction, oldest first. */
     async list() {
       return (await this.repository.list()).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
     }
-    /** Keeps a correction; a line kept as the kind guessed is none. */
-    async record(input) {
-      const text2 = input.text.trim().replace(/\s+/g, " ").slice(0, 1200);
-      if (!text2 || input.kind === input.guessed || !isKind(input.kind) || !isKind(input.guessed)) return void 0;
-      const correction = { id: Records.createId("correction"), text: text2, kind: input.kind, guessed: input.guessed, createdAt: Records.now() };
-      const older = await this.list();
-      const over = older.slice(0, Math.max(0, older.length + 1 - MOST_CORRECTIONS));
-      await this.repository.replace([correction], over.map((each) => each.id));
-      return correction;
+    onChange(listener) {
+      return this.repository.onChange(listener);
     }
-    /** Lets one correction go, and gives it back for Undo. */
+    observations() {
+      return this.repository.observations.list();
+    }
+    async prepare(evidence2) {
+      const checked = readingEvidence(evidence2), lease = await this.repository.observations.lease();
+      return lease ? Object.freeze({ evidence: checked, lease }) : void 0;
+    }
+    async commit(prepared) {
+      return (await this.repository.observations.append(prepared.evidence, prepared.lease))?.id;
+    }
+    async observe(evidence2) {
+      const prepared = await this.prepare(evidence2);
+      return prepared ? this.commit(prepared) : void 0;
+    }
+    async feedback(id2, action, picked = []) {
+      const previous = (await this.observations()).find((row) => row.id === id2);
+      if (!previous) return void 0;
+      return this.observe({ ...previous.evidence, observation: previous.id, action, picked: picked.map(recordId), sampling: "explicit-feedback-v1", observedAt: { milliseconds: Date.now(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone } });
+    }
+    /** Direct explicit feedback. UI capture supplies the fuller evidence through observe(). */
+    async record(input) {
+      if (!input.text.trim() || input.kind === input.guessed || !isKind(input.kind) || !isKind(input.guessed)) return void 0;
+      const event = await this.observe({ utterance: input.text, engine: "explicit-feedback", engineVersion: "1", modelVersion: "explicit-editor-v1", semanticsVersion: "capture-v1/graph-v1", observedAt: { milliseconds: Date.now(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone }, context: {}, selected: { kind: input.kind }, previous: { kind: input.guessed }, candidates: [], spans: [], offered: [], picked: [], uncertainty: { scope: "unavailable" }, sampling: "explicit-feedback-v1", action: "changed-kind" });
+      return event ? this.repository.get(event) : void 0;
+    }
     async remove(id2) {
       const correction = await this.repository.get(id2);
-      if (correction) await this.repository.delete(id2);
+      if (correction) await this.safety.forgetObservations(() => this.repository.delete(id2));
       return correction;
     }
-    /** Forgets every correction, and gives them back for Undo. */
+    /** Privacy erasure has no undo and writes no before-image of the forgotten evidence. */
     async forget() {
       const all = await this.list();
-      await this.repository.replace([], all.map((each) => each.id));
+      await this.safety.forgetObservations(() => this.repository.observations.forget());
       return all;
-    }
-    /** Keeps corrections given back by Undo. */
-    restore(corrections) {
-      return this.repository.replace(corrections, []);
     }
   };
 
@@ -13790,6 +14296,38 @@
   // src/application/services/intents.ts
   var IntentService = class extends IntentRepository {
   };
+
+  // src/application/reading/evidence.ts
+  var READER_EVIDENCE_VERSION = "2026-10-phase8.1";
+  var json = (value) => JSON.parse(JSON.stringify(value));
+  function captureEvidence(text2, engine, context2, selected, options) {
+    const ranked = engine === "lattice" ? view(text2, context2) : void 0;
+    const chosenKind = selected && typeof selected === "object" && "kind" in selected ? selected.kind : void 0;
+    const path = ranked?.kinds.find((chance) => chance.kind === chosenKind)?.best;
+    const probabilities = ranked?.kinds.map((chance) => chance.probability).sort((a, b) => b - a) ?? [];
+    const spans = path?.pieces.flatMap((piece2) => {
+      const first = path.lattice.tokens[piece2.from], last = path.lattice.tokens[piece2.to - 1];
+      return first && last && first.start < last.end ? [{ start: first.start, end: last.end, field: `candidate.${piece2.value.kind}` }] : [];
+    }) ?? [];
+    return readingEvidence({
+      utterance: text2,
+      engine,
+      engineVersion: READER_EVIDENCE_VERSION,
+      modelVersion: `${context2.weights || context2.temperature !== void 0 ? "experimental-unversioned" : READER_EVIDENCE_VERSION}/${options.correctionsVersion ?? (context2.remembered ? "unversioned-memory" : "none")}`,
+      semanticsVersion: "capture-v1/graph-v1",
+      observedAt: recordedInstant({ milliseconds: context2.now.getTime(), zone: context2.timeZone }),
+      context: { ...options.journey ? { journey: options.journey } : {}, screen: options.screen, display: "preview", ranking: ranked ? "diagnostic-lattice-kind-scores" : "unavailable", remembered: !!context2.remembered, meaningsLoaded: !!context2.meaning },
+      selected: json(selected),
+      ...options.previous ? { previous: json(options.previous) } : {},
+      candidates: ranked ? ranked.kinds.slice(0, 20).map((chance) => ({ reading: CAPTURE_KINDS.includes(chance.kind) ? json(detailsOf(text2, chance.kind, chance.best, chance.best.lattice, context2)) : { kind: chance.kind, frame: chance.best.frame.name }, score: chance.best.cost, probability: chance.probability })) : [{ reading: json(selected) }],
+      spans,
+      offered: (options.offered ?? []).map(recordId),
+      picked: (options.picked ?? []).map(recordId),
+      uncertainty: ranked ? { scope: "kind-only", entropy: probabilities.reduce((bits, p) => p > 0 ? bits - p * Math.log2(p) : bits, 0), margin: (probabilities[0] ?? 0) - (probabilities[1] ?? 0) } : { scope: "unavailable" },
+      action: options.action,
+      sampling: "all-committed-v1"
+    });
+  }
 
   // src/presentation/kernel.ts
   var DEFAULT_THEME_PREFERENCE = "system";
@@ -15484,7 +16022,7 @@
     }
     const memory = memories[star.entries[0] ?? 0];
     if (!memory) return "A memory";
-    const day2 = Temporal.formatTripDateTime(new Date(memory.at), journey2.trip.timeZone ?? journey2.sky.place.timeZone, { weekday: "long", month: "short", day: "numeric" });
+    const day2 = Temporal.formatTripDateTime(new Date(memory.at), memory.zone ?? journey2.trip.timeZone ?? journey2.sky.place.timeZone, { weekday: "long", month: "short", day: "numeric" });
     return `${memory.final ? "Your final reflection" : `A memory from ${day2}`}. Read it`;
   }
 
@@ -15783,6 +16321,12 @@
     releaseRecorder = void 0;
   };
   var lastReading;
+  var observedPosition;
+  function writingObservation() {
+    const milliseconds = Date.now(), first = recordedInstant({ milliseconds, zone: Temporal.systemTimeZone() });
+    const observed = observedPosition;
+    return { first, last: first, ...locationState() === "on" && observed && milliseconds >= observed.at && milliseconds - observed.at <= 6e4 ? { position: observed.position } : {} };
+  }
   var listeners = /* @__PURE__ */ new Set();
   var read2 = (key3) => {
     try {
@@ -15866,6 +16410,11 @@
   async function reading(position2) {
     if (!mayRead()) return;
     lastReading = Date.now();
+    try {
+      observedPosition = { at: position2.timestamp, position: position({ latitude: position2.coords.latitude, longitude: position2.coords.longitude, accuracy: position2.coords.accuracy }) };
+    } catch {
+      observedPosition = void 0;
+    }
     if (permission === "unknown" || permission === "prompt") permission = "granted";
     const trip = await underWay();
     if (trip && needs && mayRead()) {
@@ -15900,6 +16449,7 @@
   }
   function useLocation(on) {
     write(USE, on ? "on" : "off");
+    if (!on) observedPosition = void 0;
     void update();
   }
   function startLocation(options) {
@@ -15996,7 +16546,7 @@
     const memories = journey2.memories ?? [], star = memoryStars(memories, journey2.dayCount).stars[index];
     if (!star) return "";
     const zone = journey2.trip.timeZone ?? journey2.sky.place.timeZone;
-    const when3 = (at) => Temporal.formatTripDateTime(new Date(at), zone, { weekday: "long", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+    const when3 = (at, observerZone = zone) => Temporal.formatTripDateTime(new Date(at), observerZone, { weekday: "long", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
     const link2 = html`<a class="hero__card-link" href="${Routes.tripSection(journey2.trip.id, "journal")}">Open the journal</a>`;
     if (star.group && journey2.trip.startDate) {
       const entries = star.entries.map((i) => memories[i]).filter((m) => !!m);
@@ -16005,7 +16555,7 @@
     }
     const memory = memories[star.entries[0] ?? 0];
     if (!memory) return "";
-    return html`<b id="${id2}" class="hero__card-entry">${memory.content}</b><span class="hero__card-line">${memory.final ? "Final reflection · " : ""}${when3(memory.at)}</span>${link2}`.value;
+    return html`<b id="${id2}" class="hero__card-entry">${memory.content}</b><span class="hero__card-line">${memory.final ? "Final reflection · " : ""}${when3(memory.at, memory.zone)}</span>${link2}`.value;
   }
   function openCard(hero2, kind, opener, of) {
     const drawn = of(hero2);
@@ -16239,7 +16789,7 @@
   var looks = /* @__PURE__ */ new Map();
   function signature(journey2, size, width, height) {
     const minute = Math.floor(journey2.sky.at / 6e4);
-    const journal = journey2.memories ? `${journey2.memories.length}:${journey2.memories.map((m) => m.id + m.content.length).join(",")}` : "";
+    const journal = journey2.memories ? `${journey2.memories.length}:${journey2.memories.map((m) => m.id + m.at + (m.zone ?? "") + m.into + m.content.length).join(",")}` : "";
     const { place, land } = journey2.sky;
     const where = `${place.latitude.toFixed(3)},${place.longitude.toFixed(3)},${place.timeZone},${land.chosen ?? land.imagined ?? ""}`;
     const parts2 = [size, journey2.trip.id, width, height, minute, journey2.phase, journey2.dayNumber ?? "", journey2.dayCount, journey2.trip.startDate, journey2.trip.endDate, document.documentElement.dataset.theme ?? "", reducedMotion(), journal, where];
@@ -17269,6 +17819,7 @@
     constructor(deps, host, root) {
       this.deps = deps;
       this.host = host;
+      this.learningRead = 0;
       this.habits = /* @__PURE__ */ new Map();
       /** The journey's records by name, read each time the bar opens, and their index for the reader. */
       this.kept = /* @__PURE__ */ new Map();
@@ -17288,6 +17839,11 @@
       this.input = root.querySelector("[data-capture-input]");
       this.hint = root.querySelector("[data-capture-hint]");
       this.bind();
+      this.deps.corrections.onChange(() => {
+        this.chosenReading = void 0;
+        this.learnCorrections();
+        this.paintHint();
+      });
       window.addEventListener(PREFERENCES_EVENT, () => {
         this.chosenReading = void 0;
         this.grouping++;
@@ -17374,15 +17930,22 @@
     }
     /** Your corrections, read again each time the bar opens, with *Learn from my corrections* on. */
     learnCorrections() {
+      const read3 = ++this.learningRead;
+      this.remembered = void 0;
+      this.rememberedVersion = void 0;
       if (!learningChoice()) {
         this.remembered = void 0;
+        this.rememberedVersion = void 0;
         return;
       }
-      void this.deps.corrections.list().then((corrections) => {
-        if (!learningChoice()) return;
+      void this.deps.corrections.list().then(async (corrections) => {
+        const bytes = new TextEncoder().encode(JSON.stringify(corrections.map(({ id: id2, text: text2, kind, guessed }) => ({ id: id2, text: text2, kind, guessed }))));
+        const digest = await crypto.subtle.digest("SHA-256", bytes);
+        if (!learningChoice() || read3 !== this.learningRead) return;
+        this.rememberedVersion = [...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, "0")).join("");
         this.remembered = rememberCorrections(corrections);
         if (this.input.value.trim()) this.paintHint();
-      }, () => void 0);
+      }).catch(() => void 0);
     }
     /** The line in the bar, read once by the engine chosen in Settings: the screen only shows what it says. */
     reading(text2 = this.input.value, chosenByYou = true) {
@@ -17392,6 +17955,28 @@
         ...chosenByYou && this.forcedKind ? { kind: this.forcedKind } : {},
         ...chosen ? { chosen } : {}
       });
+    }
+    evidence(selected, action, previous, offered = [], picked = []) {
+      if (!learningChoice()) return void 0;
+      const target = this.activeTarget();
+      return captureEvidence(
+        this.input.value,
+        readerChoice(),
+        { ...this.captureContext(), journeys: this.trips, inJourney: Boolean(target) },
+        selected,
+        { action, ...this.rememberedVersion ? { correctionsVersion: this.rememberedVersion } : {}, screen: this.host.onJourneyPage() ? "journey" : "home", ...target ? { journey: target.id } : {}, ...previous ? { previous } : {}, offered, picked }
+      );
+    }
+    async keepEvidence(evidence2) {
+      if (!evidence2) return void 0;
+      try {
+        const id2 = await this.deps.corrections.commit(evidence2);
+        this.learnCorrections();
+        return id2;
+      } catch {
+        toast("Saved. The reading could not be kept for learning.");
+        return void 0;
+      }
     }
     /** The reading, settled against the records it may name; finding them starts here if it hasn't. */
     settled(reading2) {
@@ -17441,7 +18026,11 @@
       const target = this.activeTarget();
       if (!target) return;
       try {
+        const offered = this.acting?.candidates?.map((row) => row.id) ?? [candidate.id];
+        const evidence2 = this.evidence(candidate, offered.length > 1 ? "changed-record" : "kept", void 0, offered, [candidate.id]);
+        const prepared = evidence2 ? await this.deps.corrections.prepare(evidence2) : void 0;
         const outcome = await this.deps.acts.apply(candidate, target.id);
+        const observation = await this.keepEvidence(prepared);
         haptic([6, 30, 10]);
         this.learnRecords();
         this.closeCapture();
@@ -17450,6 +18039,7 @@
           label: "Undo",
           run: async () => {
             await outcome.undo();
+            if (observation) await this.deps.corrections.feedback(observation, "undo").catch(() => void 0);
             this.host.changed();
             await this.host.refresh();
           }
@@ -17796,11 +18386,13 @@
       }
       const original = this.input.value;
       const target = this.activeTarget();
-      const own = learningChoice() && (this.forcedKind || this.chosenReading) ? settle(this.reading(original, false)) : void 0;
+      const own = learningChoice() ? settle(this.reading(original, false)) : void 0;
       const guessed = own?.as === "keep" ? own.intent.kind : void 0;
       try {
+        const evidence2 = this.evidence(intent, guessed && guessed !== intent.kind ? "changed-kind" : this.chosenReading ? "changed-reading" : "kept", own?.as === "keep" ? own.intent : void 0, intent.links?.map((row) => row.id));
+        const prepared = evidence2 ? await this.deps.corrections.prepare(evidence2) : void 0;
         const outcome = await this.deps.capture.save(intent, target?.id, original);
-        if (guessed && guessed !== intent.kind) void this.deps.corrections.record({ text: original, kind: intent.kind, guessed }).then(() => this.learnCorrections(), () => void 0);
+        await this.keepEvidence(prepared);
         haptic([6, 30, 10]);
         this.learnRecords();
         if (this.input.value === original) {
@@ -18944,7 +19536,7 @@
       const today = Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), trip.timeZone);
       const phase = this.journey?.phase ?? (trip.endDate && trip.endDate < today ? "after" : !trip.startDate || trip.startDate > today ? "before" : "away");
       const composer = html`<form class="card composer" data-form="entry">
-                <textarea name="content" rows="3" maxlength="6000" placeholder="${phase === "before" ? "What are you looking forward to?" : "What stayed with you today?"}" aria-label="Write an entry"></textarea>
+                <textarea name="content" rows="3" maxlength="1000000" placeholder="${phase === "before" ? "What are you looking forward to?" : "What stayed with you today?"}" aria-label="Write an entry"></textarea>
                 <div class="composer__row">
                     <div class="composer__types" role="radiogroup" aria-label="Kind">
                         ${TYPES.map(({ type, label: label2 }) => html`<button class="chip ${this.type === type ? "is-on" : ""}" type="button" role="radio" aria-checked="${this.type === type ? "true" : "false"}" data-act="type" data-type="${type}">${label2}</button>`)}
@@ -19041,9 +19633,9 @@
       const trip = this.trip;
       if (!trip) return "";
       const date = Temporal.instantToTripLocal(instant, trip.timeZone).slice(0, 10);
-      const number = trip.startDate ? Temporal.dayDistance(trip.startDate, date) + 1 : 0;
+      const number2 = trip.startDate ? Temporal.dayDistance(trip.startDate, date) + 1 : 0;
       const name3 = dayName(date, today);
-      return number >= 1 && trip.endDate && date <= trip.endDate ? `Day ${number} · ${name3}` : name3;
+      return number2 >= 1 && trip.endDate && date <= trip.endDate ? `Day ${number2} · ${name3}` : name3;
     }
     /** Entries by the day they happened, newest first; anything kept in view sits on top. */
     days(entries, today) {
@@ -19052,19 +19644,18 @@
       const pinned = entries.filter((entry) => entry.pinnedToToday);
       const byDay = /* @__PURE__ */ new Map();
       for (const entry of [...entries].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))) {
-        const date = Temporal.instantToTripLocal(entry.occurredAt, trip.timeZone).slice(0, 10);
-        byDay.set(date, [...byDay.get(date) ?? [], entry]);
+        for (const { day: day2 } of writingDays(entry, trip.timeZone ?? Temporal.systemTimeZone())) byDay.set(day2, [...byDay.get(day2) ?? [], entry]);
       }
       const dayOf2 = (date) => {
-        const number = trip.startDate ? Temporal.dayDistance(trip.startDate, date) + 1 : 0;
-        return number >= 1 && trip.endDate && date <= trip.endDate ? `Day ${number}` : !trip.startDate ? "" : date < trip.startDate ? "Before" : "After";
+        const number2 = trip.startDate ? Temporal.dayDistance(trip.startDate, date) + 1 : 0;
+        return number2 >= 1 && trip.endDate && date <= trip.endDate ? `Day ${number2}` : !trip.startDate ? "" : date < trip.startDate ? "Before" : "After";
       };
       return html`<div class="memories">
             ${pinned.length ? html`<section class="journal-day journal-day--pinned" data-key="day-pinned">
                 <h2 class="journal-day__title"><small>${icon("sparkle", "icon icon--xs")} In view</small>Kept at the top</h2>
                 ${pinned.map((entry) => this.memory(entry, today))}
             </section>` : ""}
-            ${[...byDay.entries()].map(([date, dayEntries]) => html`<section class="journal-day" data-key="day-${date}">
+            ${[...byDay.entries()].sort(([a], [b]) => b.localeCompare(a)).map(([date, dayEntries]) => html`<section class="journal-day" data-key="day-${date}">
                 <h2 class="journal-day__title"><small>${dayOf2(date)}</small>${dayName(date, today)}</h2>
                 ${dayEntries.map((entry) => this.memory(entry, today, false))}
             </section>`)}
@@ -19082,7 +19673,7 @@
       return html`<form class="card reflection" data-form="reflection">
             <h2 class="card__title">Looking back</h2>
             <p class="card__sub">What was this journey, in a few lines? Worth writing once you're home.</p>
-            <textarea name="content" rows="4" maxlength="6000" placeholder="It was…" aria-label="Final reflection">${entry?.content ?? ""}</textarea>
+            <textarea name="content" rows="4" maxlength="1000000" placeholder="It was…" aria-label="Final reflection">${entry?.content ?? ""}</textarea>
             <div class="card__actions"><button class="btn btn--soft" type="submit">${entry ? "Update" : "Save"}</button></div>
         </form>`;
     }
@@ -19094,7 +19685,7 @@
       const content2 = formValue(form2, "content");
       try {
         if (form2.dataset.form === "reflection") {
-          await this.context.deps.remember.saveFinalReflection(this.tripId, content2);
+          await this.context.deps.remember.saveFinalReflection(this.tripId, content2, this.catalog?.finalReflection ?? null);
           toast("Kept", void 0, "good");
         } else {
           await this.context.deps.remember.createJournalEntry(this.tripId, { type: this.type, content: content2, pinnedToToday: this.pin });
@@ -19131,11 +19722,11 @@
       const zone = this.trip?.timeZone;
       let type = entry.type === "final-reflection" ? "journal" : entry.type;
       const body = (message = "") => html`<form class="form">
-            <textarea class="composer__edit" name="content" rows="6" maxlength="6000" required>${entry.content}</textarea>
+            <textarea class="composer__edit" name="content" rows="6" maxlength="1000000" required>${entry.content}</textarea>
             <fieldset class="choices"><legend class="field__label">Kind</legend>
                 ${TYPES.map((option) => html`<button class="chip ${type === option.type ? "is-on" : ""}" type="button" data-act="type" data-type="${option.type}">${option.label}</button>`)}
             </fieldset>
-            <label class="field"><span class="field__label">When</span><input type="datetime-local" name="when" value="${Temporal.instantToTripLocal(entry.occurredAt, zone)}"></label>
+            <p class="field__label">First written ${Temporal.instantToTripLocal(entry.occurredAt, zone)}. New writing keeps its own time.</p>
             <label class="toggle"><input type="checkbox" name="pinned" ${entry.pinnedToToday ? "checked" : ""}><span>Keep in view on the journey and home</span></label>
             <label class="field"><span class="field__label">Until (optional)</span><input type="date" name="until" value="${entry.importantUntil ?? ""}"></label>
             <p class="form__error" role="alert">${message}</p>
@@ -19150,9 +19741,9 @@
         onSubmit: async (form2, sheet) => {
           try {
             await this.context.deps.remember.updateJournalEntry(entry.id, {
+              ...entry.revision ? { revision: entry.revision } : {},
               type,
               content: formValue(form2, "content"),
-              occurredAtLocal: formValue(form2, "when"),
               pinnedToToday: formChecked(form2, "pinned"),
               importantUntil: formValue(form2, "until")
             });
@@ -19848,6 +20439,7 @@
         onSubmit: async (form2, sheet) => {
           try {
             await this.context.deps.remember.updateEncounter(encounter.id, {
+              ...encounter.revision ? { revision: encounter.revision } : {},
               personId: person2.id,
               occurredAtLocal: formValue(form2, "when"),
               place: formValue(form2, "place"),
@@ -19908,6 +20500,7 @@
         onSubmit: async (form2, sheet) => {
           try {
             await this.context.deps.remember.updatePlaceVisit(visit.id, {
+              ...visit.revision ? { revision: visit.revision } : {},
               placeId: place.id,
               occurredAtLocal: formValue(form2, "when"),
               context: formValue(form2, "context"),
@@ -20143,6 +20736,7 @@
 
   // src/presentation/screens/inbox.ts
   var DESTINATIONS = [
+    { value: "keep", label: "Keep as it is" },
     { value: "packing", label: "Pack" },
     { value: "task", label: "To do" },
     { value: "preparation", label: "Before you go" },
@@ -20179,7 +20773,7 @@
             <nav class="topbar"><a class="topbar__back" href="#/">${icon("back")}<span>Home</span></a></nav>
             <header class="page-head">
                 <h1 class="page-head__title" tabindex="-1" data-focus-target>Inbox</h1>
-                <p class="page-head__lead">Things you noted with no journey to put them in. Move each one where it belongs.</p>
+                <p class="page-head__lead">Things waiting for a decision. Choose a home and a kind when you are ready.</p>
             </header>
             ${items.length === 0 ? emptyNote("Inbox clear", "Nothing waiting.") : html`<ul class="inbox" role="list">${items.map((item) => html`
                 <li class="inbox__row" data-key="${item.id}">
@@ -20195,14 +20789,22 @@
     /** Send an inbox note where it belongs, with a sensible first guess. The text can be tidied on the way. */
     organize(id2, content2) {
       const trips = this.catalog?.trips ?? [];
-      let tripId = trips[0]?.id;
+      const item = this.catalog?.items.find((row) => row.id === id2);
+      let tripId = item?.owner ?? trips[0]?.id;
+      let reviewed;
       const guess = readIntent(content2, { now: /* @__PURE__ */ new Date(), timeZone: trips[0]?.timeZone ?? Temporal.systemTimeZone() });
+      let money2 = {};
+      try {
+        money2 = capturedMoney(content2, guess?.amount);
+      } catch {
+      }
       const fromKind = { thing: "packing", task: "task", event: "itinerary", expense: "expense", note: "note" };
       let destination2 = guess?.beforeTrip ? "preparation" : fromKind[guess?.kind ?? "note"] ?? "note";
+      if (item?.kind !== "note") destination2 = "keep";
       let cadence = "flexible";
       let documentTrip;
       const body = (message = "") => html`<form class="form">
-            <label class="field"><span class="field__label">Note</span><textarea name="content" rows="2" maxlength="2000" required>${content2}</textarea></label>
+            <label class="field"><span class="field__label">Note</span><textarea name="content" rows="2" maxlength="1000000" ${destination2 === "keep" ? "readonly" : "required"}>${content2}</textarea></label>
             <fieldset class="choices"><legend class="field__label">What is it</legend>
                 ${DESTINATIONS.map((option) => html`<button class="chip ${destination2 === option.value ? "is-on" : ""}" type="button" data-act="dest" data-value="${option.value}">${option.label}</button>`)}
             </fieldset>
@@ -20214,10 +20816,12 @@
                 <label class="field"><span class="field__label">Number</span><input name="reference" maxlength="180" autocomplete="off"></label>
                 <label class="field"><span class="field__label">Link</span><input name="url" type="url" maxlength="1000" placeholder="https://"></label>
             </div>` : html`<fieldset class="choices choices--scroll"><legend class="field__label">Journey</legend>
+                <button class="chip ${tripId ? "" : "is-on"}" type="button" data-act="trip" data-value="">Everyday</button>
                 ${trips.map((trip) => html`<button class="chip ${tripId === trip.id ? "is-on" : ""}" type="button" data-act="trip" data-value="${trip.id}">${trip.name}</button>`)}
             </fieldset>`}
             ${destination2 === "itinerary" ? html`<label class="field"><span class="field__label">When</span><input type="datetime-local" name="when" required value="${guess?.when ?? ""}"></label>` : ""}
-            ${destination2 === "expense" ? html`<div class="field-row"><label class="field"><span class="field__label">Amount</span><input name="amount" inputmode="decimal" required value="${guess?.amount ?? ""}"></label>
+            ${destination2 === "expense" ? html`<div class="field-row"><label class="field"><span class="field__label">Amount</span><input name="amount" inputmode="decimal" required value="${money2.amount ?? ""}"></label>
+                <label class="field"><span class="field__label">Currency (optional)</span><input name="currency" maxlength="3" placeholder="Journey currency" value="${money2.currency ?? ""}"></label>
                 <label class="field"><span class="field__label">Category</span><input name="category" maxlength="80" value="${guess?.category ?? ""}"></label></div>` : ""}
             ${destination2 === "habit" ? html`<fieldset class="choices"><legend class="field__label">How often</legend>${["daily", "weekly", "flexible"].map((value) => html`<button class="chip ${cadence === value ? "is-on" : ""}" type="button" data-act="cadence" data-value="${value}">${value === "flexible" ? "When it fits" : value === "daily" ? "Daily" : "Weekly"}</button>`)}</fieldset>` : ""}
             <p class="form__error" role="alert">${message}</p>
@@ -20237,7 +20841,7 @@
         onAction: (action, sheet) => {
           const value = action.dataset.value ?? "";
           if (action.dataset.act === "dest") destination2 = value;
-          else if (action.dataset.act === "trip") tripId = value;
+          else if (action.dataset.act === "trip") tripId = value || void 0;
           else if (action.dataset.act === "doc-trip") documentTrip = value ? value : void 0;
           else if (action.dataset.act === "cadence") cadence = value;
           else return false;
@@ -20246,11 +20850,12 @@
           return false;
         },
         onSubmit: async (form2, sheet) => {
-          const amount2 = Number(formValue(form2, "amount").replace(/[^\d.]/g, ""));
+          const amount2 = formValue(form2, "amount").trim();
           const text2 = formValue(form2, "content").trim();
           try {
-            if (text2 && text2 !== content2) await this.context.deps.inbox.update(id2, text2);
-            await this.context.deps.inbox.organize(id2, {
+            const input = {
+              content: text2,
+              ...item?.revision ? { revision: item.revision } : {},
               destination: destination2,
               ...destination2 === "document" ? {
                 documentKind: guessDocumentKind(text2),
@@ -20260,12 +20865,24 @@
                 documentUrl: formValue(form2, "url")
               } : tripId ? { tripId } : {},
               ...destination2 === "itinerary" ? { startsAtLocal: formValue(form2, "when") } : {},
-              ...destination2 === "expense" && amount2 ? { amount: amount2, categoryName: formValue(form2, "category") } : {},
+              ...destination2 === "expense" && amount2 ? { amount: amount2, ...formValue(form2, "currency").trim() ? { currency: formValue(form2, "currency").trim().toUpperCase() } : {}, categoryName: formValue(form2, "category") } : {},
               ...destination2 === "habit" ? { cadence } : {}
-            });
+            };
+            const preview = await this.context.deps.inbox.preview(id2, input);
+            if (preview.blocked.length) throw new Error(preview.blocked.join(" "));
+            const signature2 = JSON.stringify([input, preview.removals]);
+            if (preview.removals.length && reviewed !== signature2) {
+              reviewed = signature2;
+              repaint(sheet, `Moving this will remove: ${preview.removals.map((row) => row.label).join("; ")}. Press Move it again to confirm.`);
+              return false;
+            }
+            const eventId = await this.context.deps.inbox.organize(id2, { ...input, acceptedRemovals: preview.removals.map((row) => row.key) });
             this.context.changed();
             await this.refresh();
-            toast(`Moved to ${this.context.deps.inbox.destinationLabel(destination2)}`, void 0, "good");
+            toast(`Moved to ${this.context.deps.inbox.destinationLabel(destination2)}`, eventId ? { label: "Undo", run: async () => {
+              await this.context.deps.inbox.undo(eventId);
+              await this.refresh();
+            } } : void 0, "good");
             return true;
           } catch (error) {
             repaint(sheet, errorMessage(error));
@@ -20282,7 +20899,7 @@
         if (action.dataset.act === "delete") {
           await this.context.deps.inbox.delete(item.id);
           toast("Deleted", { label: "Undo", run: async () => {
-            await this.context.deps.inbox.capture(item.content);
+            await this.context.deps.inbox.restore(item);
             await this.refresh();
           } });
           await this.refresh();
@@ -20351,6 +20968,7 @@
       this.snapshots = [];
       this.currency = "INR";
       this.corrections = [];
+      this.observationCount = 0;
       this.hasPositions = false;
     }
     async mount(root) {
@@ -20376,17 +20994,19 @@
       await this.refresh();
     }
     async refresh() {
-      const [status, snapshots, currency2, storage, corrections, latest] = await Promise.all([
+      const [status, snapshots, currency2, storage, corrections, latest, observations] = await Promise.all([
         this.context.deps.safety.status(),
         this.context.deps.safety.list(),
         this.context.deps.settings.getDefaultCurrency(),
         this.context.deps.storage.check().catch(() => ({ databaseOk: false, persistenceStatus: "unsupported" })),
         this.context.deps.corrections.list(),
-        this.context.deps.whereabouts.latest()
+        this.context.deps.whereabouts.latest(),
+        this.context.deps.corrections.observations()
       ]);
       this.latest = latest;
       this.hasPositions = latest !== void 0;
       this.corrections = corrections;
+      this.observationCount = observations.length;
       this.storage = storage;
       this.status = status;
       this.snapshots = snapshots;
@@ -20577,20 +21197,21 @@
       const recent2 = [...corrections].reverse().slice(0, 8);
       return html`<section class="card" aria-labelledby="learning-title">
             <h2 class="card__title" id="learning-title">Learning from your corrections</h2>
-            <p class="card__sub">When you keep a line as another kind than the bar guessed, the next line like it reads as you kept it, and the bar's guess is offered beside it. Kept on this device and in your backups; never sent anywhere.</p>
+            <p class="card__sub">When on, Ayana keeps up to 500 recent saved lines, their readings and your choices on this device and in downloaded backups. Only explicit corrections teach the next similar line. Turning this off stops new learning records; Forget removes the ones already kept.</p>
             <div class="shortcut-options" role="radiogroup" aria-labelledby="learning-title">
                 ${[{ value: true, label: "Learn from my corrections", hint: "A line you corrected reads as you kept it next time", glyph: "sparkle" }, { value: false, label: "Don't learn", hint: "Every line is read the same for everyone", glyph: "edit" }].map((option) => html`<button class="option ${on === option.value ? "is-on" : ""}" type="button" role="radio" aria-checked="${on === option.value ? "true" : "false"}" data-act="learning" data-on="${option.value ? "yes" : "no"}">
                     ${icon(option.glyph)}<span><strong>${option.label}</strong><small>${option.hint}</small></span>
                 </button>`)}
             </div>
+            ${this.observationCount ? html`<p class="card__sub">${plural2(this.observationCount, "saved reading")} on this device, up to 500. Saved readings include your original words and choices. Forgetting removes them permanently from Ayana and its automatic snapshots.</p>` : ""}
             ${corrections.length ? html`<div class="learned" data-learned>
                 <p class="learned__sum">${on ? "" : "Kept, but not used while learning is off. "}From ${plural2(corrections.length, "correction")}: ${learned.map((pair, index) => html`${index ? ", " : ""}you meant <strong>${word(pair.kind)}</strong> where it guessed ${word(pair.guessed)} ${pair.count === 1 ? "once" : `${pair.count} times`}`)}.</p>
                 <ul class="learned__list">${recent2.map((correction) => html`<li class="learned__line">
                     <span class="learned__text">${correction.text}</span><span class="learned__kind">${word(correction.kind)}</span>
                     <button class="icon-btn icon-btn--sm" type="button" data-act="unlearn" data-id="${correction.id}" aria-label="Forget this one">${icon("close", "icon icon--xs")}</button>
                 </li>`)}</ul>
-                <button class="btn btn--soft btn--small" type="button" data-act="forget">Forget what it learned</button>
-            </div>` : on ? html`<p class="learned__sum">Nothing yet: choose another kind in the bar, or its other reading, and save.</p>` : ""}
+            </div>` : on ? html`<p class="learned__sum">No corrections yet. Saved guesses are not treated as correct answers.</p>` : ""}
+            ${this.observationCount ? html`<button class="btn btn--soft btn--small" type="button" data-act="forget">Forget what it learned</button>` : ""}
         </section>`;
     }
     async onClick(event) {
@@ -20612,13 +21233,13 @@
           case "unlearn": {
             const removed = await deps.corrections.remove(action.dataset.id);
             await this.refresh();
-            if (removed) toast(`Forgot “${removed.text}”`, { label: "Undo", run: () => void deps.corrections.restore([removed]).then(() => this.refresh()) });
+            if (removed) toast(`Forgot “${removed.text}”`);
             return;
           }
           case "forget": {
             const removed = await deps.corrections.forget();
             await this.refresh();
-            if (removed.length) toast(`Forgot ${plural2(removed.length, "correction")}`, { label: "Undo", run: () => void deps.corrections.restore(removed).then(() => this.refresh()) });
+            toast(removed.length ? `Forgot ${plural2(removed.length, "correction")} and saved readings` : "Forgot saved readings");
             return;
           }
           case "grouping":
@@ -22766,6 +23387,7 @@
       this.forKeyboardAndMouse();
       this.stillWhenHidden();
       startHeroes(this.stage);
+      this.deps.remember.observeWritingWith(writingObservation);
       startLocation({
         whereabouts: this.deps.whereabouts,
         trips: this.deps.trips,
@@ -23091,7 +23713,8 @@
       encounterRepository,
       placeRepository,
       placeVisitRepository,
-      tripRepository
+      tripRepository,
+      new MemoryRepository(database)
     );
     const itineraryService = new ItineraryService(
       itineraryRepository,
@@ -23112,16 +23735,7 @@
       new StorageInfoRepository(database),
       new StoragePersistenceService()
     );
-    const inboxDestinations = new InboxDestinationHandlers({
-      preparation: preparationService,
-      tasks: taskService,
-      packing: packingService,
-      itinerary: itineraryService,
-      goalsHabits: goalsHabitsService,
-      remember: rememberService,
-      money: moneyService,
-      documents: documentService
-    });
+    const inboxDestinations = new InboxDestinationHandlers();
     const inboxService = new InboxService(
       inboxRepository,
       tripService,
@@ -23166,7 +23780,7 @@
       packing: packingService,
       library: itemLibraryService,
       grouping: grouping2,
-      corrections: new CorrectionService(correctionRepository),
+      corrections: new CorrectionService(correctionRepository, backupSafety),
       whereabouts: new WhereaboutsService(whereaboutsRepository, (work, owner) => backupSafety.forgetTrail(work, owner)),
       money: moneyService,
       itinerary: itineraryService,

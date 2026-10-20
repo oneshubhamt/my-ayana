@@ -1,5 +1,5 @@
 import { marksFor } from "../shortcut";
-import { Routes, Temporal, parseHabit, type JourneyModel, type RememberCatalog } from "../../application";
+import { Routes, Temporal, parseHabit, writingDays, type JourneyModel, type RememberCatalog } from "../../application";
 import type { HabitId, ISODate, JournalEntry, JournalEntryId, JournalEntryType, Trip, TripId, WorkItemId } from "../../domain";
 import { anticipate, inTurn } from "../anticipate";
 import type { Screen, ScreenContext } from "../contracts";
@@ -73,7 +73,7 @@ export class JournalScreen implements Screen {
         const today = Temporal.dateInTimeZone(new Date(), trip.timeZone);
         const phase = this.journey?.phase ?? (trip.endDate && trip.endDate < today ? "after" : !trip.startDate || trip.startDate > today ? "before" : "away");
         const composer = html`<form class="card composer" data-form="entry">
-                <textarea name="content" rows="3" maxlength="6000" placeholder="${phase === "before" ? "What are you looking forward to?" : "What stayed with you today?"}" aria-label="Write an entry"></textarea>
+                <textarea name="content" rows="3" maxlength="1000000" placeholder="${phase === "before" ? "What are you looking forward to?" : "What stayed with you today?"}" aria-label="Write an entry"></textarea>
                 <div class="composer__row">
                     <div class="composer__types" role="radiogroup" aria-label="Kind">
                         ${TYPES.map(({ type, label }) => html`<button class="chip ${this.type === type ? "is-on" : ""}" type="button" role="radio" aria-checked="${this.type === type ? "true" : "false"}" data-act="type" data-type="${type}">${label}</button>`)}
@@ -192,8 +192,7 @@ export class JournalScreen implements Screen {
         const pinned = entries.filter((entry) => entry.pinnedToToday);
         const byDay = new Map<string, JournalEntry[]>();
         for (const entry of [...entries].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))) {
-            const date = Temporal.instantToTripLocal(entry.occurredAt, trip.timeZone).slice(0, 10);
-            byDay.set(date, [...(byDay.get(date) ?? []), entry]);
+            for (const { day } of writingDays(entry, trip.timeZone ?? Temporal.systemTimeZone())) byDay.set(day, [...(byDay.get(day) ?? []), entry]);
         }
         const dayOf = (date: string) => {
             const number = trip.startDate ? Temporal.dayDistance(trip.startDate, date) + 1 : 0;
@@ -204,7 +203,7 @@ export class JournalScreen implements Screen {
                 <h2 class="journal-day__title"><small>${icon("sparkle", "icon icon--xs")} In view</small>Kept at the top</h2>
                 ${pinned.map((entry) => this.memory(entry, today))}
             </section>` : ""}
-            ${[...byDay.entries()].map(([date, dayEntries]) => html`<section class="journal-day" data-key="day-${date}">
+            ${[...byDay.entries()].sort(([a], [b]) => b.localeCompare(a)).map(([date, dayEntries]) => html`<section class="journal-day" data-key="day-${date}">
                 <h2 class="journal-day__title"><small>${dayOf(date)}</small>${dayName(date, today)}</h2>
                 ${dayEntries.map((entry) => this.memory(entry, today, false))}
             </section>`)}
@@ -224,7 +223,7 @@ export class JournalScreen implements Screen {
         return html`<form class="card reflection" data-form="reflection">
             <h2 class="card__title">Looking back</h2>
             <p class="card__sub">What was this journey, in a few lines? Worth writing once you're home.</p>
-            <textarea name="content" rows="4" maxlength="6000" placeholder="It was…" aria-label="Final reflection">${entry?.content ?? ""}</textarea>
+            <textarea name="content" rows="4" maxlength="1000000" placeholder="It was…" aria-label="Final reflection">${entry?.content ?? ""}</textarea>
             <div class="card__actions"><button class="btn btn--soft" type="submit">${entry ? "Update" : "Save"}</button></div>
         </form>`;
     }
@@ -237,7 +236,7 @@ export class JournalScreen implements Screen {
         const content = formValue(form, "content");
         try {
             if (form.dataset.form === "reflection") {
-                await this.context.deps.remember.saveFinalReflection(this.tripId, content);
+                await this.context.deps.remember.saveFinalReflection(this.tripId, content, this.catalog?.finalReflection ?? null);
                 toast("Kept", undefined, "good");
             }
             else {
@@ -280,11 +279,11 @@ export class JournalScreen implements Screen {
         const zone = this.trip?.timeZone;
         let type = entry.type === "final-reflection" ? "journal" : entry.type;
         const body = (message = "") => html`<form class="form">
-            <textarea class="composer__edit" name="content" rows="6" maxlength="6000" required>${entry.content}</textarea>
+            <textarea class="composer__edit" name="content" rows="6" maxlength="1000000" required>${entry.content}</textarea>
             <fieldset class="choices"><legend class="field__label">Kind</legend>
                 ${TYPES.map((option) => html`<button class="chip ${type === option.type ? "is-on" : ""}" type="button" data-act="type" data-type="${option.type}">${option.label}</button>`)}
             </fieldset>
-            <label class="field"><span class="field__label">When</span><input type="datetime-local" name="when" value="${Temporal.instantToTripLocal(entry.occurredAt, zone)}"></label>
+            <p class="field__label">First written ${Temporal.instantToTripLocal(entry.occurredAt, zone)}. New writing keeps its own time.</p>
             <label class="toggle"><input type="checkbox" name="pinned" ${entry.pinnedToToday ? "checked" : ""}><span>Keep in view on the journey and home</span></label>
             <label class="field"><span class="field__label">Until (optional)</span><input type="date" name="until" value="${entry.importantUntil ?? ""}"></label>
             <p class="form__error" role="alert">${message}</p>
@@ -299,9 +298,9 @@ export class JournalScreen implements Screen {
             onSubmit: async (form, sheet) => {
                 try {
                     await this.context.deps.remember.updateJournalEntry(entry.id, {
+                        ...(entry.revision ? { revision: entry.revision } : {}),
                         type,
                         content: formValue(form, "content"),
-                        occurredAtLocal: formValue(form, "when"),
                         pinnedToToday: formChecked(form, "pinned"),
                         importantUntil: formValue(form, "until"),
                     });

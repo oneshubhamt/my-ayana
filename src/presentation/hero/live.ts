@@ -63,7 +63,7 @@ const looks = new Map<string, Look>();
 /** What the picture depends on: the same signature draws the same picture. */
 function signature(journey: JourneyModel, size: Size, width: number, height: number): string {
     const minute = Math.floor(journey.sky.at / 60000);
-    const journal = journey.memories ? `${journey.memories.length}:${journey.memories.map((m) => m.id + m.content.length).join(",")}` : "";
+    const journal = journey.memories ? `${journey.memories.length}:${journey.memories.map((m) => m.id + m.at + (m.zone ?? "") + m.into + m.content.length).join(",")}` : "";
     // where the sky is from and its land: a new position, or a landscape chosen, is a new picture
     const { place, land } = journey.sky;
     const where = `${place.latitude.toFixed(3)},${place.longitude.toFixed(3)},${place.timeZone},${land.chosen ?? land.imagined ?? ""}`;

@@ -7,7 +7,7 @@ The design of everything in Ayana that knows *where*:
 - the trail of points along a journey;
 - later, geotags and the people met along the way.
 
-It was agreed in conversation alongside the hero ([HERO.md](HERO.md), rounds 14–16) and is being built in parts. DATA phase 5 supplies trail persistence and the hero's last-point read model; the atlas, map drawing and geotag surfaces remain planned. As each part lands, this page is updated to describe the app as it is.
+It was agreed in conversation alongside the hero ([HERO.md](HERO.md), rounds 14–16) and is being built in parts. DATA phase 5 supplies trail persistence and the hero's last-point read model. DATA phase 8 supplies note-writing geotags from a permitted phone callback at most one minute old, writing days in the journal/memory sky, and one shared moment for a visit and its people. Geotags never guess a named place or reuse an old trail point. The atlas, map drawing, automatic money geotagging and broader map surfaces remain planned. As each part lands, this page is updated to describe the app as it is.
 
 [HERO.md](HERO.md) keeps what the hero does with all this: reading the phone's position, the land, the seasons. This page keeps the data and the map, so nothing is designed twice.
 

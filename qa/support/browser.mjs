@@ -386,6 +386,7 @@ export class Page {
    * its database, then shows `hash`.
    */
   async seed(data, hash = "#/", screen = "home") {
+    data = { ...data, ...(data.records ? { records: data.records.map(Data.storedRecord) } : {}) };
     await this.go("#/", "home");
     await this.evaluate(`new Promise((resolve, reject) => {
       const data = ${js(data)};

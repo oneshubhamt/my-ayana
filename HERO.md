@@ -8,6 +8,8 @@ The design of the card that opens a journey, and why it is the way it is. It was
 
 The principle sits in [STYLE.md](STYLE.md); how it is built will be in [ARCHITECTURE.md](ARCHITECTURE.md). The world's data the hero draws on, the place list and the map are designed in [PLACES.md](PLACES.md).
 
+**DATA phase 8:** long notes now appear on every observed writing day in the journal and memory sky, retaining one identity. Star placement, accessible labels and cards use the writing session's observer zone. The final reflection remains one star at its latest writing day. Recent permitted phone callbacks can geotag note writing; atlas lookup, map drawing and automatic money geotagging remain separate work.
+
 The whole of it in one line: **the sky is true; the arc is the Ayana.**
 
 ## Contents
@@ -160,7 +162,7 @@ How many places the list holds, how it is packed and how the tier is chosen are 
   - Because the browser's prompt is shown only after Allow, **Not now** never uses it up, and the question can be asked again from Settings.
 - **After Allow:** automatic for good. There is never a button to press to update where you are.
 - **Settings → Location** shows the state as it really is (the browser's Permissions API), and always offers a way forward:
-  - **Use my location**: Ayana's own switch, on or off. Off stops reading the position and everything that depends on it (the live sky's position; later, geotagging). The sky falls back to the name and time zone.
+  - **Use my location**: Ayana's own switch, on or off. Off stops reading the position and everything that depends on it (the live sky's position and note-writing geotags). The sky falls back to the name and time zone.
   - **Not asked yet**, or the prompt was closed without an answer: an **Allow location** button brings the browser's prompt up again.
   - **Blocked in the browser:** browsers do not let a site ask again once blocked. Ayana says so plainly and gives the exact steps for this browser:
     - Chrome on Android: the lock icon → Permissions → Location.
@@ -1009,7 +1011,7 @@ The prototype has done its job: the look is chosen (round 14, §17). The hero is
 Seasons, with their rain and snow, are built in stage 2 from the climate type, and become real for each place in stage 6. Stages 1 to 4 give the whole experience with imagined lands; stages 5 and 6 make the land and its cities real.
 
 **Later:**
-- **The map, trail drawing, geotags, people and places:** designed in [PLACES.md](PLACES.md), built after the hero, on the same file. Trail persistence already landed in DATA phase 5.
+- **The map, trail drawing, geotags, people and places:** designed in [PLACES.md](PLACES.md), built after the hero, on the same file. Trail persistence landed in DATA phase 5; note-writing geotags landed in DATA phase 8.
 - **1 km regions and the region map:** much later, a refinement needing Ayana's own hosting and caching ([PLACES.md §9](PLACES.md#9-much-later-1-km-regions-and-the-region-map)).
 - **A full PWA:** manifest and service worker, a separate piece of work.
 - **Geotagging:** where a note was written, where money was spent ([PLACES.md §8](PLACES.md#8-geotags-people-and-places)).

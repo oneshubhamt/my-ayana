@@ -106,6 +106,8 @@ export class AppDatabase {
     this.forget(stores, true, changeDependencies(event));
   }
 
+  observationsCommitted(): void { this.listenForOtherTabs(); this.forget([STORAGE.graph.events], true, ["observations"]); }
+
   private remembered<T>(store: StoreName, key: string, read: () => Promise<T>): Promise<T> {
     this.listenForOtherTabs();
     const id = `${store}\u0000${key}`;
@@ -357,7 +359,8 @@ export class AppDatabase {
   private async placeLifecycle(visit: PersistedUserRecordMap[typeof STORES.placeVisits], deleting: boolean, newPlace?: PersistedUserRecordMap[typeof STORES.places]): Promise<void> {
     await this.graph.editFeatures((snapshot) => {
       const edits: LibraryWrite[] = newPlace ? [{ kind: "put", storeName: STORES.places, record: newPlace }] : [];
-      return { action: libraryAction(snapshot, edits), writes: [deleting ? { kind: "delete", storeName: STORES.placeVisits, key: visit.id } : { kind: "put", storeName: STORES.placeVisits, record: visit }] };
+      edits.push(deleting ? { kind: "delete", storeName: STORES.placeVisits, key: visit.id } : { kind: "put", storeName: STORES.placeVisits, record: visit });
+      return { action: libraryAction(snapshot, edits), writes: [] };
     });
   }
 

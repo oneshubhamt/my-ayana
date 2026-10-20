@@ -1,3 +1,5 @@
+import type { MemoryRepository, MemoryEdit, NoteEdit } from "../../data/memories";
+import type { MomentData, WritingSession } from "../../domain/graph/temporal-payloads";
 import type {
   EncounterRepository,
   JournalRepository,
@@ -53,7 +55,19 @@ export class RememberService {
         private readonly places: PlaceRepository,
         private readonly placeVisits: PlaceVisitRepository,
         private readonly tripRepository: TripRepository,
+        private readonly memories: MemoryRepository,
     ) {}
+    private writing: () => WritingSession | undefined = () => undefined;
+    observeWritingWith(provider: () => WritingSession | undefined): void { this.writing = provider; }
+    writingObservation(): WritingSession | undefined { return this.writing(); }
+    private async saveJournal(entry: JournalEntry, creating = false) {
+        const first = { milliseconds: Date.parse(entry.occurredAt), zone: Intl.DateTimeFormat().resolvedOptions().timeZone as WritingSession["first"]["zone"] };
+        const writing = this.writing() ?? (creating ? { first, last: first } : undefined);
+        await this.memories.saveNote({ id: entry.id, ...(entry.revision ? { revision: entry.revision } : {}), owner: entry.tripId, text: entry.content, type: entry.type, pinned: !!entry.pinnedToToday, importantUntil: entry.importantUntil ?? null, ...(writing ? { writing } : {}) });
+    }
+    saveNote(input: NoteEdit) { return this.memories.saveNote(input); }
+    saveMoment(data: MomentData, input?: MemoryEdit) { return this.memories.saveMoment(data, input); }
+    undo(id: import("../../domain/graph/identity").UUID) { return this.memories.undo(id); }
     async catalog(tripId: TripId): Promise<RememberCatalog> {
         const [journalEntries, encounters, people, placeVisits, places, trip] = await Promise.all([
             this.journal.listForTrip(tripId),
@@ -72,29 +86,30 @@ export class RememberService {
             { id: Records.createId<JournalEntryId>("journal"), tripId, ...normalized, createdAt: timestamp, updatedAt: timestamp },
             { pinnedToToday: pinnedToToday || undefined, importantUntil },
         );
-        await this.journal.save(entry);
-        return entry;
+        await this.saveJournal(entry, true);
+        return (await this.journal.get(entry.id))!;
     }
     async updateJournalEntry(id: JournalEntryId, input: JournalInput): Promise<JournalEntry> {
         const existing = await Records.require(this.journal.get(id), "Journal entry not found.");
         if (existing.type === "final-reflection")
             throw new RememberValidationError("Edit the final reflection in its dedicated field.");
         const { pinnedToToday, ...normalized } = this.normalizeJournal(input, await this.timeZoneForTrip(existing.tripId));
-        const entry = Records.patch(existing, { ...normalized, pinnedToToday: pinnedToToday || undefined, updatedAt: Records.now() });
-        await this.journal.save(entry);
-        return entry;
+        const entry = Records.patch(existing, { revision: input.revision ?? existing.revision, ...normalized, pinnedToToday: pinnedToToday || undefined, updatedAt: Records.now() });
+        await this.saveJournal(entry);
+        return (await this.journal.get(entry.id))!;
     }
     deleteJournalEntry(id: JournalEntryId): Promise<void> { return this.journal.delete(id); }
-    async saveFinalReflection(tripId: TripId, contentValue: string): Promise<JournalEntry> {
-        const content = this.requiredText(contentValue, 6000, "Write a final reflection before saving it.", "Keep the final reflection under 6,000 characters.", false);
+    async saveFinalReflection(tripId: TripId, contentValue: string, expected?: Pick<JournalEntry, "id" | "revision"> | null): Promise<JournalEntry> {
+        const content = this.requiredText(contentValue, 1_000_000, "Write a final reflection before saving it.", "Keep the final reflection under 1,000,000 characters.", false);
         const entries = await this.journal.listForTrip(tripId);
         const existing = entries.find((entry) => entry.type === "final-reflection");
+        if (expected === null && existing || expected && existing?.id !== expected.id) throw new RememberValidationError("The final reflection changed. Reopen it before saving.");
         const timestamp = Records.now();
         const entry: JournalEntry = existing
-            ? { ...existing, content, updatedAt: timestamp }
+            ? { ...existing, ...(expected?.revision ? { revision: expected.revision } : {}), content, updatedAt: timestamp }
             : { id: Records.createId<JournalEntryId>("reflection"), tripId, type: "final-reflection", content, occurredAt: timestamp, createdAt: timestamp, updatedAt: timestamp };
-        await this.journal.save(entry);
-        return entry;
+        await this.saveJournal(entry, !existing);
+        return (await this.journal.get(entry.id))!;
     }
     async createEncounter(tripId: TripId, input: EncounterInput): Promise<Encounter> {
         const { person: personInput, ...details } = this.normalizeEncounter(input, await this.timeZoneForTrip(tripId));
@@ -105,16 +120,16 @@ export class RememberService {
             details,
         );
         await this.saveEncounter(encounter, personState);
-        return encounter;
+        return (await this.encounters.get(encounter.id))!;
     }
     async updateEncounter(id: EncounterId, input: EncounterInput): Promise<Encounter> {
         const existing = await Records.require(this.encounters.get(id), "Encounter not found.");
         const { person: personInput, ...details } = this.normalizeEncounter(input, await this.timeZoneForTrip(existing.tripId));
         const personState = await this.resolvePerson(personInput);
         // Once you've written into a meeting it's yours: unticking its plan no longer takes it back.
-        const encounter = Records.patch(existing, { personId: personState.record.id, ...(existing.personIds ? { personIds: existing.personIds.map((person) => person === existing.personId ? personState.record.id : person) } : {}), ...details, updatedAt: Records.now() });
+        const encounter = Records.patch(existing, { revision: input.revision ?? existing.revision, personId: personState.record.id, ...(existing.personIds ? { personIds: existing.personIds.map((person) => person === existing.personId ? personState.record.id : person) } : {}), ...details, updatedAt: Records.now() });
         await this.saveEncounter(encounter, personState);
-        return encounter;
+        return (await this.encounters.get(encounter.id))!;
     }
     deleteEncounter(id: EncounterId): Promise<void> { return this.encounters.delete(id); }
     async createPlaceVisit(tripId: TripId, input: PlaceVisitInput): Promise<PlaceVisit> {
@@ -126,15 +141,15 @@ export class RememberService {
             details,
         );
         await this.placeVisits.saveWithLifecycle(visit, placeState.created ? placeState.record : undefined);
-        return visit;
+        return (await this.placeVisits.get(visit.id))!;
     }
     async updatePlaceVisit(id: PlaceVisitId, input: PlaceVisitInput): Promise<PlaceVisit> {
         const existing = await Records.require(this.placeVisits.get(id), "Place visit not found.");
         const { placeId, name, ...details } = this.normalizePlaceVisit(input, await this.timeZoneForTrip(existing.tripId));
         const placeState = await this.resolvePlace(placeId, name);
-        const visit = Records.patch(existing, { placeId: placeState.record.id, ...details, updatedAt: Records.now() });
+        const visit = Records.patch(existing, { revision: input.revision ?? existing.revision, placeId: placeState.record.id, ...details, updatedAt: Records.now() });
         await this.placeVisits.saveWithLifecycle(visit, placeState.created ? placeState.record : undefined);
-        return visit;
+        return (await this.placeVisits.get(visit.id))!;
     }
     async deletePlaceVisit(id: PlaceVisitId): Promise<void> {
         const visit = await this.placeVisits.get(id);
@@ -151,7 +166,7 @@ export class RememberService {
         type: RegularJournalType; content: string; occurredAt: ISOInstant; pinnedToToday: boolean; importantUntil: ISODate | undefined;
     } {
         const type = oneOf(input.type, JOURNAL_TYPES, () => new RememberValidationError("Choose a valid journal entry type."));
-        const content = this.requiredText(input.content, 6000, "Write something worth keeping.", "Keep the entry under 6,000 characters.", false);
+        const content = this.requiredText(input.content, 1_000_000, "Write something worth keeping.", "Keep the entry under 1,000,000 characters.", false);
         const occurredAt = this.optionalDateTime(input.occurredAtLocal, timeZone) ?? Records.now();
         const rawImportantUntil = input.importantUntil?.trim();
         let importantUntil: ISODate | undefined;

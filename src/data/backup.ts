@@ -1,3 +1,5 @@
+import { isChange } from "../domain/graph/persistence";
+import { storedRecord } from "./graph-layout";
 import { currency } from "../domain/graph/values";
 import { checkMomentIdentity } from "../domain/graph/moments";
 import { checkTrailIdentity } from "../domain/graph/trail";
@@ -11,7 +13,7 @@ import {
   STORES,
   USER_STORES,
   type UserData,
-  type FeatureStoreName,
+  type UserStoreName,
 } from "./schema";
 import { graphSnapshot, isLive, type GraphSnapshot } from "../domain/graph/persistence";
 import { uuid7 } from "../domain/graph/identity";
@@ -21,7 +23,7 @@ import { GRAPH_STORES, GRAPH_STORE_NAMES } from "./graph-layout";
 import { installation, latestStamp, snapshotFromRows, snapshotTransaction, withGraphLock } from "./graph-store";
 
 export const BACKUP_FORMAT = "ayana.backup";
-export const BACKUP_FORMAT_VERSION = 6;
+export const BACKUP_FORMAT_VERSION = 7;
 
 export const BackupContract = Object.freeze({
   format: BACKUP_FORMAT,
@@ -49,21 +51,15 @@ interface RecordSchema {
   readonly optional: readonly string[];
 }
 
-const BACKUP_RECORD_SCHEMAS: Readonly<Record<FeatureStoreName, RecordSchema>> =
+const BACKUP_RECORD_SCHEMAS: Readonly<Partial<Record<UserStoreName, RecordSchema>>> =
   Object.freeze({
-    [STORES.inboxItems]: { key: "id", required: ["id", "content", "createdAt", "updatedAt"], optional: [] },
     [STORES.corrections]: { key: "id", required: ["id", "text", "kind", "guessed", "createdAt"], optional: [] },
-    [STORES.journalEntries]: { key: "id", required: ["id", "tripId", "type", "content", "occurredAt", "createdAt", "updatedAt"], optional: ["pinnedToToday", "importantUntil"] },
-    [STORES.placeVisits]: { key: "id", required: ["id", "tripId", "placeId", "createdAt", "updatedAt"], optional: ["occurredAt", "context", "notes"] },
   });
 
 const BACKUP_TEXT_LIMITS: Readonly<
-  Partial<Record<FeatureStoreName, Readonly<Record<string, number>>>>
+  Partial<Record<UserStoreName, Readonly<Record<string, number>>>>
 > = Object.freeze({
-  [STORES.inboxItems]: { content: 1200 },
   [STORES.corrections]: { text: 1200, kind: 20, guessed: 20 },
-  [STORES.journalEntries]: { content: 6000 },
-  [STORES.placeVisits]: { context: 500, notes: 1500 },
 });
 
 class BackupValidationError extends Error {
@@ -132,7 +128,7 @@ const isIdArray = (value: unknown): value is string[] =>
   new Set(value).size === value.length;
 
 const isCanonicalText = (
-  store: FeatureStoreName,
+  store: UserStoreName,
   field: string,
   value: unknown,
 ): value is string => {
@@ -146,7 +142,7 @@ const isCanonicalText = (
 };
 
 function fieldIsValid(
-  store: FeatureStoreName,
+  store: UserStoreName,
   field: string,
   value: unknown,
 ): boolean {
@@ -198,7 +194,7 @@ function fieldIsValid(
 }
 
 function validateRecord(
-  store: FeatureStoreName,
+  store: UserStoreName,
   record: unknown,
   schema: RecordSchema,
   index: number,
@@ -244,7 +240,7 @@ function validateBackup(value: unknown): BackupEnvelope {
   const errors: string[] = [];
   let graph: GraphSnapshot | undefined;
   try { graph = graphSnapshot(value.graph); } catch (error) { errors.push(error instanceof Error ? error.message : "Invalid graph snapshot."); }
-  if (graph?.events.some((event) => event.records.some((delta) => (isLive(delta.after) && delta.after.kind === "trail") || (delta.before && isLive(delta.before) && delta.before.kind === "trail")))) errors.push("Autonomous trail observations cannot be kept in undo history.");
+  if (graph?.events.some((event) => isChange(event) && event.records.some((delta) => (isLive(delta.after) && delta.after.kind === "trail") || (delta.before && isLive(delta.before) && delta.before.kind === "trail")))) errors.push("Autonomous trail observations cannot be kept in undo history.");
   for (const key of Object.keys(value)) if (!["format", "formatVersion", "databaseSchemaVersion", "exportedAt", "settings", "data", "graph"].includes(key)) errors.push(`Unsupported backup field ${key}.`);
 
   if (value.format !== BACKUP_FORMAT) {
@@ -282,7 +278,7 @@ function validateBackup(value: unknown): BackupEnvelope {
     errors.push("Backup data is missing.");
   } else {
     const expected = new Set<string>(USER_STORES);
-    for (const store of USER_STORES) {
+    for (const store of USER_STORES as readonly UserStoreName[]) {
       const storeData = value.data[store];
       if (!Array.isArray(storeData)) {
         errors.push(`Backup data.${store} must be an array.`);
@@ -290,6 +286,7 @@ function validateBackup(value: unknown): BackupEnvelope {
       }
 
       const schema = BACKUP_RECORD_SCHEMAS[store];
+      if (!schema) { errors.push(`Unsupported feature store ${store}.`); continue; }
       storeData.forEach((record, index) =>
         validateRecord(store, record, schema, index, errors),
       );
@@ -353,7 +350,7 @@ export class BackupRepository {
     readonly tripCount: number;
     readonly databaseVersion: number;
   }> {
-    const snapshot = await this.exportSnapshot(), records = USER_STORES.map((store) => snapshot.data[store]);
+    const snapshot = await this.exportSnapshot(), records = USER_STORES.map((store) => (snapshot.data[store] ?? []));
     return {
       recordCount: records.reduce((total, entries) => total + entries.length, 0) + snapshot.graph.records.filter(isLive).length,
       tripCount: snapshot.graph.records.filter((record) => isLive(record) && record.kind === "journey").length,
@@ -373,11 +370,11 @@ export class BackupRepository {
       await snapshotTransaction(database, [...USER_STORES, ...GRAPH_STORE_NAMES], "readwrite", (_rows, transaction) => {
         for (const name of USER_STORES) {
           const store = transaction.objectStore(name); store.clear();
-          for (const record of data[name]) store.put(record);
+          for (const record of data[name] ?? []) store.put(record);
         }
         for (const name of GRAPH_STORE_NAMES) {
           const store = transaction.objectStore(name); store.clear();
-          for (const record of checked[name]) store.put(record);
+          for (const record of checked[name]) store.put(name === GRAPH_STORES.records ? storedRecord(record as import("../domain/graph/persistence").RecordState) : record);
         }
         transaction.objectStore(GRAPH_STORES.settings).put(installation({ key: STORAGE.installation, device, generation: 0, clock: tickClock(device, Date.now(), undefined, latestStamp(checked)) }));
       });

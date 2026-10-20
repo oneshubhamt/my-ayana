@@ -1,7 +1,7 @@
 import { initializePreferences, PREFERENCES_EVENT } from "./preferences";
 import { Routes, type ResolvedRoute } from "../application";
 import { startHeroes } from "./hero/live";
-import { startLocation } from "./location";
+import { startLocation, writingObservation } from "./location";
 import type { AppDependencies, CaptureTarget, Screen, ScreenContext } from "./contracts";
 import { CaptureBar } from "./capture-bar";
 import { SHORTCUTS, SHORTCUT_EVENT, shortcut, type JourneyMarks, type ShortcutChoice } from "./shortcut";
@@ -121,6 +121,7 @@ export class AppShell {
         this.forKeyboardAndMouse();
         this.stillWhenHidden();
         startHeroes(this.stage);
+        this.deps.remember.observeWritingWith(writingObservation);
         startLocation({
             whereabouts: this.deps.whereabouts,
             trips: this.deps.trips,

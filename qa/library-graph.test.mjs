@@ -23,7 +23,7 @@ test("library collections have one graph authority and no shadow physical stores
   for (const kind of ["journey", "thing", "group", "person", "place", "document", "category", "budget"]) assert.equal(graph.records.filter((row) => G.isLive(row) && row.kind === kind).length, 1, kind);
   assert.equal(graph.links.filter((link) => !link.deleted && link.role === "in").length, 2);
   const backup = await app.backup.exportBackup();
-  assert.equal(backup.formatVersion, 6); assert.equal(backup.databaseSchemaVersion, 23);
+  assert.equal(backup.formatVersion, 7); assert.equal(backup.databaseSchemaVersion, 24);
   assert.deepEqual(Object.keys(backup.data).sort(), [...Data.USER_STORES].sort());
   for (const name of Data.LIBRARY_COLLECTIONS) assert.throws(() => app.backup.parse(JSON.stringify({ ...backup, data: { ...backup.data, [name]: [] } })), /unknown store/);
 });

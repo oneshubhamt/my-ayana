@@ -1,3 +1,4 @@
+import { MAX_OBSERVATIONS, observationEvent, type ObservationEvent } from "./observations";
 import { boolean, ContractError, list, member, object } from "./codec";
 import { changeStamp, revision, type ChangeStamp, type Revision } from "./clocks";
 import { recordId, type UUID } from "./identity";
@@ -76,12 +77,26 @@ function distinct(keys: readonly string[]): void {
     if (new Set(keys).size !== keys.length) throw new ContractError("Duplicate persisted identity.");
 }
 export interface GraphSnapshot {
-    readonly records: readonly RecordState[]; readonly links: readonly StoredLink[]; readonly settings: readonly GraphSetting[]; readonly events: readonly ChangeEvent[];
+    readonly records: readonly RecordState[]; readonly links: readonly StoredLink[]; readonly settings: readonly GraphSetting[]; readonly events: readonly GraphEvent[];
 }
 export function graphSnapshot(value: unknown): GraphSnapshot {
     const fields = object(value, ["records", "links", "settings", "events"]);
-    const records = list(fields["records"], recordState, 100_000), links = list(fields["links"], storedLink, 500_000), settings = list(fields["settings"], graphSetting, SETTING_KEYS.length), events = list(fields["events"], changeEvent, 20_000);
+    const records = list(fields["records"], recordState, 100_000), links = list(fields["links"], storedLink, 500_000), settings = list(fields["settings"], graphSetting, SETTING_KEYS.length), events = list(fields["events"], graphEvent, 20_000);
+    if (events.filter((event) => !isChange(event)).length > MAX_OBSERVATIONS) throw new ContractError("Too many reading observations.");
     distinct(records.map((item) => item.id)); distinct(links.map((item) => item.key)); distinct(settings.map((item) => item.key)); distinct(events.map((item) => item.id));
+    const observations = new Map(events.filter((event): event is ObservationEvent => !isChange(event)).map((event) => [event.id, event]));
+    const checked = new Set<UUID>();
+    for (const event of observations.values()) {
+        const path = new Set<UUID>();
+        let id: UUID | undefined = event.id;
+        while (id !== undefined && !checked.has(id)) {
+            if (path.has(id)) throw new ContractError("Reading feedback cannot form a cycle.");
+            const source = observations.get(id);
+            if (!source) throw new ContractError("Reading feedback needs its retained source observation.");
+            path.add(id); id = source.evidence.observation;
+        }
+        for (const key of path) checked.add(key);
+    }
     const live = records.filter(isLive), byId = new Map(live.map((item) => [item.id, item]));
     for (const link of links.filter((item) => !item.deleted)) {
         const source = byId.get(link.from as UUID);
@@ -90,4 +105,10 @@ export function graphSnapshot(value: unknown): GraphSnapshot {
     recordGraph({ records: live, links: links.filter((item) => !item.deleted).map(({ from, role, to }) => ({ from, role, to })) });
     const ordered = <T>(items: readonly T[], key: (item: T) => string) => Object.freeze([...items].sort((a, b) => key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
     return Object.freeze({ records: ordered(records, (item) => item.id), links: ordered(links, (item) => item.key), settings: ordered(settings, (item) => item.key), events: ordered(events, (item) => item.id) });
+}
+
+export type GraphEvent = ChangeEvent | ObservationEvent;
+export const isChange = (event: GraphEvent): event is ChangeEvent => !("type" in event);
+export function graphEvent(value: unknown): GraphEvent {
+    return value && typeof value === "object" && Object.getOwnPropertyDescriptor(value, "type")?.value === "observation" ? observationEvent(value) : changeEvent(value);
 }

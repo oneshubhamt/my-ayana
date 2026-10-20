@@ -102,12 +102,12 @@ describe("writes are all or nothing", () => {
     },
     {
       name: "a place visit that creates its place",
-      fault: { operation: "put", store: Data.STORES.placeVisits, sync: true },
+      fault: { operation: "put", store: "records", after: 1, sync: true },
       write: (app, trip) => app.remember.createPlaceVisit(trip.id, { name: "Hemakuta hill" }),
     },
     {
       name: "removing a visit while retaining its library place",
-      fault: { operation: "delete", store: Data.STORES.placeVisits, sync: true },
+      fault: { operation: "put", store: "records", sync: true },
       write: async (app, trip) => app.remember.deletePlaceVisit((await app.remember.catalog(trip.id)).places[0].visit.id),
     },
   ];

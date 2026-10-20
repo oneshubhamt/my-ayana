@@ -37,7 +37,7 @@ test("decimal inputs respect pinned currency precision and never round into a di
     const before = await storedData(app);
     await assert.rejects(app.money.createExpense(trip.id, { currency, amount })); assert.deepEqual(await storedData(app), before);
   }
-  const backup = await app.backup.exportBackup(); assert.equal(backup.formatVersion, 6); assert.equal(backup.databaseSchemaVersion, 23);
+  const backup = await app.backup.exportBackup(); assert.equal(backup.formatVersion, 7); assert.equal(backup.databaseSchemaVersion, 24);
   assert.equal(app.backup.parse(JSON.stringify(backup)).settings.defaultCurrency, "JPY");
 });
 

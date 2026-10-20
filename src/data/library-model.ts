@@ -1,3 +1,5 @@
+import { projectCorrections } from "./observations-model";
+import { MEMORY_COLLECTIONS, projectMemory, writeMemoryCollection } from "./memory-model";
 import { MONEY_COLLECTIONS, projectMoney, writeMoneyCollection } from "./money-model";
 import { projectIntents, writeIntentCollection, INTENT_COLLECTIONS } from "./intent-model";
 import type { DomainEntityMap, Document, Item, Person, Trip, TripMoneySettings, TripItem, TripWhereabouts, ISOInstant } from "../domain";
@@ -12,7 +14,7 @@ import { amountFromDecimal, amountToDecimal } from "../domain/graph/values";
 import { LEGACY_STORES } from "../domain/storage";
 
 /** Service collections, not physical stores. Each is projected from one graph authority. */
-export const LIBRARY_COLLECTIONS = [LEGACY_STORES.trips, LEGACY_STORES.items, LEGACY_STORES.people, LEGACY_STORES.places, LEGACY_STORES.documents, LEGACY_STORES.expenseCategories, LEGACY_STORES.tripMoneySettings, LEGACY_STORES.tripItems, LEGACY_STORES.tripWhereabouts, ...INTENT_COLLECTIONS, ...MONEY_COLLECTIONS] as const;
+export const LIBRARY_COLLECTIONS = [LEGACY_STORES.trips, LEGACY_STORES.items, LEGACY_STORES.people, LEGACY_STORES.places, LEGACY_STORES.documents, LEGACY_STORES.expenseCategories, LEGACY_STORES.tripMoneySettings, LEGACY_STORES.tripItems, LEGACY_STORES.tripWhereabouts, ...INTENT_COLLECTIONS, ...MONEY_COLLECTIONS, ...MEMORY_COLLECTIONS, "corrections"] as const;
 export type LibraryCollection = typeof LIBRARY_COLLECTIONS[number];
 export type LibraryViews = { readonly [K in LibraryCollection]: readonly DomainEntityMap[K][] };
 export const isLibraryCollection = (name: string): name is LibraryCollection => (LIBRARY_COLLECTIONS as readonly string[]).includes(name);
@@ -25,7 +27,7 @@ export function overallBudget(records: readonly GraphRecord[], links: readonly S
 }
 
 /** These view shapes serve existing screens; they are never written into separate library stores. */
-export function projectLibrary(snapshot: Pick<GraphSnapshot, "records" | "links">): LibraryViews {
+export function projectLibrary(snapshot: Pick<GraphSnapshot, "records" | "links"> & Partial<Pick<GraphSnapshot, "events">>): LibraryViews {
     const records = snapshot.records.filter(isLive), links = snapshot.links.filter((link) => !link.deleted);
     const byId = new Map(records.map((record) => [record.id, record]));
     const tripItems: TripItem[] = [], tripWhereabouts: TripWhereabouts[] = [];
@@ -77,7 +79,7 @@ export function projectLibrary(snapshot: Pick<GraphSnapshot, "records" | "links"
             }
         }
     }
-    return Object.freeze({ trips, items, people, places, documents, expenseCategories, tripMoneySettings, tripItems, tripWhereabouts, ...projectIntents(snapshot), ...projectMoney(snapshot) });
+    return Object.freeze({ trips, items, people, places, documents, expenseCategories, tripMoneySettings, tripItems, tripWhereabouts, ...projectIntents(snapshot), ...projectMoney(snapshot), ...projectMemory(snapshot), corrections: projectCorrections(snapshot.events ?? []) });
 }
 
 export type LibraryWrite = { readonly kind: "put"; readonly storeName: LibraryCollection; readonly record: DomainEntityMap[LibraryCollection] } | { readonly kind: "delete"; readonly storeName: LibraryCollection; readonly key: IDBValidKey };
@@ -98,6 +100,7 @@ export function libraryAction(snapshot: GraphSnapshot, operations: readonly Libr
         expect.set(id, revision ?? null);
         put.set(id, { id, kind, data, inbox: byId.get(id)?.inbox ?? false, ...(owner ? { owner } : {}) });
     };
+    const markInbox = (id: UUID, inbox: boolean) => { const row = put.get(id); if (!row) throw new ContractError("Inbox marking needs a record draft."); put.set(id, { ...row, inbox }); };
     const orders = new Map<string, number>();
     for (const row of live) if (row.kind === "carried") orders.set(row.owner!, Math.max(orders.get(row.owner!) ?? -1, row.data.order ?? -1));
     const orderFor = (owner: string) => { const next = (orders.get(owner) ?? -1) + 1; orders.set(owner, next); return next; };
@@ -117,8 +120,10 @@ export function libraryAction(snapshot: GraphSnapshot, operations: readonly Libr
         return id;
     };
     for (const operation of operations) {
-        if (writeMoneyCollection(operation, { snapshot, byId, save, relationship, putLinks, removeLinks, remove, expect, transitions })) continue;
-        if (writeIntentCollection(operation, { snapshot, byId, save, relationship, putLinks, removeLinks, remove, expect, transitions })) continue;
+        if (operation.storeName === "corrections") throw new ContractError("Corrections are immutable observations; use the learning service.");
+        if (writeMemoryCollection(operation, { snapshot, byId, save, relationship, putLinks, removeLinks, remove, expect, transitions, markInbox })) continue;
+        if (writeMoneyCollection(operation, { snapshot, byId, save, relationship, putLinks, removeLinks, remove, expect, transitions, markInbox })) continue;
+        if (writeIntentCollection(operation, { snapshot, byId, save, relationship, putLinks, removeLinks, remove, expect, transitions, markInbox })) continue;
         if (operation.kind === "delete") {
             if (operation.storeName === LEGACY_STORES.tripMoneySettings || operation.storeName === LEGACY_STORES.tripWhereabouts) throw new ContractError("Journey money settings cannot be deleted independently of their journey.");
             const id = recordId(operation.key), previous = byId.get(id);
@@ -128,7 +133,7 @@ export function libraryAction(snapshot: GraphSnapshot, operations: readonly Libr
             continue;
         }
         if (operation.storeName === LEGACY_STORES.tripWhereabouts) throw new ContractError("Whereabouts is a read model; append to the trail instead.");
-        const value = operation.record;
+        const value = operation.record as Exclude<typeof operation.record, DomainEntityMap["corrections"]>;
         if (operation.storeName === LEGACY_STORES.tripMoneySettings) {
             const settings = value as TripMoneySettings, owner = recordId(settings.tripId), journey = byId.get(owner);
             if (journey?.kind !== "journey") throw new ContractError("The journey no longer exists.");

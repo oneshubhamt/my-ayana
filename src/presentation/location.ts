@@ -1,3 +1,6 @@
+import { recordedInstant } from "../domain/graph/record-values";
+import { position as checkedPosition, type Position } from "../domain/graph/values";
+import type { WritingSession } from "../domain/graph/temporal-payloads";
 import { STORAGE } from "../domain/storage";
 /**
  * The phone's position (HERO.md §5), at the browser's edge. Once allowed it is read by itself, at low
@@ -46,6 +49,13 @@ const stopRecording = () => {
 };
 /** When the phone last gave a position in this visit. */
 let lastReading: number | undefined;
+let observedPosition: { at: number; position: Position } | undefined;
+/** A recent permitted callback may geotag writing; never reuse the journey trail as a current location. */
+export function writingObservation(): WritingSession {
+    const milliseconds = Date.now(), first = recordedInstant({ milliseconds, zone: Temporal.systemTimeZone() });
+    const observed = observedPosition;
+    return { first, last: first, ...(locationState() === "on" && observed && milliseconds >= observed.at && milliseconds - observed.at <= 60_000 ? { position: observed.position } : {}) };
+}
 const listeners = new Set<() => void>();
 
 const read = (key: string): string | null => { try { return localStorage.getItem(key); } catch { return null; } };
@@ -118,6 +128,8 @@ async function update(): Promise<void> {
 async function reading(position: GeolocationPosition): Promise<void> {
     if (!mayRead()) return;
     lastReading = Date.now();
+    try { observedPosition = { at: position.timestamp, position: checkedPosition({ latitude: position.coords.latitude, longitude: position.coords.longitude, accuracy: position.coords.accuracy }) }; }
+    catch { observedPosition = undefined; }
     if (permission === "unknown" || permission === "prompt") permission = "granted";
     const trip = await underWay();
     if (trip && needs && mayRead()) {
@@ -154,6 +166,7 @@ export function askLater(): void {
 /** *Use my location*, on or off. Off stops reading at once; the sky falls back to where journeys last were, and their time zones. */
 export function useLocation(on: boolean): void {
     write(USE, on ? "on" : "off");
+    if (!on) observedPosition = undefined;
     void update();
 }
 

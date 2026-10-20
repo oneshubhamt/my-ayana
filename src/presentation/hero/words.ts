@@ -110,6 +110,6 @@ export function starLabel(journey: JourneyModel, index: number): string {
     }
     const memory = memories[star.entries[0] ?? 0];
     if (!memory) return "A memory";
-    const day = Time.formatTripDateTime(new Date(memory.at), journey.trip.timeZone ?? journey.sky.place.timeZone, { weekday: "long", month: "short", day: "numeric" });
+    const day = Time.formatTripDateTime(new Date(memory.at), memory.zone ?? journey.trip.timeZone ?? journey.sky.place.timeZone, { weekday: "long", month: "short", day: "numeric" });
     return `${memory.final ? "Your final reflection" : `A memory from ${day}`}. Read it`;
 }

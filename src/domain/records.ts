@@ -53,6 +53,8 @@ export interface Trip extends TimestampedRecord {
 }
 
 export interface InboxItem extends TimestampedRecord {
+  readonly kind?: import("./graph/schema").Kind;
+  readonly owner?: string;
   readonly id: InboxItemId;
   readonly content: string;
 }
@@ -230,6 +232,8 @@ export interface TripDocument extends DocumentBase {
 export type Document = ReusableDocument | TripDocument;
 
 export interface JournalEntry extends TimestampedRecord {
+  readonly sessions?: readonly import("./graph/temporal-payloads").WritingSession[];
+  readonly mentions?: readonly string[];
   readonly id: JournalEntryId;
   readonly tripId: TripId;
   readonly type: JournalEntryType;

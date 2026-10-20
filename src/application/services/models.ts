@@ -1,3 +1,4 @@
+import type { InboxSort } from "../../data/inbox";
 import type { BackupEnvelope } from "../../data";
 import type {
   CategoryBudget,
@@ -364,6 +365,7 @@ export interface ItineraryInput {
     readonly expenseIds?: readonly ExpenseId[];
 }
 export interface JournalInput {
+    readonly revision?: import("../../domain/graph/clocks").Revision;
     readonly type?: JournalEntryType | string;
     readonly content?: string;
     readonly occurredAtLocal?: string;
@@ -371,6 +373,7 @@ export interface JournalInput {
     readonly pinnedToToday?: boolean;
 }
 export interface EncounterInput {
+    readonly revision?: import("../../domain/graph/clocks").Revision;
     readonly personId?: string;
     readonly name?: string;
     readonly phone?: string;
@@ -385,6 +388,7 @@ export interface EncounterInput {
     readonly followUpNote?: string;
 }
 export interface PlaceVisitInput {
+    readonly revision?: import("../../domain/graph/clocks").Revision;
     readonly placeId?: string;
     readonly name?: string;
     readonly occurredAtLocal?: string;
@@ -401,22 +405,8 @@ export interface TripInput {
     readonly endDate?: string;
     readonly timeZone?: string;
 }
-export type InboxDestination =
-    | "preparation" | "task" | "packing" | "itinerary" | "goal" | "habit"
-    | "note" | "person" | "place" | "expense" | "document";
-export interface InboxOrganizeInput {
-    readonly destination: InboxDestination;
-    readonly tripId?: TripId;
-    readonly startsAtLocal?: string;
-    readonly cadence?: HabitCadence | string;
-    readonly amount?: number;
-    readonly categoryName?: string;
-    readonly documentKind?: DocumentKind | string;
-    readonly documentScope?: "global" | "trip";
-    readonly documentReference?: string;
-    readonly documentUrl?: string;
-    readonly documentNotes?: string;
-}
+export type InboxDestination = import("../../data/inbox").InboxSort["destination"];
+export interface InboxOrganizeInput extends InboxSort {}
 export interface MoneySettingsInput { readonly expected?: Pick<TripMoneySettings, "revision" | "budgetId" | "budgetRevision">; readonly currency?: string; readonly budgetAmount?: string | number; }
 export interface BudgetInput { readonly id?: string; readonly revision?: import("../../domain/graph/clocks").Revision; readonly amount: string | number; readonly currency?: string; readonly categoryName?: string; readonly first?: string; readonly last?: string; }
 export interface CategoryBudgetInput { readonly categoryName?: string; readonly amount?: string | number; }

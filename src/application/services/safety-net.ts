@@ -5,7 +5,7 @@ import type { Checkpoint, CheckpointRepository, ISOInstant } from "../../domain"
 import { Records } from "../foundation";
 import type { BackupService } from "./backup";
 import type { BackupRestoreResult } from "./models";
-import { isLive } from "../../domain/graph/persistence";
+import { isLive, isChange } from "../../domain/graph/persistence";
 
 export interface CheckpointPayload {
     readonly fingerprint: string;
@@ -81,7 +81,9 @@ export class SafetyNetService {
     }
 
     private async captureNow(now: Date): Promise<CaptureResult> {
-        const envelope = await this.backups.exportBackup();
+        const exported = await this.backups.exportBackup();
+        // Automatic recovery never becomes a second archive of private reading evidence.
+        const envelope = { ...exported, graph: { ...exported.graph, events: exported.graph.events.filter(isChange) } };
         const recordCount = countRecords(envelope);
         if (recordCount === 0)
             return "empty";
@@ -128,6 +130,18 @@ export class SafetyNetService {
             }
             this.capturedAt = undefined;
             return work();
+        });
+    }
+
+    forgetObservations(work: () => Promise<void>): Promise<void> {
+        return this.exclusive(async () => {
+            for (const checkpoint of await this.checkpoints.list()) {
+                const old = checkpoint.payload.envelope;
+                const envelope = { ...old, graph: { ...old.graph, events: old.graph.events.filter(isChange) } };
+                await this.checkpoints.save({ ...checkpoint, payload: { ...checkpoint.payload, envelope, fingerprint: fingerprint(JSON.stringify([envelope.data, envelope.graph])) } });
+            }
+            this.capturedAt = undefined;
+            await work();
         });
     }
 

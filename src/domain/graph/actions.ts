@@ -1,3 +1,4 @@
+import { isChange } from "./persistence";
 import { unpackTrail } from "./trail";
 import { DEFAULT_SETTINGS } from "./settings";
 import { boolean, ContractError, list, object, optional } from "./codec";
@@ -169,7 +170,7 @@ function finish(before: GraphSnapshot, records: readonly RecordState[], links: r
 /** Undo is a new causal action. It refuses to overwrite any later change to its subjects. */
 export function planGraphUndo(input: GraphSnapshot, eventId: UUID, context: ActionContext): ActionResult {
     const before = graphSnapshot(input), original = before.events.find((event) => event.id === recordId(eventId));
-    if (!original) throw new ContractError("This change is no longer available to undo.");
+    if (!original || !isChange(original)) throw new ContractError("This change is no longer available to undo.");
     if (before.events.some((event) => event.id === context.id)) throw new ContractError("An action id cannot be reused.");
     const records = new Map(before.records.map((item) => [item.id, item])), links = new Map(before.links.map((item) => [item.key, item])), settings = new Map(before.settings.map((item) => [item.key, item]));
     for (const delta of original.records) {

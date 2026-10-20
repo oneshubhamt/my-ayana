@@ -528,7 +528,7 @@ describe("the inbox and home", () => {
     const { app, trip } = await journey();
     const note = await app.inbox.capture("Night bus");
     const before = await everything(app);
-    for (const input of [{ destination: "itinerary", tripId: trip.id }, { destination: "expense", tripId: trip.id }, { destination: "task" }, { destination: "task", tripId: "no-such-trip" }, { destination: "nowhere", tripId: trip.id }]) {
+    for (const input of [{ destination: "itinerary", tripId: trip.id }, { destination: "expense", tripId: trip.id }, { destination: "packing" }, { destination: "task", tripId: "no-such-trip" }, { destination: "nowhere", tripId: trip.id }]) {
       await assert.rejects(app.inbox.organize(note.id, input), JSON.stringify(input));
       assert.deepEqual(await everything(app), before);
     }
@@ -633,24 +633,23 @@ describe("someone's number, said in the + bar", () => {
 });
 
 describe("learning from your corrections", () => {
-  test("a correction is kept, oldest first; a line kept as guessed is none; one or all can be let go, and given back", async () => {
+  test("a correction is kept only with consent, keeps the original words, and is forgotten permanently", async () => {
     const app = freshApp();
+    await app.database.graph.setSetting("learning", "on");
     assert.equal(await app.corrections.record({ text: "dinner 8", kind: "event", guessed: "event" }), undefined, "kept as guessed: nothing to learn");
     await app.corrections.record({ text: "  museum   2 tomorrow ", kind: "expense", guessed: "event" });
     await app.corrections.record({ text: "visit the fort friday", kind: "task", guessed: "event" });
     const kept = await app.corrections.list();
-    assert.deepEqual(kept.map(({ text, kind, guessed }) => [text, kind, guessed]), [["museum 2 tomorrow", "expense", "event"], ["visit the fort friday", "task", "event"]]);
-    const one = await app.corrections.remove(kept[0].id);
+    assert.deepEqual(kept.map(({ text, kind, guessed }) => [text, kind, guessed]), [["  museum   2 tomorrow ", "expense", "event"], ["visit the fort friday", "task", "event"]]);
+    await app.corrections.remove(kept[0].id);
     assert.equal((await app.corrections.list()).length, 1);
-    await app.corrections.restore([one]);
-    assert.deepEqual(await app.corrections.list(), kept, "given back exactly");
     const all = await app.corrections.forget();
-    assert.deepEqual([all.length, (await app.corrections.list()).length], [2, 0]);
-    await app.corrections.restore(all);
-    assert.deepEqual(await app.corrections.list(), kept);
+    assert.deepEqual([all.length, (await app.corrections.list()).length], [1, 0]);
+    assert.equal((await app.corrections.observations()).length, 0);
   });
   test("only the most recent are kept", async () => {
     const app = freshApp();
+    await app.database.graph.setSetting("learning", "on");
     for (let index = 0; index < Application.MOST_CORRECTIONS + 3; index += 1) await app.corrections.record({ text: `line ${index}`, kind: "task", guessed: "event" });
     const kept = await app.corrections.list();
     assert.equal(kept.length, Application.MOST_CORRECTIONS);

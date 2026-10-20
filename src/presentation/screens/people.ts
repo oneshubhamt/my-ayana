@@ -158,6 +158,7 @@ export class PeopleScreen implements Screen {
             onSubmit: async (form, sheet) => {
                 try {
                     await this.context.deps.remember.updateEncounter(encounter.id, {
+                        ...(encounter.revision ? { revision: encounter.revision } : {}),
                         personId: person.id,
                         occurredAtLocal: formValue(form, "when"),
                         place: formValue(form, "place"),
@@ -221,6 +222,7 @@ export class PeopleScreen implements Screen {
             onSubmit: async (form, sheet) => {
                 try {
                     await this.context.deps.remember.updatePlaceVisit(visit.id, {
+                        ...(visit.revision ? { revision: visit.revision } : {}),
                         placeId: place.id,
                         occurredAtLocal: formValue(form, "when"),
                         context: formValue(form, "context"),

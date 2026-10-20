@@ -9,7 +9,7 @@ import { isLibraryCollection, LIBRARY_COLLECTIONS, type LibraryCollection } from
  * This declares the current shape; no legacy-record conversion is performed.
  */
 export const DATABASE_NAME = STORAGE.database;
-export const DATABASE_VERSION = 23;
+export const DATABASE_VERSION = 24;
 
 export const DATA_LIMITS = Object.freeze({
   moneyAmount: 1_000_000_000_000,
@@ -37,9 +37,8 @@ export interface DatabaseRecordMap extends PersistedUserRecordMap {
   readonly appMeta: AppMetaRecord;
 }
 
-export type UserData = {
-  readonly [K in FeatureStoreName]: readonly PersistedUserRecordMap[K][];
-};
+/** No feature stores remain. Import validation requires this map to be empty. */
+export type UserData = Readonly<Record<string, readonly unknown[]>>;
 export type FeatureStoreName = Exclude<UserStoreName, LibraryCollection>;
 
 export const USER_COLLECTIONS = Object.freeze(
@@ -62,17 +61,6 @@ interface StoreDefinition {
 }
 
 const STORE_DEFINITIONS: readonly StoreDefinition[] = [
-  { name: STORES.inboxItems, options: { keyPath: "id" } },
-  { name: STORES.corrections, options: { keyPath: "id" } },
-  { name: STORES.journalEntries, options: { keyPath: "id" }, indexes: [{ name: "byTripId", keyPath: "tripId" }] },
-  {
-    name: STORES.placeVisits,
-    options: { keyPath: "id" },
-    indexes: [
-      { name: "byTripId", keyPath: "tripId" },
-      { name: "byPlaceId", keyPath: "placeId" },
-    ],
-  },
   { name: STORES.appMeta, options: { keyPath: "key" } },
 ];
 

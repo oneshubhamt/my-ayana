@@ -1,3 +1,4 @@
+import { writingDays } from "./memories";
 import { resolveClock } from "../domain/graph/time";
 import { totalMoney, homeDecimal } from "./money";
 import type { SumTotal } from "../domain/graph/money";
@@ -171,6 +172,8 @@ export interface JourneyMemory {
     readonly id: string;
     readonly content: string;
     readonly at: ISOInstant;
+    /** Observer zone of this writing day; older view fixtures fall back to the journey. */
+    readonly zone?: string;
     readonly final: boolean;
     /** Days into the journey when it was written, the hour there as a fraction (0 is the first morning's midnight). */
     readonly into: number;
@@ -182,12 +185,15 @@ export function selectMemories(entries: readonly JournalEntry[], trip: Pick<Trip
     const first = trip.startDate, days = Temporal.dayDistance(first, trip.endDate) + 1;
     return entries
         .filter((entry) => entry.content.trim())
-        .map((entry): JourneyMemory => {
-            const when = new Date(entry.occurredAt), parts = Temporal.zonedParts(when, timeZone);
-            const day = Temporal.dayDistance(first, Temporal.dateInTimeZone(when, timeZone));
+        .flatMap((entry): JourneyMemory[] => {
+            const dates = writingDays(entry, timeZone);
+            return (entry.type === "final-reflection" ? dates.slice(-1) : dates).map((written) => {
+            const when = new Date(written.at), parts = Temporal.zonedParts(when, written.zone);
+            const day = Temporal.dayDistance(first, written.day);
             // written before the journey began, it sits at its start; after it ended (a reflection at home), at its end
             const into = Math.min(days, Math.max(0, day + (parts.hour + parts.minute / 60) / 24));
-            return { id: entry.id, content: entry.content, at: entry.occurredAt, final: entry.type === "final-reflection", into };
+            return { id: entry.id, content: entry.content, at: written.at, zone: written.zone, final: entry.type === "final-reflection", into };
+            });
         })
         .sort((a, b) => a.into - b.into || a.at.localeCompare(b.at));
 }

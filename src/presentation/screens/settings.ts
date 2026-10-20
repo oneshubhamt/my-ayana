@@ -21,6 +21,7 @@ export class SettingsScreen implements Screen {
     private currency = "INR";
     private storage: StorageStatus | undefined;
     private corrections: Correction[] = [];
+    private observationCount = 0;
     /** The position kept most recently, on any journey. */
     private latest: TripWhereabouts | undefined;
     private hasPositions = false;
@@ -42,17 +43,19 @@ export class SettingsScreen implements Screen {
     }
 
     async refresh(): Promise<void> {
-        const [status, snapshots, currency, storage, corrections, latest] = await Promise.all([
+        const [status, snapshots, currency, storage, corrections, latest, observations] = await Promise.all([
             this.context.deps.safety.status(),
             this.context.deps.safety.list(),
             this.context.deps.settings.getDefaultCurrency(),
             this.context.deps.storage.check().catch((): StorageStatus => ({ databaseOk: false, persistenceStatus: "unsupported" })),
             this.context.deps.corrections.list(),
             this.context.deps.whereabouts.latest(),
+            this.context.deps.corrections.observations(),
         ]);
         this.latest = latest;
         this.hasPositions = latest !== undefined;
         this.corrections = corrections;
+        this.observationCount = observations.length;
         this.storage = storage;
         this.status = status;
         this.snapshots = snapshots;
@@ -261,20 +264,21 @@ export class SettingsScreen implements Screen {
         const recent = [...corrections].reverse().slice(0, 8);
         return html`<section class="card" aria-labelledby="learning-title">
             <h2 class="card__title" id="learning-title">Learning from your corrections</h2>
-            <p class="card__sub">When you keep a line as another kind than the bar guessed, the next line like it reads as you kept it, and the bar's guess is offered beside it. Kept on this device and in your backups; never sent anywhere.</p>
+            <p class="card__sub">When on, Ayana keeps up to 500 recent saved lines, their readings and your choices on this device and in downloaded backups. Only explicit corrections teach the next similar line. Turning this off stops new learning records; Forget removes the ones already kept.</p>
             <div class="shortcut-options" role="radiogroup" aria-labelledby="learning-title">
                 ${[{ value: true, label: "Learn from my corrections", hint: "A line you corrected reads as you kept it next time", glyph: "sparkle" as const }, { value: false, label: "Don't learn", hint: "Every line is read the same for everyone", glyph: "edit" as const }].map((option) => html`<button class="option ${on === option.value ? "is-on" : ""}" type="button" role="radio" aria-checked="${on === option.value ? "true" : "false"}" data-act="learning" data-on="${option.value ? "yes" : "no"}">
                     ${icon(option.glyph)}<span><strong>${option.label}</strong><small>${option.hint}</small></span>
                 </button>`)}
             </div>
+            ${this.observationCount ? html`<p class="card__sub">${plural(this.observationCount, "saved reading")} on this device, up to 500. Saved readings include your original words and choices. Forgetting removes them permanently from Ayana and its automatic snapshots.</p>` : ""}
             ${corrections.length ? html`<div class="learned" data-learned>
                 <p class="learned__sum">${on ? "" : "Kept, but not used while learning is off. "}From ${plural(corrections.length, "correction")}: ${learned.map((pair, index) => html`${index ? ", " : ""}you meant <strong>${word(pair.kind)}</strong> where it guessed ${word(pair.guessed)} ${pair.count === 1 ? "once" : `${pair.count} times`}`)}.</p>
                 <ul class="learned__list">${recent.map((correction) => html`<li class="learned__line">
                     <span class="learned__text">${correction.text}</span><span class="learned__kind">${word(correction.kind)}</span>
                     <button class="icon-btn icon-btn--sm" type="button" data-act="unlearn" data-id="${correction.id}" aria-label="Forget this one">${icon("close", "icon icon--xs")}</button>
                 </li>`)}</ul>
-                <button class="btn btn--soft btn--small" type="button" data-act="forget">Forget what it learned</button>
-            </div>` : on ? html`<p class="learned__sum">Nothing yet: choose another kind in the bar, or its other reading, and save.</p>` : ""}
+            </div>` : on ? html`<p class="learned__sum">No corrections yet. Saved guesses are not treated as correct answers.</p>` : ""}
+            ${this.observationCount ? html`<button class="btn btn--soft btn--small" type="button" data-act="forget">Forget what it learned</button>` : ""}
         </section>`;
     }
 
@@ -297,13 +301,13 @@ export class SettingsScreen implements Screen {
                 case "unlearn": {
                     const removed = await deps.corrections.remove(action.dataset.id as CorrectionId);
                     await this.refresh();
-                    if (removed) toast(`Forgot “${removed.text}”`, { label: "Undo", run: () => void deps.corrections.restore([removed]).then(() => this.refresh()) });
+                    if (removed) toast(`Forgot “${removed.text}”`);
                     return;
                 }
                 case "forget": {
                     const removed = await deps.corrections.forget();
                     await this.refresh();
-                    if (removed.length) toast(`Forgot ${plural(removed.length, "correction")}`, { label: "Undo", run: () => void deps.corrections.restore(removed).then(() => this.refresh()) });
+                    toast(removed.length ? `Forgot ${plural(removed.length, "correction")} and saved readings` : "Forgot saved readings");
                     return;
                 }
                 case "grouping":

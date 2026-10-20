@@ -246,7 +246,7 @@ export class CaptureService {
                 return { kind: "thing", label: drafts.length === 1 ? `${intent.text} added to your things` : `${added} added to your things` };
             }
             // "note: …" was only a hint to the + bar; the inbox keeps the words themselves.
-            await this.inbox.capture(original.replace(/^\s*(?:note|task|todo|pack|thing|plan|event|spent|expense)\s*[:\-]\s*/i, "") || original);
+            await this.inbox.capture(original.replace(/^\s*(?:note|task|todo|pack|thing|plan|event|spent|expense)\s*[:\-]\s*/i, "") || original, this.remember.writingObservation());
             return { kind: "inbox", label: "Saved to your inbox" };
         }
         switch (intent.kind) {

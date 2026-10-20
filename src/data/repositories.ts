@@ -1,3 +1,7 @@
+import { MemoryRepository } from "./memories";
+import { ObservationRepository, projectCorrections } from "./observations";
+import { isChange } from "../domain/graph/persistence";
+import { InboxGraphRepository } from "./inbox";
 import { TrailRepository } from "./trails";
 import { isLive } from "../domain/graph/persistence";
 import { libraryName } from "./library-model";
@@ -62,7 +66,7 @@ class EntityRepository<K extends UserStoreName> {
     if (!("id" in entity)) throw new Error("This record has no identity.");
     const snapshot = await this.database.graph.snapshot(), current = snapshot.records.find((row) => row.id === String(entity.id));
     if (!current || isLive(current)) { await this.save(entity); return; }
-    const event = [...snapshot.events].reverse().find((event) => event.records.some((delta) => delta.after.id === String(entity.id) && JSON.stringify(delta.after) === JSON.stringify(current) && delta.before && isLive(delta.before) && JSON.stringify(delta.before.revision) === JSON.stringify("revision" in entity ? entity.revision : undefined)));
+    const event = [...snapshot.events].reverse().find((event) => isChange(event) && event.records.some((delta) => delta.after.id === String(entity.id) && JSON.stringify(delta.after) === JSON.stringify(current) && delta.before && isLive(delta.before) && JSON.stringify(delta.before.revision) === JSON.stringify("revision" in entity ? entity.revision : undefined)));
     if (!event) throw new Error("This removed record changed; its undo is no longer available.");
     await this.database.graph.undo(event.id);
   }
@@ -102,7 +106,13 @@ export class InboxRepository extends EntityRepository<
 > {
   constructor(database: AppDatabase) {
     super(database, STORES.inboxItems);
+    this.graph = new InboxGraphRepository(database);
   }
+  readonly graph: InboxGraphRepository;
+  async capture(item: DomainEntityMap["inboxItems"], writing?: import("../domain/graph/temporal-payloads").WritingSession) {
+    await new MemoryRepository(this.database).saveNote({ id: item.id, text: item.content, inbox: true, ...(writing ? { writing } : {}) });
+  }
+  restore(item: DomainEntityMap["inboxItems"]) { return this.restoreEntity(item); }
 }
 
 type WorkItemKind = WorkItem["kind"];
@@ -116,20 +126,17 @@ const WORK_ITEM_KINDS: readonly WorkItemKind[] = [
 ];
 
 /** Your corrections of the + bar, for *Learn from my corrections*: forgotten all at once, or one by one. */
-export class CorrectionRepository extends EntityRepository<
-  typeof STORES.corrections
-> {
-  constructor(database: AppDatabase) {
-    super(database, STORES.corrections);
+export class CorrectionRepository {
+  readonly observations: ObservationRepository;
+  constructor(private readonly database: AppDatabase) { this.observations = new ObservationRepository(database); }
+  onChange(listener: () => void): () => void {
+    return this.database.onChange((stores, dependencies) => {
+      if (stores === "all" || dependencies?.includes("observations") || (stores.includes(STORAGE.graph.events) && !dependencies)) listener();
+    });
   }
-
-  /** Several corrections kept or let go together: all or none. */
-  replace(save: readonly DomainEntityMap["corrections"][], remove: readonly IDBValidKey[]): Promise<void> {
-    return this.database.writeAtomically([
-      ...save.map((correction) => persistedPut(STORES.corrections, correction)),
-      ...remove.map((key): AtomicWrite => ({ kind: "delete", storeName: STORES.corrections, key })),
-    ]);
-  }
+  async list() { return projectCorrections(await this.observations.list()); }
+  async get(id: IDBValidKey) { return (await this.list()).find((row) => row.id === id); }
+  async delete(id: IDBValidKey) { await this.observations.forget([id as UUID]); }
 }
 
 export class WorkItemRepository extends TripScopedRepository<

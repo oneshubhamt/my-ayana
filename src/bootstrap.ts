@@ -1,3 +1,4 @@
+import { MemoryRepository } from "./data/memories";
 import { MoneyRepository } from "./data/money";
 import {
   AppDatabase,
@@ -133,6 +134,7 @@ export function composeServices() {
     placeRepository,
     placeVisitRepository,
     tripRepository,
+    new MemoryRepository(database),
   );
   const itineraryService = new ItineraryService(
     itineraryRepository,
@@ -153,16 +155,7 @@ export function composeServices() {
     new StorageInfoRepository(database),
     new StoragePersistenceService(),
   );
-  const inboxDestinations = new InboxDestinationHandlers({
-    preparation: preparationService,
-    tasks: taskService,
-    packing: packingService,
-    itinerary: itineraryService,
-    goalsHabits: goalsHabitsService,
-    remember: rememberService,
-    money: moneyService,
-    documents: documentService,
-  });
+  const inboxDestinations = new InboxDestinationHandlers();
   const inboxService = new InboxService(
     inboxRepository,
     tripService,
@@ -210,7 +203,7 @@ export function composeServices() {
     packing: packingService,
     library: itemLibraryService,
     grouping,
-    corrections: new CorrectionService(correctionRepository),
+    corrections: new CorrectionService(correctionRepository, backupSafety),
     whereabouts: new WhereaboutsService(whereaboutsRepository, (work, owner) => backupSafety.forgetTrail(work, owner)),
     money: moneyService,
     itinerary: itineraryService,

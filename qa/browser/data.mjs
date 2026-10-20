@@ -1,3 +1,4 @@
+import { Data } from "../support/app.mjs";
 // Keeping your data, in the real app: it survives a reload, a backup file restores exactly
 // what it saved (and nothing since), the safety net and theme live in Settings, and an
 // unknown link recovers.
@@ -54,7 +55,7 @@ describe("keeping your data", () => {
     const backup = JSON.parse(fs.readFileSync(file, "utf8"));
     assert.equal(backup.format, "ayana.backup");
     const atBackup = await page.stored(), rawBackup = await page.rawStored();
-    for (const [store, records] of Object.entries(await page.rawStored())) assert.deepEqual(backup.data[store] ?? backup.graph[store] ?? [], records, `the file holds every ${store} record`);
+    for (const [store, records] of Object.entries(await page.rawStored())) assert.deepEqual(backup.data[store] ?? backup.graph[store] ?? [], store === "records" ? records.map(Data.readStoredRecord) : records, `the file holds every ${store} record`);
 
     await page.go(`#/trip/${trip.id}`, "trip");
     await page.say("kite");
@@ -121,7 +122,7 @@ describe("keeping your data", () => {
     await page.waitFor(`document.querySelector(".capture-hint__kind")?.textContent === "Plan" && !document.querySelector(".capture-hint__or")`, "It reads with its rules: a plan, stated.");
   });
 
-  test("learning from your corrections: a line kept as another kind is remembered, shown in Settings, and forgotten with Undo", async () => {
+  test("learning from your corrections: a line kept as another kind is remembered, shown in Settings, and forgotten permanently", async () => {
     const page = await pages.open();
     const { data, trip } = await away();
     await page.seed(data, "#/settings", "settings");
@@ -139,8 +140,11 @@ describe("keeping your data", () => {
     await page.waitFor(`document.querySelector("[data-learned]")?.textContent.includes("museum 2 tomorrow")`, "Settings shows what it learned.");
     await page.click('[data-act="forget"]');
     await page.waitFor(`!document.querySelector("[data-learned]")`, "Forgotten.");
-    await page.click([".toast button", "Undo"]);
-    await page.waitFor(`document.querySelector("[data-learned]")?.textContent.includes("museum 2 tomorrow")`, "And given back with Undo.");
+    assert.equal(await page.evaluate(`Boolean(document.querySelector(".toast button"))`), false, "Forgetting offers no undo that could revive the evidence.");
+    await page.go(`#/trip/${trip.id}`, "trip"); await page.type("museum 4 friday");
+    await page.waitFor(`document.querySelector(".capture-hint__guess")?.dataset.kind === "event"`, "The live reader also forgets the derived correction.");
+    await page.go("#/settings", "settings"); await page.reload();
+    await page.waitFor(`!document.querySelector("[data-learned]")`, "Evidence stays forgotten after reload.");
   });
 
   test("acts find your records by spelling and by meaning", async () => {

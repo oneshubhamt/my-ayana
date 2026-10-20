@@ -1,3 +1,4 @@
+import { isChange } from "../domain/graph/persistence";
 import { ContractError } from "../domain/graph/codec";
 import { detachGraphAction } from "../domain/graph/actions";
 import { recordId, uuid7, type UUID } from "../domain/graph/identity";
@@ -85,7 +86,7 @@ export class IntentRepository {
             const previous = snapshot.records.find((record) => record.id === identity);
             if (previous && isLive(previous)) return { writes: [] };
             if (previous) {
-                const deletion = [...snapshot.events].reverse().find((event) => event.records.length === 1 && event.records.some((delta) => delta.after.id === identity && JSON.stringify(delta.after) === JSON.stringify(previous)));
+                const deletion = [...snapshot.events].reverse().find((event) => isChange(event) && event.records.length === 1 && event.records.some((delta) => delta.after.id === identity && JSON.stringify(delta.after) === JSON.stringify(previous)));
                 if (!deletion) throw new ContractError("The removed occurrence cannot be restored safely.");
                 return { writes: [], undo: deletion.id };
             }
@@ -127,8 +128,8 @@ export class IntentRepository {
             const undos = new Set<UUID>();
             for (const restore of restoreIds) {
                 const previous = snapshot.records.find((row) => row.id === restore);
-                const event = [...snapshot.events].reverse().find((event) => event.records.some((delta) => delta.after.id === restore && JSON.stringify(delta.after) === JSON.stringify(previous)));
-                if (!event || event.records.some((delta) => !restoreIds.has(delta.after.id))) throw new ContractError("These kept times changed; restore them from their original change.");
+                const event = [...snapshot.events].reverse().find((event) => isChange(event) && event.records.some((delta) => delta.after.id === restore && JSON.stringify(delta.after) === JSON.stringify(previous)));
+                if (!event || !isChange(event) || event.records.some((delta) => !restoreIds.has(delta.after.id))) throw new ContractError("These kept times changed; restore them from their original change.");
                 undos.add(event.id);
             }
             const fresh = candidates.filter((item) => !restoreIds.has(item.id));

@@ -51,7 +51,7 @@ function starCard(journey: JourneyModel, index: number, id: string): string {
     const memories = journey.memories ?? [], star = memoryStars(memories, journey.dayCount).stars[index];
     if (!star) return "";
     const zone = journey.trip.timeZone ?? journey.sky.place.timeZone;
-    const when = (at: string) => Temporal.formatTripDateTime(new Date(at), zone, { weekday: "long", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+    const when = (at: string, observerZone: string = zone) => Temporal.formatTripDateTime(new Date(at), observerZone, { weekday: "long", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
     const link = html`<a class="hero__card-link" href="${Routes.tripSection(journey.trip.id, "journal")}">Open the journal</a>`;
     if (star.group && journey.trip.startDate) {
         const entries = star.entries.map((i) => memories[i]).filter((m): m is NonNullable<typeof m> => !!m);
@@ -60,7 +60,7 @@ function starCard(journey: JourneyModel, index: number, id: string): string {
     }
     const memory = memories[star.entries[0] ?? 0];
     if (!memory) return "";
-    return html`<b id="${id}" class="hero__card-entry">${memory.content}</b><span class="hero__card-line">${memory.final ? "Final reflection · " : ""}${when(memory.at)}</span>${link}`.value;
+    return html`<b id="${id}" class="hero__card-entry">${memory.content}</b><span class="hero__card-line">${memory.final ? "Final reflection · " : ""}${when(memory.at, memory.zone)}</span>${link}`.value;
 }
 
 function openCard(hero: HTMLElement, kind: "sun" | "moon" | "star", opener: HTMLElement, of: HeroOf): void {
