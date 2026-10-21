@@ -7,7 +7,7 @@ import { recordId, type UUID } from "./identity";
 import { RECORD_CODECS, type RecordKind } from "./payloads";
 import { recordedInstant, type RecordedInstant } from "./record-values";
 import { graphRecord, recordGraph, provenance, type GraphRecord, type Provenance } from "./records";
-import { changeEvent, edge, graphSetting, graphSnapshot, isLive, linkKey, recordState, storedLink, type ChangeEvent, type GraphSetting, type GraphSnapshot, type RecordState, type StoredLink } from "./persistence";
+import { changeEvent, edge, graphSetting, graphSnapshot, isLive, resolveIdentity, linkKey, recordState, storedLink, type CheckedGraphSnapshot, type ChangeEvent, type GraphSetting, type GraphSnapshot, type RecordState, type StoredLink } from "./persistence";
 import { editTopology, type GraphNode } from "./topology";
 
 export class StaleGraphAction extends ContractError {
@@ -72,7 +72,12 @@ function stateMove(before: GraphRecord, after: GraphRecord, transition: boolean,
 
 /** A bounded action reads and validates the complete resulting graph before any writes. */
 export function planGraphAction(input: GraphSnapshot, value: unknown, context: ActionContext): ActionResult {
-    const before = graphSnapshot(input), fields = object(value, ["expect", "put", "remove", "putLinks", "removeLinks", "transitions", "retypes", "settings"]);
+    return planCheckedGraphAction(graphSnapshot(input), value, context);
+}
+
+/** The transaction has already decoded these immutable facts; the resulting graph is still checked in full. */
+export function planCheckedGraphAction(before: CheckedGraphSnapshot, value: unknown, context: ActionContext): ActionResult {
+    const fields = object(value, ["expect", "put", "remove", "putLinks", "removeLinks", "transitions", "retypes", "settings", "redirects"]);
     const actor = provenance(context.actor), at = recordedInstant(context.at);
     if (actor.device !== context.stamp.device) throw new ContractError("The action actor differs from its clock.");
     if (before.events.some((entry) => entry.id === context.id)) throw new ContractError("An action id cannot be reused.");
@@ -105,9 +110,16 @@ export function planGraphAction(input: GraphSnapshot, value: unknown, context: A
     const removes = arrays(fields["remove"], recordId);
     if (new Set(removes).size !== removes.length) throw new ContractError("Duplicate deletion.");
     for (const id of removes) { requireExpected(id); if (!all.has(id) || !isLive(all.get(id)!)) throw new ContractError("Only a live record can be deleted."); }
+    const redirects = new Map<UUID, UUID>();
+    for (const raw of arrays(fields["redirects"], (raw) => object(raw, ["from", "to"]))) {
+        const from = recordId(raw["from"]), to = recordId(raw["to"]), source = all.get(from), target = all.get(to);
+        requireExpected(to);
+        if (redirects.has(from) || from === to || !removes.includes(from) || removes.includes(to) || !source || !target || !isLive(source) || !isLive(target) || source.kind !== target.kind) throw new ContractError("A merge must delete one identity into a surviving record of the same kind.");
+        redirects.set(from, to);
+    }
     const putLinks = arrays(fields["putLinks"], (value) => {
         const fields = object(value, ["from", "role", "to", "suggested"]);
-        return { ...edge({ from: fields["from"], role: fields["role"], to: fields["to"] }),
+        return { ...edge({ from: fields["from"], role: fields["role"], to: (() => { const id = recordId(fields["to"]), target = all.get(id); return target && !isLive(target) && target.mergedInto ? resolveIdentity(before.records, id) : id; })() }),
             ...(fields["suggested"] === undefined ? {} : { suggested: boolean(fields["suggested"]) }) };
     }), removeLinks = arrays(fields["removeLinks"], edge);
     for (const link of [...putLinks, ...removeLinks]) requireExpected(link.from);
@@ -137,7 +149,7 @@ export function planGraphAction(input: GraphSnapshot, value: unknown, context: A
     }
     const records = new Map(all);
     for (const previous of live) {
-        if (!finalIds.has(previous.id)) records.set(previous.id, recordState({ id: previous.id, deleted: true, stamp: context.stamp, revision: advanceRevision(previous.revision, actor.device) }));
+        if (!finalIds.has(previous.id)) records.set(previous.id, recordState({ id: previous.id, deleted: true, ...(redirects.has(previous.id) ? { mergedInto: redirects.get(previous.id) } : {}), stamp: context.stamp, revision: advanceRevision(previous.revision, actor.device) }));
     }
     for (const item of checked.records) {
         const previous = all.get(item.id);
@@ -203,4 +215,28 @@ export function planGraphBatch(input: GraphSnapshot, undos: readonly UUID[], act
     }
     const next = planGraphAction(current, action ?? {}, context);
     return finish(input, next.snapshot.records, next.snapshot.links, next.snapshot.settings, context);
+}
+
+/** Commit a privately planned command only against the exact facts it read, including query ranges.
+ * Intermediate service events never become history. One stamp, revision advance and undo cover the line.
+ */
+export function planGraphDraft(before: GraphSnapshot, base: GraphSnapshot, draft: GraphSnapshot, context: ActionContext): ActionResult {
+    for (const key of ["records", "links", "settings"] as const) if (!same(before[key], base[key])) throw new StaleGraphAction();
+    const oldRecords = new Map(base.records.map((row) => [row.id, row]));
+    const records = draft.records.map((row) => {
+        const old = oldRecords.get(row.id);
+        if (same(old, row)) return row;
+        return recordState({ ...row, ...(!old && isLive(row) ? { provenance: context.actor } : {}), stamp: context.stamp, revision: advanceRevision(old?.revision ?? [], context.actor.device) });
+    });
+    const oldLinks = new Map(base.links.map((row) => [row.key, row]));
+    const links = draft.links.map((row) => {
+        const old = oldLinks.get(row.key);
+        return same(old, row) ? row : storedLink({ ...row, provenance: context.actor, stamp: context.stamp, revision: advanceRevision(old?.revision ?? [], context.actor.device) });
+    });
+    const oldSettings = new Map(base.settings.map((row) => [row.key, row]));
+    const settings = draft.settings.map((row) => {
+        const old = oldSettings.get(row.key);
+        return same(old, row) ? row : graphSetting({ ...row, stamp: context.stamp, revision: advanceRevision(old?.revision ?? [], context.actor.device) });
+    });
+    return finish(before, records, links, settings, context);
 }

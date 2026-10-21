@@ -48,7 +48,7 @@ export function projectLibrary(snapshot: Pick<GraphSnapshot, "records" | "links"
             }
             case "thing": {
                 const link = links.find((link) => link.from === record.id && link.role === "in"), group = link && byId.get(recordId(link.to));
-                items.push({ ...base, id: idAs(record.id), name: record.data.name, category: group?.kind === "group" ? group.data.name : "Miscellaneous",
+                items.push({ ...base, id: idAs(record.id), name: record.data.name, ...(record.data.aliases.length ? { aliases: record.data.aliases } : {}), category: group?.kind === "group" ? group.data.name : "Miscellaneous",
                     ...(group ? { groupId: group.id, groupRevision: group.revision } : {}),
                     ...(record.data.essential ? { essential: true } : {}), ...(record.data.quantity !== 1 ? { defaultQuantity: record.data.quantity } : {}), ...(link?.suggested ? { guessed: true } : {}) });
                 break;
@@ -67,10 +67,10 @@ export function projectLibrary(snapshot: Pick<GraphSnapshot, "records" | "links"
             }
             case "person": {
                 const first = (kind: "phone" | "email" | "link" | "other") => record.data.contacts.find((contact) => contact.kind === kind)?.value;
-                people.push({ ...base, id: idAs(record.id), name: record.data.name, ...optional("phone", first("phone")), ...optional("email", first("email")), ...optional("socialLink", first("link")), ...optional("otherContact", first("other")), ...optional("notes", record.data.notes) });
+                people.push({ ...base, id: idAs(record.id), name: record.data.name, ...(record.data.aliases.length ? { aliases: record.data.aliases } : {}), ...optional("phone", first("phone")), ...optional("email", first("email")), ...optional("socialLink", first("link")), ...optional("otherContact", first("other")), ...optional("notes", record.data.notes) });
                 break;
             }
-            case "place": places.push({ ...base, id: idAs(record.id), name: record.data.name }); break;
+            case "place": places.push({ ...base, id: idAs(record.id), name: record.data.name, ...(record.data.aliases.length ? { aliases: record.data.aliases } : {}) }); break;
             case "category": expenseCategories.push({ ...base, id: idAs(record.id), name: record.data.name }); break;
             case "document": {
                 const details = { ...base, id: idAs<Document["id"]>(record.id), title: record.data.name, kind: record.data.type as Document["kind"], ...optional("referenceNumber", record.data.number), ...optional("externalUrl", record.data.url), ...optional("notes", record.data.notes) };

@@ -7,10 +7,10 @@ import { recordId } from "../../domain/graph/identity";
 import { recordedInstant } from "../../domain/graph/record-values";
 
 /** Bump when the shipped reader or interpretation vocabulary changes. Scores describe kinds only. */
-export const READER_EVIDENCE_VERSION = "2026-10-phase8.1";
+export const READER_EVIDENCE_VERSION = "2026-10-phase9.1";
 const json = (value: unknown): EvidenceValue => JSON.parse(JSON.stringify(value)) as EvidenceValue;
 export function captureEvidence(text: string, engine: ReaderEngineName, context: ReaderContext, selected: unknown, options: {
-    readonly correctionsVersion?: string; readonly journey?: string; readonly screen: string; readonly previous?: unknown; readonly action: ReadingEvidence["action"];
+    readonly displayed?: unknown; readonly correctionsVersion?: string; readonly journey?: string; readonly screen: string; readonly previous?: unknown; readonly action: ReadingEvidence["action"];
     readonly offered?: readonly string[]; readonly picked?: readonly string[];
 }): ReadingEvidence {
     const ranked = engine === "lattice" ? view(text, context) : undefined;
@@ -24,7 +24,7 @@ export function captureEvidence(text: string, engine: ReaderEngineName, context:
     }) ?? [];
     return readingEvidence({ utterance: text, engine, engineVersion: READER_EVIDENCE_VERSION, modelVersion: `${context.weights || context.temperature !== undefined ? "experimental-unversioned" : READER_EVIDENCE_VERSION}/${options.correctionsVersion ?? (context.remembered ? "unversioned-memory" : "none")}`, semanticsVersion: "capture-v1/graph-v1",
         observedAt: recordedInstant({ milliseconds: context.now.getTime(), zone: context.timeZone }),
-        context: { ...(options.journey ? { journey: options.journey } : {}), screen: options.screen, display: "preview", ranking: ranked ? "diagnostic-lattice-kind-scores" : "unavailable", remembered: !!context.remembered, meaningsLoaded: !!context.meaning },
+        context: { ...(options.displayed ? { displayed: json(options.displayed) } : {}), clock: { milliseconds: context.now.getTime(), zone: context.timeZone }, ...(options.journey ? { journey: options.journey } : {}), screen: options.screen, display: "preview", ranking: ranked ? "diagnostic-lattice-kind-scores" : "unavailable", remembered: !!context.remembered, meaningsLoaded: !!context.meaning },
         selected: json(selected), ...(options.previous ? { previous: json(options.previous) } : {}),
         candidates: ranked ? ranked.kinds.slice(0, 20).map((chance) => ({ reading: CAPTURE_KINDS.includes(chance.kind as CaptureKind) ? json(detailsOf(text, chance.kind as CaptureKind, chance.best, chance.best.lattice, context)) : { kind: chance.kind, frame: chance.best.frame.name }, score: chance.best.cost, probability: chance.probability })) : [{ reading: json(selected) }],
         spans, offered: (options.offered ?? []).map(recordId), picked: (options.picked ?? []).map(recordId),

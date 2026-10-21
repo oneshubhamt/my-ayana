@@ -67,7 +67,7 @@ export interface CaptureIntent {
     /** The reader isn't sure of the kind: the preview asks rather than states it ("Plan?"). */
     readonly unsure?: boolean;
     /** Records of the journey the line names besides its subject: "call Ravi once I reach Hyderabad" links Ravi. */
-    readonly links?: readonly { readonly kind: string; readonly id: string; readonly name: string }[];
+    readonly links?: readonly { readonly kind: string; readonly id: string; readonly name: string; readonly start?: number; readonly end?: number; readonly picked?: boolean; readonly choices?: readonly { readonly kind: string; readonly id: string; readonly name: string }[] }[];
     /** Rhythm: one of the journey's habits (by its title) kept on a day, rather than a new one. */
     readonly checkIn?: boolean;
     /** People and places: somewhere visited, rather than someone met. */

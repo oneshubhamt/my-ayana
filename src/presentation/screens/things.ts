@@ -1,3 +1,4 @@
+import { openIdentitySheet } from "../views/identity-sheet";
 import { ItemCategories, guessItemCategory, type ItemLibraryCatalogEntry } from "../../application";
 import type { ItemId } from "../../domain";
 import type { Screen, ScreenContext } from "../contracts";
@@ -120,7 +121,8 @@ export class ThingsScreen implements Screen {
                 </div>
                 <p class="form__error" role="alert">${message}</p>
                 <div class="sheet__actions">
-                    <button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>
+                    <button class="btn btn--quiet" type="button" data-act="identity">Names & duplicates</button>
+                <button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>
                     <button class="btn btn--primary" type="submit">Save</button>
                 </div>
             </form>`;
@@ -128,6 +130,7 @@ export class ThingsScreen implements Screen {
             title: entry.item.name,
             body: body(),
             onAction: async (action, sheet) => {
+                if (action.dataset.act === "identity") { void openIdentitySheet(this.context, entry.item.id, () => this.refresh()); return true; }
                 if (action.dataset.act === "less" || action.dataset.act === "more") {
                     quantity = Math.max(1, quantity + (action.dataset.act === "more" ? 1 : -1));
                     sheet.update(body());

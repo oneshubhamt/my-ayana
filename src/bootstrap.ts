@@ -1,3 +1,9 @@
+import { detachGraphAction, StaleGraphAction } from "./domain/graph/actions";
+import { isLive } from "./domain/graph/persistence";
+import { IdentityService } from "./application/services/identities";
+import { CommandDraft } from "./data/command-draft";
+import { finishCapture, resolveCaptureNames, executionEvidence } from "./application/reading/execution";
+import { READER_EVIDENCE_VERSION } from "./application/reading/evidence";
 import { MemoryRepository } from "./data/memories";
 import { MoneyRepository } from "./data/money";
 import {
@@ -67,8 +73,7 @@ import { BrowserDownloadBackupDestination } from "./presentation/backup-destinat
  * Wires the data layer and services, exactly as the app uses them. The tests build the
  * same wiring over an in-memory IndexedDB, so what they check is what ships.
  */
-export function composeServices() {
-  const database = new AppDatabase();
+export function composeServices(database = new AppDatabase(), drafting = false, grouping = new ThingGrouping()) {
   const intentService = new IntentService(database);
   const tripRepository = new TripRepository(database);
   const tripAggregateRepository = new TripAggregateRepository(database);
@@ -114,7 +119,7 @@ export function composeServices() {
   const preparationService = new PreparationService(preparationRepository);
   const taskService = new TaskService(taskRepository, tripRepository);
   // How things are grouped, one choice for the whole app: given to whatever files a thing.
-  const grouping = new ThingGrouping();
+
   const packingService = new PackingService(itemRepository, tripItemRepository, grouping);
   const goalsHabitsService = new GoalsHabitsService(
     goalRepository,
@@ -193,8 +198,46 @@ export function composeServices() {
 
   const actService = new ActService(journeyService, packingService, itemLibraryService, moneyService, itineraryService, taskService, preparationService);
 
+  actService.namesFrom(async () => (await Promise.all([database.graph.byKind("person"), database.graph.byKind("place")])).flat().flatMap((row) => row.kind === "person" || row.kind === "place" ? [{ id: row.id, kind: row.kind, name: row.data.name, aliases: row.data.aliases }] : []));
+  if (!drafting) {
+    actService.reviewWith(async (act, tripId, now, targets) => {
+      const base = await database.graph.snapshot();
+      const found = await composeServices(new CommandDraft(base), true, grouping).acts.candidates(act, tripId, now, targets);
+      return found.map((candidate) => {
+        const row = base.records.find((row) => row.id === candidate.id);
+        const ids = new Set([candidate.id, tripId, ...(row && isLive(row) && row.kind === "carried" ? [row.data.thing] : [])]);
+        return { ...candidate, revisions: base.records.filter((row) => ids.has(row.id)).map((row) => ({ id: row.id, revision: row.revision })) };
+      });
+    });
+    captureService.executeWith(async (intent, tripId, original, now, execution) => {
+      intent = detachGraphAction(intent) as typeof intent;
+      const base = await database.graph.snapshot(), draft = new CommandDraft(base);
+      const command = composeServices(draft, true, grouping);
+      command.remember.observeWritingWith(() => rememberService.writingObservation());
+      const resolved = resolveCaptureNames(base, intent);
+      const outcome = await command.capture.save(resolved, tripId, original, now);
+      await finishCapture(draft, base, resolved);
+      const planned = await draft.graph.snapshot();
+      const prepared = execution.prepared ? { ...execution.prepared, evidence: executionEvidence(execution.prepared.evidence, base, planned) } : undefined;
+      const result = await database.graph.commitDraft(base, planned, { engine: execution.engine ?? prepared?.evidence.engine ?? "capture", version: execution.version ?? READER_EVIDENCE_VERSION }, prepared);
+      return { ...outcome, ...(result.event ? { undo: async () => { await database.graph.undo(result.event!.id); } } : {}) };
+    });
+    actService.executeWith(async (candidate, tripId, now, execution) => {
+      candidate = detachGraphAction(candidate) as typeof candidate;
+      const base = await database.graph.snapshot(), draft = new CommandDraft(base);
+      const command = composeServices(draft, true, grouping);
+      for (const expected of candidate.revisions ?? []) if (JSON.stringify(base.records.find((row) => row.id === expected.id)?.revision) !== JSON.stringify(expected.revision)) throw new StaleGraphAction();
+      const outcome = await command.acts.apply(candidate, tripId, now);
+      const planned = await draft.graph.snapshot();
+      const prepared = execution.prepared ? { ...execution.prepared, evidence: executionEvidence(execution.prepared.evidence, base, planned) } : undefined;
+      const result = await database.graph.commitDraft(base, planned, { engine: execution.engine ?? prepared?.evidence.engine ?? "capture", version: execution.version ?? READER_EVIDENCE_VERSION }, prepared);
+      return { label: outcome.label, undo: async () => { if (result.event) await database.graph.undo(result.event.id); } };
+    });
+  }
+
   return {
     database,
+    identities: new IdentityService(database),
     intents: intentService,
     journeys: journeyService,
     capture: captureService,

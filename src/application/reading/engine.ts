@@ -249,8 +249,8 @@ function linksOf(lattice: Lattice, intent: CaptureIntent): NonNullable<CaptureIn
     const found: { from: number; to: number; kind: string; id: string; name: string; cost: number }[] = [];
     for (const piece of lattice.pieces) {
         if (piece.value.kind === "record") {
-            const [hit] = piece.value.hits;
-            if (hit && hit.level !== "meaning" && hit.coverage >= 0.5) found.push({ from: piece.from, to: piece.to, kind: hit.record.kind, id: hit.record.id, name: hit.record.name, cost: piece.cost });
+            const [first] = piece.value.hits;
+            for (const hit of piece.value.hits) if (first && hit.cost === first.cost && hit.level !== "meaning" && hit.coverage >= 0.5) found.push({ from: piece.from, to: piece.to, kind: hit.record.kind, id: hit.record.id, name: hit.record.name, cost: piece.cost });
         }
         else if (piece.value.kind === "name" && piece.value.known && !own.has(piece.value.name.toLowerCase())) {
             if (piece.value.id) found.push({ from: piece.from, to: piece.to, kind: "person", id: piece.value.id, name: piece.value.name, cost: piece.cost });
@@ -258,12 +258,14 @@ function linksOf(lattice: Lattice, intent: CaptureIntent): NonNullable<CaptureIn
     }
     found.sort((a, b) => (b.to - b.from) - (a.to - a.from) || a.cost - b.cost);
     const taken = new Set<number>();
-    const links: { kind: string; id: string; name: string }[] = [];
+    const links: NonNullable<CaptureIntent["links"]>[number][] = [];
     for (const each of found) {
         const covers = Array.from({ length: each.to - each.from }, (_, offset) => each.from + offset);
         if (covers.some((point) => taken.has(point)) || links.some((link) => link.id === each.id)) continue;
         covers.forEach((point) => taken.add(point));
-        links.push({ kind: each.kind, id: each.id, name: each.name });
+        const choices = [...new Map(found.filter((other) => other.from === each.from && other.to === each.to && other.cost === each.cost).map(({ kind, id, name }) => [id, { kind, id, name }])).values()];
+        const first = lattice.tokens[each.from], last = lattice.tokens[each.to - 1];
+        links.push({ kind: each.kind, id: each.id, name: each.name, ...(first && last ? { start: first.start, end: last.end } : {}), ...(choices.length > 1 ? { choices } : {}) });
     }
     return links;
 }

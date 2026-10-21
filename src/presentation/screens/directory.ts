@@ -1,3 +1,4 @@
+import { openIdentitySheet } from "../views/identity-sheet";
 import { guessDocumentKind, splitDetail, type DocumentCatalogEntry, type PeopleCatalogEntry } from "../../application";
 import type { DocumentId, DocumentKind, PersonId } from "../../domain";
 import type { Screen, ScreenContext } from "../contracts";
@@ -81,6 +82,7 @@ export class PeopleDirectoryScreen implements Screen {
             <label class="field"><span class="field__label">Notes</span><textarea name="notes" rows="3" maxlength="1500">${person.notes ?? ""}</textarea></label>
             <p class="form__error" role="alert">${message}</p>
             <div class="sheet__actions">
+                <button class="btn btn--quiet" type="button" data-act="identity">Names & duplicates</button>
                 <button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>
                 <button class="btn btn--primary" type="submit">Save</button>
             </div>
@@ -104,6 +106,7 @@ export class PeopleDirectoryScreen implements Screen {
                 }
             },
             onAction: async (action, sheet) => {
+                if (action.dataset.act === "identity") { void openIdentitySheet(this.context, person.id, () => this.refresh()); return true; }
                 if (action.dataset.act !== "delete" || !(await confirmSheet(`Delete ${person.name}?`, "They'll be removed from your People.", "Delete", true))) return false;
                 try {
                     await this.context.deps.people.delete(person.id as PersonId);

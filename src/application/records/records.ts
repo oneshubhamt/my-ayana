@@ -20,13 +20,14 @@ import { BkTree, contentWords, skeleton, slipsAllowed, soundKey, stem } from "..
  * while "charger" names both chargers equally.
  */
 
-export type KeptKind = "thing" | "expense" | "payable" | "plan" | "task" | "prep" | "person" | "habit";
+export type KeptKind = "thing" | "expense" | "payable" | "plan" | "task" | "prep" | "person" | "habit" | "place" | "document";
 
 /** One of the journey's records, by name. */
 export interface Kept {
     readonly id: string;
     readonly kind: KeptKind;
     readonly name: string;
+    readonly aliases?: readonly string[];
 }
 
 export type MatchLevel = "exact" | "spelling" | "sound" | "meaning";
@@ -61,10 +62,10 @@ const LEVELS: readonly MatchLevel[] = ["exact", "spelling", "sound", "meaning"];
 
 /** The records index over a journey's records; word meanings are used when given. */
 export function indexRecords(kept: readonly Kept[], meaning?: Meaning): RecordsIndex {
-    const names = kept.map((record) => ({ record, words: [...new Set(contentWords(record.name))] })).filter((entry) => entry.words.length);
+    const names = kept.flatMap((record) => [record.name, ...(record.aliases ?? [])].map((name) => ({ record, words: [...new Set(contentWords(name))] }))).filter((entry) => entry.words.length);
     // Meanings are of whole words, not stems ("sunglasses", not "sunglass"): each stem remembers how it was written.
     const surface = new Map<string, string>();
-    for (const record of kept) for (const word of record.name.toLowerCase().split(/[^\p{L}\p{N}]+/u)) if (word && !surface.has(stem(word))) surface.set(stem(word), word);
+    for (const record of kept) for (const word of [record.name, ...(record.aliases ?? [])].join(" ").toLowerCase().split(/[^\p{L}\p{N}]+/u)) if (word && !surface.has(stem(word))) surface.set(stem(word), word);
     const meant = (word: string) => [word, surface.get(word)].filter((each): each is string => Boolean(each && meaning?.has(each)));
     // The names' words that have a meaning, with the forms to look them up by: the only words a meaning can lead to.
     const meaningful: (readonly [word: string, forms: string[]])[] = [];
@@ -173,7 +174,9 @@ export function indexRecords(kept: readonly Kept[], meaning?: Meaning): RecordsI
             const coverage = named.filter((word) => covered.has(word)).reduce((sum, word) => sum + weight(word), 0) / total;
             hits.push({ record, level: LEVELS[worst] ?? "exact", coverage, cost: cost + (1 - coverage) * MATCH_COSTS.uncovered });
         }
-        return hits.sort((a, b) => a.cost - b.cost || b.coverage - a.coverage || a.record.name.localeCompare(b.record.name));
+        const ordered = hits.sort((a, b) => a.cost - b.cost || b.coverage - a.coverage || a.record.name.localeCompare(b.record.name));
+        const seen = new Set<string>();
+        return ordered.filter((hit) => { const key = `${hit.record.kind}:${hit.record.id}`; if (seen.has(key)) return false; seen.add(key); return true; });
     }
 }
 

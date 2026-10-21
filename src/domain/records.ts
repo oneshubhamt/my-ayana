@@ -127,6 +127,7 @@ export interface HabitCheckIn {
 }
 
 export interface Item extends TimestampedRecord {
+  readonly aliases?: readonly string[];
   readonly id: ItemId;
   readonly name: string;
   readonly category: string;
@@ -166,6 +167,7 @@ export interface TripItem extends TimestampedRecord {
 }
 
 export interface Person extends TimestampedRecord {
+  readonly aliases?: readonly string[];
   readonly id: PersonId;
   readonly name: string;
   readonly phone?: string;
@@ -244,6 +246,7 @@ export interface JournalEntry extends TimestampedRecord {
 }
 
 export interface Place extends TimestampedRecord {
+  readonly aliases?: readonly string[];
   readonly id: PlaceId;
   readonly name: string;
 }

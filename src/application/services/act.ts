@@ -1,3 +1,4 @@
+import type { ReadingExecution } from "./execution";
 import { amountToDecimal } from "../../domain/graph/values";
 import type { ExpenseId, ItemId, ItineraryEventId, PayableId, TripId, TripItemId, TripItemState, WorkItemId } from "../../domain";
 import type { Act, ActCandidate, ActChange, ActRecord } from "../reading/act";
@@ -45,6 +46,12 @@ function bestByWords<T extends { readonly name: string }>(target: string, option
  * change comes with its undo, so a slip costs one tap.
  */
 export class ActService {
+    private review?: (act: Act, tripId: TripId, now: Date, targets?: readonly string[]) => Promise<ActCandidate[]>;
+    reviewWith(review: NonNullable<ActService["review"]>): void { this.review = review; }
+    private names?: () => Promise<readonly Kept[]>;
+    namesFrom(read: () => Promise<readonly Kept[]>): void { this.names = read; }
+    private execute?: (candidate: ActCandidate, trip: TripId, now: Date, execution: ReadingExecution) => Promise<ActOutcome>;
+    executeWith(execute: NonNullable<ActService["execute"]>): void { this.execute = execute; }
     constructor(
         private readonly journeys: Pick<JourneyService, "journey">,
         private readonly packing: Pick<PackingService, "setState" | "removeFromTrip" | "restoreTripItem" | "updateTripItem">,
@@ -60,18 +67,22 @@ export class ActService {
      * `targets` (record ids a reader has already chosen, likeliest first), exactly those, in that order.
      */
     async candidates(act: Act, tripId: TripId, now: Date = new Date(), targets?: readonly string[]): Promise<ActCandidate[]> {
+        if (this.review) return this.review(act, tripId, now, targets);
         const journey = await this.journeys.journey(tripId, now);
-        const found = journey ? candidatesIn(journey, act, targets) : [];
-        return targets ? found.sort((a, b) => targets.indexOf(a.id) - targets.indexOf(b.id)) : found;
+        const resolved = targets?.flatMap((id) => [id, ...(journey?.glance.company.expected.filter((person) => person.id === id).map((person) => person.planId) ?? [])]);
+        const found = journey ? candidatesIn(journey, act, resolved) : [];
+        return resolved ? found.sort((a, b) => resolved.indexOf(a.id) - resolved.indexOf(b.id)) : found;
     }
 
     /** The journey's records by name, for the reader's records index. */
     async kept(tripId: TripId, now: Date = new Date()): Promise<Kept[]> {
         const journey = await this.journeys.journey(tripId, now);
-        return journey ? keptIn(journey) : [];
+        const kept = journey ? keptIn(journey) : [];
+        return this.names ? [...new Map([...kept, ...await this.names()].map((row) => [`${row.kind}:${row.id}`, row])).values()] : kept;
     }
 
-    async apply(candidate: ActCandidate, tripId: TripId, now: Date = new Date()): Promise<ActOutcome> {
+    async apply(candidate: ActCandidate, tripId: TripId, now: Date = new Date(), execution: ReadingExecution = {}): Promise<ActOutcome> {
+        if (this.execute) return this.execute(candidate, tripId, now, execution);
         const { change, name } = candidate;
         const journey = await this.journeys.journey(tripId, now);
         if (!journey) throw new Error("Journey not found.");
@@ -190,11 +201,11 @@ function keptIn(journey: JourneyModel): Kept[] {
     const seen = new Set<string>();
     const timeline = journey.timeline.flatMap((group) => group.entries).filter((entry) => !seen.has(entry.id) && Boolean(seen.add(entry.id)));
     return [
-        ...journey.packing.entries.map((entry): Kept => ({ id: entry.tripItem.id, kind: "thing", name: entry.item.name })),
+        ...journey.packing.entries.map((entry): Kept => ({ id: entry.tripItem.id, kind: "thing", name: entry.item.name, ...(entry.item.aliases ? { aliases: entry.item.aliases } : {}) })),
         ...journey.money.expenses.map((entry): Kept => ({ id: entry.expense.id, kind: "expense", name: entry.expense.note || entry.category?.name || "" })),
         ...journey.money.payables.map((entry): Kept => ({ id: entry.payable.id, kind: "payable", name: entry.payable.title })),
         ...timeline.flatMap((entry): Kept[] => entry.kind === "event" ? [{ id: entry.id, kind: "plan", name: entry.title }] : entry.kind === "task" || entry.kind === "prep" ? [{ id: entry.id, kind: entry.kind, name: entry.title }] : []),
-        ...journey.glance.company.expected.map((person): Kept => ({ id: person.planId, kind: "person", name: person.name })),
+        ...journey.glance.company.expected.map((person): Kept => ({ id: person.id, kind: "person", name: person.name })),
     ].filter((record) => record.name.trim());
 }
 

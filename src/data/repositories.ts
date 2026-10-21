@@ -1,3 +1,4 @@
+import { mergeAction } from "../domain/graph/merge";
 import { MemoryRepository } from "./memories";
 import { ObservationRepository, projectCorrections } from "./observations";
 import { isChange } from "../domain/graph/persistence";
@@ -281,9 +282,7 @@ export class ItemRepository extends EntityRepository<typeof STORES.items> {
       const incoming = snapshot.links.filter((link) => !link.deleted && link.to === source.id);
       result = { group: target?.data.name ?? to, moved: incoming.filter((link) => live.some((record) => record.id === link.from && record.kind === "thing")).length };
       if (target && target.id !== source.id) {
-        const changed = new Set([source.id, ...incoming.map((link) => link.from)]);
-        return { action: { expect: live.filter((record) => changed.has(record.id)).map((record) => ({ id: record.id, revision: record.revision })), remove: [source.id],
-          putLinks: incoming.map((link) => ({ from: link.from, role: link.role, to: target.id, ...(link.suggested ? { suggested: true } : {}) })) }, writes: [] };
+        return { action: mergeAction(snapshot, source.id, target.id).action, writes: [] };
       }
       return { action: { expect: [{ id: source.id, revision: source.revision }], put: [{ id: source.id, kind: "group", inbox: source.inbox, data: { name: to } }] }, writes: [] };
     });
@@ -440,7 +439,7 @@ export class TripWhereaboutsRepository {
 export class AppSettingsRepository {
   private readonly graph: GraphRepository;
   private lastExport: string | null = null;
-  constructor(private readonly database: AppDatabase) { this.graph = new GraphRepository(database); }
+  constructor(private readonly database: AppDatabase) { this.graph = database.graph; }
 
   preferences(): Promise<PortableSettings> { return this.graph.preferences(); }
   getPreference<K extends SettingKey>(key: K): Promise<PortableSettings[K]> { return this.graph.getSetting(key); }

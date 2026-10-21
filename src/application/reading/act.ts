@@ -49,6 +49,7 @@ export type ActRecord = "thing" | "expense" | "plan" | "task" | "prep" | "payabl
 
 /** One record an act could mean, and what it would change. */
 export interface ActCandidate {
+    readonly revisions?: readonly { readonly id: string; readonly revision: import("../../domain/graph/clocks").Revision }[];
     readonly record: ActRecord;
     readonly id: string;
     readonly name: string;

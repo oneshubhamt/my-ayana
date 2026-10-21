@@ -1,4 +1,4 @@
-import type { PreparedObservation } from "../application/services/corrections";
+import { CaptureLinkChoice } from "../application/reading/execution";
 import { captureEvidence } from "../application/reading/evidence";
 import type { ReadingEvidence } from "../domain/graph/observations";
 import { PREFERENCES_EVENT } from "./preferences";
@@ -14,7 +14,7 @@ import { ASK_LOADING, ASK_WITHOUT_JOURNEY, answerView, goView, whereTo, type Ask
 import { FOCUS_CHAPTER_KEY } from "./views/chapters";
 import { actView, pickList, todayIn } from "./views/acts";
 import { KIND_WORDS } from "./kinds";
-import { toast } from "./ui";
+import { openSheet, toast } from "./ui";
 
 /**
  * The hint reads on once typing pauses for the app's beat, not at every key: the letter shows at once, and
@@ -61,6 +61,7 @@ export class CaptureBar {
     /** The groups lines worked out, for your things as they were, and the one last shown; and the pending one. */
     private grouped: { examples: readonly unknown[]; lines: Map<string, string | undefined>; shown: string | undefined } = { examples: [], lines: new Map(), shown: undefined };
     private grouping = 0;
+    private displayed: { text: string; target: string | undefined; reading: SettledReading } | undefined;
     /** The hint's next reading, waiting for a pause in typing, and when the typing it waits on began. */
     private pending = 0;
     private typingSince: number | undefined;
@@ -214,12 +215,7 @@ export class CaptureBar {
         if (!learningChoice()) return undefined;
         const target = this.activeTarget();
         return captureEvidence(this.input.value, readerChoice(), { ...this.captureContext(), journeys: this.trips, inJourney: Boolean(target) }, selected,
-            { action, ...(this.rememberedVersion ? { correctionsVersion: this.rememberedVersion } : {}), screen: this.host.onJourneyPage() ? "journey" : "home", ...(target ? { journey: target.id } : {}), ...(previous ? { previous } : {}), offered, picked });
-    }
-    private async keepEvidence(evidence: PreparedObservation | undefined) {
-        if (!evidence) return undefined;
-        try { const id = await this.deps.corrections.commit(evidence); this.learnCorrections(); return id; }
-        catch { toast("Saved. The reading could not be kept for learning."); return undefined; }
+            { action, displayed: { reading: this.displayed?.text === this.input.value && this.displayed.target === target?.id ? this.displayed.reading : { as: "not-displayed" }, kinds: CAPTURE_KINDS, ...(this.forcedKind ? { forcedKind: this.forcedKind } : {}), ...(this.acting?.candidates ? { records: this.acting.candidates } : {}) }, ...(this.rememberedVersion ? { correctionsVersion: this.rememberedVersion } : {}), screen: this.host.onJourneyPage() ? "journey" : "home", ...(target ? { journey: target.id } : {}), ...(previous ? { previous } : {}), offered, picked });
     }
 
     /** The reading, settled against the records it may name; finding them starts here if it hasn't. */
@@ -276,8 +272,7 @@ export class CaptureBar {
             const offered = this.acting?.candidates?.map((row) => row.id) ?? [candidate.id];
             const evidence = this.evidence(candidate, offered.length > 1 ? "changed-record" : "kept", undefined, offered, [candidate.id]);
             const prepared = evidence ? await this.deps.corrections.prepare(evidence) : undefined;
-            const outcome = await this.deps.acts.apply(candidate, target.id);
-            const observation = await this.keepEvidence(prepared);
+            const outcome = await this.deps.acts.apply(candidate, target.id, new Date(), { ...(prepared ? { prepared } : {}), engine: readerChoice() });
             haptic([6, 30, 10]);
             this.learnRecords();
             this.closeCapture();
@@ -286,7 +281,6 @@ export class CaptureBar {
                 label: "Undo",
                 run: async () => {
                     await outcome.undo();
-                    if (observation) await this.deps.corrections.feedback(observation, "undo").catch(() => undefined);
                     this.host.changed();
                     await this.host.refresh();
                 },
@@ -431,6 +425,7 @@ export class CaptureBar {
         const focused = document.activeElement === this.input;
         this.paintPlus(focused || Boolean(this.input.value));
         const settled = this.settled(this.reading());
+        this.displayed = { text: this.input.value, target: this.activeTarget()?.id, reading: settled };
         if (settled.as === "ask") {
             const { ask } = settled;
             const view = this.askView(ask);
@@ -639,8 +634,7 @@ export class CaptureBar {
         try {
             const evidence = this.evidence(intent, guessed && guessed !== intent.kind ? "changed-kind" : this.chosenReading ? "changed-reading" : "kept", own?.as === "keep" ? own.intent : undefined, intent.links?.map((row) => row.id));
             const prepared = evidence ? await this.deps.corrections.prepare(evidence) : undefined;
-            const outcome = await this.deps.capture.save(intent, target?.id, original);
-            await this.keepEvidence(prepared);
+            const outcome = await this.deps.capture.save(intent, target?.id, original, new Date(), { ...(prepared ? { prepared } : {}), engine: readerChoice() });
             haptic([6, 30, 10]);
             this.learnRecords();
             // Clear what was sent, but never words typed since.
@@ -655,11 +649,23 @@ export class CaptureBar {
             await after?.();
             toast(outcome.label, outcome.tripId && !this.host.onJourneyPage()
                 ? { label: "Open", run: () => this.deps.router.go(Routes.trip(outcome.tripId ?? "")) }
-                : undefined, "good");
+                : outcome.undo ? { label: "Undo", run: async () => { await outcome.undo!(); this.host.changed(); await this.host.refresh(); } } : undefined, "good");
             this.host.changed();
             await this.host.refresh();
         }
         catch (error) {
+            if (error instanceof CaptureLinkChoice) {
+                openSheet({ title: "Which one?", body: html`<p>${error.message}</p>${error.choices.map((choice, index) => html`<button class="btn btn--quiet" type="button" data-pick="${index}">${choice.name} · ${choice.kind}</button>`)}`,
+                    onAction: async (button) => {
+                        const choice = error.choices[Number(button.dataset.pick)];
+                        if (!choice || this.input.value !== original) return false;
+                        const links = intent.links!.map((link, index) => index === error.index ? { ...link, ...choice, picked: true } : link);
+                        this.chosenReading = { text: original, intent: { ...intent, links } };
+                        this.paintHint(); this.input.focus();
+                        return true;
+                    } });
+                return;
+            }
             toast(errorMessage(error), undefined, "bad");
         }
     }

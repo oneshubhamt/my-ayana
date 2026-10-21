@@ -8,14 +8,14 @@ import type { Link } from "./topology";
 import { SETTING_KEYS, settingValue, type SettingKey } from "./settings";
 export { SETTING_KEYS, settingValue, type SettingKey } from "./settings";
 
-export interface Tombstone { readonly id: UUID; readonly deleted: true; readonly stamp: ChangeStamp; readonly revision: Revision }
+export interface Tombstone { readonly id: UUID; readonly deleted: true; readonly mergedInto?: UUID; readonly stamp: ChangeStamp; readonly revision: Revision }
 export type RecordState = GraphRecord | Tombstone;
 export const isLive = (value: RecordState): value is GraphRecord => !("deleted" in value);
 export function recordState(value: unknown): RecordState {
     if (!(typeof value === "object" && value !== null && Object.prototype.hasOwnProperty.call(value, "deleted"))) return graphRecord(value);
-    const fields = object(value, ["id", "deleted", "stamp", "revision"]);
+    const fields = object(value, ["id", "deleted", "stamp", "revision", "mergedInto"]);
     if (fields["deleted"] !== true) throw new ContractError("Invalid tombstone.");
-    return Object.freeze({ id: recordId(fields["id"]), deleted: true, ...causal(fields) });
+    return Object.freeze({ id: recordId(fields["id"]), deleted: true, ...(fields["mergedInto"] === undefined ? {} : { mergedInto: recordId(fields["mergedInto"]) }), ...causal(fields) });
 }
 function causal(fields: Record<string, unknown>) {
     const stamp = changeStamp(fields["stamp"]), frontier = revision(fields["revision"]);
@@ -79,11 +79,15 @@ function distinct(keys: readonly string[]): void {
 export interface GraphSnapshot {
     readonly records: readonly RecordState[]; readonly links: readonly StoredLink[]; readonly settings: readonly GraphSetting[]; readonly events: readonly GraphEvent[];
 }
-export function graphSnapshot(value: unknown): GraphSnapshot {
+declare const checkedSnapshot: unique symbol;
+/** Only the complete decoder supplies this proof; storage planners can reuse it within a transaction. */
+export type CheckedGraphSnapshot = GraphSnapshot & { readonly [checkedSnapshot]: true };
+export function graphSnapshot(value: unknown): CheckedGraphSnapshot {
     const fields = object(value, ["records", "links", "settings", "events"]);
     const records = list(fields["records"], recordState, 100_000), links = list(fields["links"], storedLink, 500_000), settings = list(fields["settings"], graphSetting, SETTING_KEYS.length), events = list(fields["events"], graphEvent, 20_000);
     if (events.filter((event) => !isChange(event)).length > MAX_OBSERVATIONS) throw new ContractError("Too many reading observations.");
     distinct(records.map((item) => item.id)); distinct(links.map((item) => item.key)); distinct(settings.map((item) => item.key)); distinct(events.map((item) => item.id));
+    for (const row of records) if (!isLive(row) && row.mergedInto) resolveIdentity(records, row.id);
     const observations = new Map(events.filter((event): event is ObservationEvent => !isChange(event)).map((event) => [event.id, event]));
     const checked = new Set<UUID>();
     for (const event of observations.values()) {
@@ -104,11 +108,25 @@ export function graphSnapshot(value: unknown): GraphSnapshot {
     }
     recordGraph({ records: live, links: links.filter((item) => !item.deleted).map(({ from, role, to }) => ({ from, role, to })) });
     const ordered = <T>(items: readonly T[], key: (item: T) => string) => Object.freeze([...items].sort((a, b) => key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
-    return Object.freeze({ records: ordered(records, (item) => item.id), links: ordered(links, (item) => item.key), settings: ordered(settings, (item) => item.key), events: ordered(events, (item) => item.id) });
+    return Object.freeze({ records: ordered(records, (item) => item.id), links: ordered(links, (item) => item.key), settings: ordered(settings, (item) => item.key), events: ordered(events, (item) => item.id) }) as CheckedGraphSnapshot;
 }
 
 export type GraphEvent = ChangeEvent | ObservationEvent;
 export const isChange = (event: GraphEvent): event is ChangeEvent => !("type" in event);
 export function graphEvent(value: unknown): GraphEvent {
     return value && typeof value === "object" && Object.getOwnPropertyDescriptor(value, "type")?.value === "observation" ? observationEvent(value) : changeEvent(value);
+}
+
+/** Durable merge redirects also resolve chains after a second merge. Ordinary deletion remains deleted. */
+export function resolveIdentity(records: readonly RecordState[], id: UUID): UUID {
+    const byId = new Map(records.map((row) => [row.id, row])), seen = new Set<UUID>();
+    let current = id;
+    while (true) {
+        if (seen.has(current)) throw new ContractError("Merge redirects cannot form a cycle.");
+        seen.add(current);
+        const row = byId.get(current);
+        if (!row) throw new ContractError("A merge redirect needs its retained target identity.");
+        if (isLive(row) || !row.mergedInto) return current;
+        current = row.mergedInto;
+    }
 }

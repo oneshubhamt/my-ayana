@@ -1,3 +1,4 @@
+import type { ReadingExecution } from "./execution";
 import { totalMoney, homeDecimal, capturedMoney } from "../money";
 import type { SumTotal } from "../../domain/graph/money";
 import type { InboxRepository, ItemRepository, TripItemRepository } from "../../data";
@@ -179,6 +180,7 @@ function countBy<T, K>(values: readonly T[], key: (value: T) => K): Map<K, numbe
 }
 
 export interface CaptureOutcome {
+    readonly undo?: () => Promise<void>;
     readonly kind: CaptureKind | "inbox";
     readonly label: string;
     readonly tripId?: TripId;
@@ -186,6 +188,8 @@ export interface CaptureOutcome {
 
 /** Saves what the "+" bar understood, into the right place. */
 export class CaptureService {
+    private execute?: (intent: CaptureIntent, trip: TripId | undefined, original: string, now: Date, execution: ReadingExecution) => Promise<CaptureOutcome>;
+    executeWith(execute: NonNullable<CaptureService["execute"]>): void { this.execute = execute; }
     constructor(
         private readonly trips: TripService,
         private readonly packing: PackingService,
@@ -210,7 +214,8 @@ export class CaptureService {
         return kind ? captureAs(text, kind, context) : readIntent(text, context);
     }
 
-    async save(intent: CaptureIntent, tripId: TripId | undefined, original: string, now: Date = new Date()): Promise<CaptureOutcome> {
+    async save(intent: CaptureIntent, tripId: TripId | undefined, original: string, now: Date = new Date(), execution: ReadingExecution = {}): Promise<CaptureOutcome> {
+        if (this.execute) return this.execute(intent, tripId, original, now, execution);
         const trip = tripId ? await this.trips.get(tripId) : undefined;
         if (intent.kind === "journey") {
             const timeZone = Temporal.systemTimeZone();
@@ -241,7 +246,7 @@ export class CaptureService {
                 let added = 0;
                 for (const draft of drafts) {
                     const category = intent.group ?? draft.category;
-                    await this.library.create({ name: draft.name, ...(category ? { category } : {}) }).then(() => { added += 1; }, () => undefined);
+                    await this.library.create({ name: draft.name, ...(category ? { category } : {}) }); added += 1;
                 }
                 return { kind: "thing", label: drafts.length === 1 ? `${intent.text} added to your things` : `${added} added to your things` };
             }
