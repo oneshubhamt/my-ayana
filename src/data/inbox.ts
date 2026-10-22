@@ -24,6 +24,7 @@ function sortPlan(snapshot: GraphSnapshot, identity: string, input: InboxSort) {
     const id = recordId(identity), live = snapshot.records.filter(isLive), old = live.find((row) => row.id === id);
     if (!old?.inbox) throw new ContractError("This record is no longer waiting in the inbox.");
     const destination = member(input.destination, INBOX_DESTINATIONS, "inbox destination");
+    if (old.kind === "file" && destination !== "keep") throw new ContractError("Move a file as it is; its bytes cannot become another kind.");
     const owner = input.tripId ? recordId(input.tripId) : undefined, journey = owner ? live.find((row) => row.id === owner) : undefined;
     if (owner && journey?.kind !== "journey") throw new ContractError("Choose a valid journey.");
     if (["packing", "preparation"].includes(destination) && !owner) throw new ContractError("Choose a journey for this destination.");

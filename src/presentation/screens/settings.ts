@@ -1,3 +1,4 @@
+import { openFiles } from "../views/files-sheet";
 import { SHORTCUTS, shortcut, writeShortcut, type ShortcutChoice } from "../shortcut";
 import { moonNames, skyStyle, writeMoonNames, writeSkyStyle } from "../hero/preferences";
 import { READER_CHOICES, readerChoice, writeReaderChoice } from "../reader-choice";
@@ -153,13 +154,13 @@ export class SettingsScreen implements Screen {
                 ${status.suggestExport ? html`<p class="notice">Save a backup file somewhere safe (a cloud drive or email to yourself), so clearing this browser can't erase your journeys.</p>` : ""}
                 <div class="card__actions">
                     <button class="btn btn--primary" type="button" data-act="export">${icon("download")} Save backup file</button>
-                    <label class="btn btn--quiet">${icon("upload")} Restore from file<input class="visually-hidden" type="file" accept="application/json,.json" data-restore-file></label>
+                    <label class="btn btn--quiet">${icon("upload")} Restore from file<input class="visually-hidden" type="file" accept="application/json,.json,.ayana,application/octet-stream" data-restore-file></label>
                 </div>
                 <p class="muted small">A backup file also moves Ayana to another browser or device: save it here, restore it there.</p>
                 ${this.snapshots.length ? html`<details class="fold">
                     <summary>Snapshots <span class="fold__count">${this.snapshots.length}</span></summary>
                     <ul class="snapshots" role="list">${this.snapshots.map((snapshot) => html`<li data-key="${snapshot.id}">
-                        <span><strong>${ago(snapshot.createdAt)}</strong><small>${plural(snapshot.tripCount, "journey")} · ${plural(snapshot.recordCount, "record")}</small></span>
+                        <span><strong>${ago(snapshot.createdAt)}${snapshot.unavailableFiles ? ` · ${snapshot.unavailableFiles} files unavailable when saved` : ""}</strong><small>${plural(snapshot.tripCount, "journey")} · ${plural(snapshot.recordCount, "record")}</small></span>
                         <button class="btn btn--quiet btn--small" type="button" data-act="restore-snapshot" data-id="${snapshot.id}">Restore</button>
                     </li>`)}</ul>
                 </details>` : ""}
@@ -168,6 +169,7 @@ export class SettingsScreen implements Screen {
             <nav class="card card--list" aria-label="Libraries">
                 <a class="list-link" href="#/things">${icon("bag")}<span>Your things</span>${icon("arrow", "icon icon--sm")}</a>
                 <a class="list-link" href="#/people">${icon("pin")}<span>People</span>${icon("arrow", "icon icon--sm")}</a>
+                <button class="btn btn--quiet" type="button" data-act="files">Photos, PDFs & audio</button>
                 <a class="list-link" href="#/documents">${icon("passport")}<span>Documents</span>${icon("arrow", "icon icon--sm")}</a>
                 <a class="list-link" href="#/inbox">${icon("inbox")}<span>Inbox</span>${icon("arrow", "icon icon--sm")}</a>
                 <a class="list-link" href="#/journeys">${icon("route")}<span>All journeys</span>${icon("arrow", "icon icon--sm")}</a>
@@ -194,8 +196,7 @@ export class SettingsScreen implements Screen {
         const file = input.files[0];
         input.value = "";
         try {
-            const text = await file.text();
-            const inspected = this.context.deps.backup.inspectBackup(text);
+            const inspected = await this.context.deps.backup.inspectFile(file);
             const sure = await confirmSheet(
                 "Replace everything here?",
                 `This backup holds ${plural(inspected.tripCount, "journey")} and ${plural(inspected.recordCount, "record")}. It will replace what's in this browser. A snapshot of the current data is kept first, so you can go back.`,
@@ -203,8 +204,8 @@ export class SettingsScreen implements Screen {
                 true,
             );
             if (!sure) return;
-            await this.context.deps.safety.capture();
-            await this.context.deps.backup.restoreBackup(text);
+            await this.context.deps.safety.captureBeforeRestore();
+            await this.context.deps.backup.restoreFile(file);
             kernel.setThemePreference(inspected.themePreference);
             toast("Restored", undefined, "good");
             await this.refresh();
@@ -350,13 +351,9 @@ export class SettingsScreen implements Screen {
                     kernel.setThemePreference(action.dataset.theme as ThemePreference);
                     this.paint();
                     return;
+                case "files": await openFiles(this.context); return;
                 case "export": {
-                    const backup = await deps.backup.exportBackup();
-                    await deps.backupDestination.write({
-                        filename: `ayana-backup-${backup.exportedAt.slice(0, 10)}.json`,
-                        mediaType: "application/json",
-                        content: deps.backup.encodeBackup(backup),
-                    });
+                    await deps.backupDestination.write(await deps.backup.exportFile());
                     await deps.safety.markExported();
                     toast("Backup saved to your downloads", undefined, "good");
                     await this.refresh();
@@ -365,7 +362,7 @@ export class SettingsScreen implements Screen {
                 case "restore-snapshot": {
                     const snapshot = this.snapshots.find((candidate) => candidate.id === action.dataset.id);
                     if (!snapshot) return;
-                    const sure = await confirmSheet("Go back to this snapshot?", `Your data will return to how it was ${ago(snapshot.createdAt)}. Today's state is kept as a snapshot too.`, "Go back", true);
+                    const sure = await confirmSheet("Go back to this snapshot?", `Your data will return to how it was ${ago(snapshot.createdAt)}${snapshot.unavailableFiles ? ` · ${snapshot.unavailableFiles} files unavailable when saved` : ""}. Today's state is kept as a snapshot too.`, "Go back", true);
                     if (!sure) return;
                     await deps.safety.restore(snapshot.id);
                     toast("Restored", undefined, "good");

@@ -1,3 +1,4 @@
+import { openFile } from "../views/files-sheet";
 import { capturedMoney } from "../../application/money";
 import { Temporal, guessDocumentKind, readIntent, type InboxCatalog, type InboxDestination, type InboxOrganizeInput } from "../../application";
 import type { HabitCadence, InboxItemId, TripId } from "../../domain";
@@ -55,6 +56,7 @@ export class InboxScreen implements Screen {
                     <p>${item.content}</p>
                     <small>${ago(item.createdAt)}</small>
                     <div class="inbox__actions">
+                        ${item.kind === "file" ? html`<button class="btn btn--quiet btn--small" type="button" data-act="open-file" data-id="${item.id}">Open file</button>` : ""}
                         <button class="btn btn--soft btn--small" type="button" data-act="sort" data-id="${item.id}">Move to…</button>
                         <button class="icon-btn icon-btn--sm" type="button" data-act="delete" data-id="${item.id}" aria-label="Delete">${icon("trash")}</button>
                     </div>
@@ -80,7 +82,7 @@ export class InboxScreen implements Screen {
         const body = (message = "") => html`<form class="form">
             <label class="field"><span class="field__label">Note</span><textarea name="content" rows="2" maxlength="1000000" ${destination === "keep" ? "readonly" : "required"}>${content}</textarea></label>
             <fieldset class="choices"><legend class="field__label">What is it</legend>
-                ${DESTINATIONS.map((option) => html`<button class="chip ${destination === option.value ? "is-on" : ""}" type="button" data-act="dest" data-value="${option.value}">${option.label}</button>`)}
+                ${DESTINATIONS.filter((option) => item?.kind !== "file" || option.value === "keep").map((option) => html`<button class="chip ${destination === option.value ? "is-on" : ""}" type="button" data-act="dest" data-value="${option.value}">${option.label}</button>`)}
             </fieldset>
             ${destination === "document" ? html`<fieldset class="choices choices--scroll"><legend class="field__label">Keep it for</legend>
                 <button class="chip ${documentTrip ? "" : "is-on"}" type="button" data-act="doc-trip" data-value="">Every journey</button>
@@ -171,6 +173,7 @@ export class InboxScreen implements Screen {
         const item = this.catalog?.items.find((candidate) => candidate.id === (action?.dataset.id as InboxItemId));
         if (!action || !item) return;
         try {
+            if (action.dataset.act === "open-file") { await openFile(this.context, item.id, () => this.refresh()); return; }
             if (action.dataset.act === "delete") {
                 await this.context.deps.inbox.delete(item.id);
                 toast("Deleted", { label: "Undo", run: async () => { await this.context.deps.inbox.restore(item); await this.refresh(); } });

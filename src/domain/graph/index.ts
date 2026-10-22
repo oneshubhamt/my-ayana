@@ -27,3 +27,5 @@ export * from "./money";
 export * from "./observations";
 
 export * from "./merge";
+
+export * from "./files";

@@ -19,3 +19,8 @@ export * from "./money";
 
 export * from "./memories";
 export * from "./inbox";
+
+export * from "./files";
+export * from "./file-types";
+export * from "./file-archive";
+export * from "./file-hash.js";

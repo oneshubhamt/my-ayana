@@ -1,4 +1,5 @@
 import { isChange } from "./persistence";
+import { fileContent } from "./files";
 import { unpackTrail } from "./trail";
 import { DEFAULT_SETTINGS } from "./settings";
 import { boolean, ContractError, list, object, optional } from "./codec";
@@ -41,11 +42,13 @@ export function detachGraphAction(value: unknown, depth = 0): unknown {
 /** Field edits cannot quietly complete, pay, lose or retype a record. */
 function stateMove(before: GraphRecord, after: GraphRecord, transition: boolean, retype: boolean): void {
     if (before.kind !== after.kind) {
+        if (before.kind === "file" || after.kind === "file") throw new ContractError("Files cannot be retyped.");
         if (before.kind === "trail" || after.kind === "trail") throw new ContractError("Trail observations cannot be retyped.");
         if (!retype) throw new ContractError("Changing kind requires an explicit retype action.");
         return;
     }
     if (retype) throw new ContractError("A retype action must change kind.");
+    if (before.kind === "file" && after.kind === "file" && fileContent(before) !== fileContent(after)) throw new ContractError("A file keeps its original bytes. Add a new file instead.");
     if (before.kind === "journey" && after.kind === "journey" && before.data.currency !== after.data.currency && before.data.rates.length) {
         throw new ContractError("Clear this journey's exchange rates before changing its home currency.");
     }
@@ -130,6 +133,7 @@ export function planCheckedGraphAction(before: CheckedGraphSnapshot, value: unkn
     for (const item of puts) values.set(item.id, item);
     for (const id of values.keys()) if (!finalIds.has(id)) values.delete(id);
     const checked = recordGraph({ records: [...values.values()], links: topology.links });
+    for (const row of checked.records) if (row.kind === "note" && !row.data.text && !all.has(row.id) && !checked.records.some((child) => child.kind === "file" && child.owner === row.id)) throw new ContractError("A new note needs words or a file.");
     const sourcesChanged = new Set<string>(), links = new Map(before.links.map((item) => [item.key, item]));
     const finalLinks = new Map(checked.links.map((item) => [linkKey(item, values.get(recordId(item.from))!), item]));
     const proposedLinks = new Map(putLinks.map((item) => [linkKey(item, values.get(recordId(item.from))!), item]));

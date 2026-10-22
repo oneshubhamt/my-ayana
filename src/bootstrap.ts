@@ -1,3 +1,5 @@
+import { FileService } from "./application/services/files";
+import { OpfsFileStorage, type FileStorage } from "./data/files";
 import { detachGraphAction, StaleGraphAction } from "./domain/graph/actions";
 import { isLive } from "./domain/graph/persistence";
 import { IdentityService } from "./application/services/identities";
@@ -73,7 +75,7 @@ import { BrowserDownloadBackupDestination } from "./presentation/backup-destinat
  * Wires the data layer and services, exactly as the app uses them. The tests build the
  * same wiring over an in-memory IndexedDB, so what they check is what ships.
  */
-export function composeServices(database = new AppDatabase(), drafting = false, grouping = new ThingGrouping()) {
+export function composeServices(database = new AppDatabase(), drafting = false, grouping = new ThingGrouping(), fileStorage: FileStorage = new OpfsFileStorage()) {
   const intentService = new IntentService(database);
   const tripRepository = new TripRepository(database);
   const tripAggregateRepository = new TripAggregateRepository(database);
@@ -153,8 +155,9 @@ export function composeServices(database = new AppDatabase(), drafting = false, 
   const itemLibraryService = new ItemLibraryService(itemRepository, tripItemRepository, grouping);
   const settingsService = new SettingsService(appSettingsRepository);
   const backupService = new BackupService(
-    new BackupRepository(database),
+    new BackupRepository(database, fileStorage),
     new JsonBackupCodec<BackupEnvelope>(),
+    fileStorage,
   );
   const storageStatusService = new StorageStatusService(
     new StorageInfoRepository(database),
@@ -167,9 +170,12 @@ export function composeServices(database = new AppDatabase(), drafting = false, 
     inboxDestinations,
   );
 
+  const checkpoints = new IndexedDbCheckpointRepository<CheckpointPayload>();
+  const retainedSnapshots = async () => (await checkpoints.list()).map((entry) => entry.payload.envelope.graph);
+  backupService.retainWith(retainedSnapshots);
   const backupSafety = new SafetyNetService(
     backupService,
-    new IndexedDbCheckpointRepository<CheckpointPayload>(),
+    checkpoints,
     appSettingsRepository,
     () => database.generation,
   );
@@ -238,6 +244,7 @@ export function composeServices(database = new AppDatabase(), drafting = false, 
   return {
     database,
     identities: new IdentityService(database),
+    files: new FileService(database, fileStorage, retainedSnapshots),
     intents: intentService,
     journeys: journeyService,
     capture: captureService,

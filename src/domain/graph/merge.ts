@@ -1,3 +1,4 @@
+import { fileContent } from "./files";
 import { ContractError } from "./codec";
 import { isLive, type GraphSnapshot } from "./persistence";
 import { roleCardinality } from "./schema";
@@ -20,6 +21,7 @@ export function mergeAction(snapshot: GraphSnapshot, duplicateId: UUID, survivor
     const duplicate = byId.get(duplicateId), survivor = byId.get(survivorId);
     if (!duplicate || !survivor || duplicate.id === survivor.id || duplicate.kind !== survivor.kind) throw new ContractError("Choose two different records of the same kind.");
     if (duplicate.kind === "trail" || (duplicate.kind === "moment" && (duplicate.data.nominal || survivor.kind === "moment" && survivor.data.nominal))) throw new ContractError("An observed occurrence keeps its identity and cannot be merged.");
+    if (duplicate.kind === "file" && survivor.kind === "file" && fileContent(duplicate) !== fileContent(survivor)) throw new ContractError("Files with different bytes cannot be merged.");
     const redirects = new Map<UUID, UUID>([[duplicateId, survivorId]]);
     if (duplicate.kind === "thing") for (const row of live) if (row.kind === "carried" && row.data.thing === duplicateId) {
         const kept = live.find((other) => other.kind === "carried" && other.data.thing === survivorId && other.owner === row.owner);

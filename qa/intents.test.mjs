@@ -21,7 +21,7 @@ test("one intent moves between calendar, task, intention and rhythm without chan
  assert.equal((await app.goalsHabits.catalog(trip.id)).goals[0].id, task.id);
  assert.equal((await app.database.graph.byKind("intent")).length, 1);
  for (const store of ["workItems", "habits", "habitCheckIns", "itineraryEvents", "encounters"]) assert.equal(app.database.db.objectStoreNames.contains(store), false);
- const backup = await app.backup.exportBackup(); assert.equal(backup.formatVersion, 7); assert.equal(backup.databaseSchemaVersion, 24);
+ const backup = await app.backup.exportBackup(); assert.equal(backup.formatVersion, 8); assert.equal(backup.databaseSchemaVersion, 24);
  for (const store of ["workItems", "habits", "habitCheckIns", "itineraryEvents", "encounters"]) assert.equal(store in backup.data, false);
 });
 

@@ -6,6 +6,7 @@ import type { Kind } from "./schema";
 import { intentData, momentData, noteData } from "./temporal-payloads";
 import { trailData } from "./trail";
 import { clockTime, reminder } from "./time";
+import { fileData } from "./files";
 
 const name = (value: unknown) => text(value, "name", 500);
 const notes = (value: unknown) => text(value, "notes", 100_000);
@@ -125,6 +126,7 @@ function documentData(value: unknown) {
 interface PayloadCodec { readonly version: number; readonly decode: (raw: unknown) => object }
 /** Deliberately partial while foundations are built. Unimplemented kinds must fail closed. */
 export const RECORD_CODECS = Object.freeze({
+    file: Object.freeze({ version: 1, decode: fileData }),
     trail: Object.freeze({ version: 1, decode: trailData }),
     journey: Object.freeze({ version: 1, decode: journeyData }),
     place: Object.freeze({ version: 1, decode: placeData }),

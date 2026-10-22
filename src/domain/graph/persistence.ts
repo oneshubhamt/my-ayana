@@ -1,3 +1,4 @@
+import { retainedFiles } from "./files";
 import { MAX_OBSERVATIONS, observationEvent, type ObservationEvent } from "./observations";
 import { boolean, ContractError, list, member, object } from "./codec";
 import { changeStamp, revision, type ChangeStamp, type Revision } from "./clocks";
@@ -107,6 +108,7 @@ export function graphSnapshot(value: unknown): CheckedGraphSnapshot {
         if (!source || link.key !== linkKey(link, source)) throw new ContractError("A live link has an invalid slot.");
     }
     recordGraph({ records: live, links: links.filter((item) => !item.deleted).map(({ from, role, to }) => ({ from, role, to })) });
+    retainedFiles({ records, links, settings, events });
     const ordered = <T>(items: readonly T[], key: (item: T) => string) => Object.freeze([...items].sort((a, b) => key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
     return Object.freeze({ records: ordered(records, (item) => item.id), links: ordered(links, (item) => item.key), settings: ordered(settings, (item) => item.key), events: ordered(events, (item) => item.id) }) as CheckedGraphSnapshot;
 }

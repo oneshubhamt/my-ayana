@@ -15,7 +15,7 @@ test("notes, visits, inbox and corrections have no physical feature stores", asy
     const inbox = await app.inbox.capture("Later");
     assert.equal((await record(app, note.id)).kind, "note"); assert.equal((await record(app, visit.id)).kind, "moment"); assert.equal((await record(app, inbox.id)).inbox, true);
     const db = await app.database.open(); assert.deepEqual([...db.objectStoreNames].sort(), ["appMeta", "events", "links", "records", "settings"]);
-    const backup = await app.backup.exportBackup(); assert.deepEqual(backup.data, {}); assert.equal(backup.formatVersion, 7);
+    const backup = await app.backup.exportBackup(); assert.deepEqual(backup.data, {}); assert.equal(backup.formatVersion, 8);
     assert.ok(!JSON.stringify(backup).includes("_waiting"));
 });
 

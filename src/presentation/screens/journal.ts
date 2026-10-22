@@ -1,3 +1,4 @@
+import { openFiles } from "../views/files-sheet";
 import { marksFor } from "../shortcut";
 import { Routes, Temporal, parseHabit, writingDays, type JourneyModel, type RememberCatalog } from "../../application";
 import type { HabitId, ISODate, JournalEntry, JournalEntryId, JournalEntryType, Trip, TripId, WorkItemId } from "../../domain";
@@ -215,7 +216,7 @@ export class JournalScreen implements Screen {
         const type = TYPES.find((candidate) => candidate.type === entry.type)?.label ?? "Entry";
         return html`<button class="memory ${entry.pinnedToToday ? "is-pinned" : ""}" type="button" data-act="edit" data-id="${entry.id}" data-key="${entry.id}">
             <span class="memory__meta">${type}${withDay ? ` · ${dayName(local.slice(0, 10), today)}` : ""}${entry.pinnedToToday ? html` · ${icon("sparkle", "icon icon--xs")} in view` : ""}</span>
-            <span class="memory__text">${entry.content}</span>
+            <span class="memory__text">${entry.content || "Attached file"}</span>
         </button>`;
     }
 
@@ -279,7 +280,7 @@ export class JournalScreen implements Screen {
         const zone = this.trip?.timeZone;
         let type = entry.type === "final-reflection" ? "journal" : entry.type;
         const body = (message = "") => html`<form class="form">
-            <textarea class="composer__edit" name="content" rows="6" maxlength="1000000" required>${entry.content}</textarea>
+            <textarea class="composer__edit" name="content" rows="6" maxlength="1000000" ${entry.content ? "required" : ""}>${entry.content}</textarea>
             <fieldset class="choices"><legend class="field__label">Kind</legend>
                 ${TYPES.map((option) => html`<button class="chip ${type === option.type ? "is-on" : ""}" type="button" data-act="type" data-type="${option.type}">${option.label}</button>`)}
             </fieldset>
@@ -287,6 +288,7 @@ export class JournalScreen implements Screen {
             <label class="toggle"><input type="checkbox" name="pinned" ${entry.pinnedToToday ? "checked" : ""}><span>Keep in view on the journey and home</span></label>
             <label class="field"><span class="field__label">Until (optional)</span><input type="date" name="until" value="${entry.importantUntil ?? ""}"></label>
             <p class="form__error" role="alert">${message}</p>
+            <button class="btn btn--quiet" type="button" data-act="files">Photos, PDFs & audio</button>
             <div class="sheet__actions">
                 <button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>
                 <button class="btn btn--primary" type="submit">Save</button>
@@ -314,6 +316,7 @@ export class JournalScreen implements Screen {
                 }
             },
             onAction: async (action, sheet) => {
+                if (action.dataset.act === "files") { await openFiles(this.context, entry.id, "Entry"); return false; }
                 if (action.dataset.act === "type") {
                     type = action.dataset.type as RegularType;
                     const text = sheet.element.querySelector("textarea")?.value;
@@ -323,7 +326,7 @@ export class JournalScreen implements Screen {
                     return false;
                 }
                 if (action.dataset.act !== "delete") return false;
-                if (!(await confirmSheet("Delete this entry?", "It will be removed from the journal.", "Delete", true))) return false;
+                if (!(await confirmSheet("Delete this entry?", "It and its attached files will be removed from the journal.", "Delete", true))) return false;
                 await this.context.deps.remember.deleteJournalEntry(entry.id as JournalEntryId);
                 this.context.changed();
                 await this.refresh();

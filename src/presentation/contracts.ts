@@ -1,3 +1,4 @@
+import type { FileService } from "../application/services/files";
 import type { IdentityService } from "../application/services/identities";
 import type {
     ActService,
@@ -30,6 +31,7 @@ import type { BackupDestination, Trip } from "../domain";
 import type { JourneyMarks } from "./shortcut";
 
 export interface AppDependencies {
+    readonly files: FileService;
     readonly identities: IdentityService;
     readonly router: HashRouter;
     readonly journeys: JourneyService;

@@ -1,3 +1,4 @@
+import { openFiles } from "./files-sheet";
 import { canonicalZone, readJourneyRates, writeJourneyRates, Routes, Temporal } from "../../application";
 import type { Landscape, Trip, TripId } from "../../domain";
 import type { ScreenContext } from "../contracts";
@@ -58,6 +59,7 @@ function editor(context: ScreenContext, existing: Trip | undefined, onSaved: ((t
             </details>
             <p class="form__error" role="alert">${message}</p>
             <div class="sheet__actions">
+                ${existing ? html`<button class="btn btn--quiet" type="button" data-act="files">Photos, PDFs & audio</button>` : ""}
                 ${existing ? html`<button class="btn btn--quiet" type="button" data-act="forget-trail">Forget this journey's trail</button>` : ""}
                 ${existing ? html`<button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete journey</button>` : ""}
                 <button class="btn btn--primary" type="submit">${existing ? "Save" : "Start this journey"}</button>
@@ -100,12 +102,13 @@ function editor(context: ScreenContext, existing: Trip | undefined, onSaved: ((t
             }
         },
         async onAction(action) {
+            if (action.dataset.act === "files" && existing) { await openFiles(context, existing.id, existing.name); return false; }
             if (action.dataset.act === "forget-trail" && existing) {
                 if (await confirmSheet("Forget this journey's trail?", "Its saved positions and local snapshot copies will be removed. Downloaded backups keep their copies.", "Forget", true)) { await context.deps.whereabouts.forgetPositions(existing.id); context.changed(); toast("Trail forgotten"); return true; }
                 return false;
             }
             if (action.dataset.act !== "delete" || !existing) return false;
-            const sure = await confirmSheet("Delete this journey?", `${existing.name} and everything planned in it will be removed. Your things stay in your library.`, "Delete", true);
+            const sure = await confirmSheet("Delete this journey?", `${existing.name} and everything planned in it, including attached files, will be removed. Your things stay in your library.`, "Delete", true);
             if (!sure) return false;
             await context.deps.trips.delete(existing.id);
             context.changed();

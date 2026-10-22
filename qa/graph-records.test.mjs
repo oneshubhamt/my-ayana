@@ -127,6 +127,7 @@ describe("hybrid clock order and independent causal knowledge", () => {
 });
 
 const data = {
+  file: { name: "scan.pdf", type: "application/pdf", size: 20, hash: "a".repeat(64) },
   journey: { name: "Hampi", dates: { first: "2026-10-13", last: "2026-10-20" }, zone: "Asia/Kolkata", stay: "short", currency: "INR", rates: [] },
   place: { name: "The temple", aliases: ["Temple"] },
   person: { name: "A friend", aliases: [], contacts: [] },
@@ -157,6 +158,18 @@ function withData(kind, changes) { return rawRecord(kind, { data: { ...data[kind
 function rejects(kind, changes) { assert.throws(() => G.graphRecord(withData(kind, changes)), G.ContractError); }
 
 describe("versioned persisted records", () => {
+  test("decoded records stay detached and deeply immutable without trusting caller objects or skipping topology", () => {
+    const frozen = value => { if (value && typeof value === "object") { assert.ok(Object.isFrozen(value)); Object.values(value).forEach(frozen); } };
+    for (const kind of Object.keys(data)) frozen(G.graphRecord(rawRecord(kind)));
+    const raw = rawRecord("person"), checked = G.graphRecord(raw);
+    raw.data.name = "";
+    assert.equal(checked.data.name, data.person.name);
+    assert.throws(() => G.graphRecord(raw), G.ContractError);
+    assert.throws(() => G.graphRecord(Object.freeze(raw)), G.ContractError);
+    assert.deepEqual(G.recordGraph({ records: [checked], links: [] }).records, [checked]);
+    assert.throws(() => G.recordGraph({ records: [checked], links: [{ from: checked.id, role: "with", to: id(999) }] }), G.ContractError);
+  });
+
   test("every implemented kind survives a JSON round trip and an idempotent read", () => {
     assert.deepEqual(Object.keys(G.RECORD_CODECS).sort(), Object.keys(data).sort());
     for (const kind of Object.keys(data)) {
@@ -173,8 +186,8 @@ describe("versioned persisted records", () => {
     assert.equal(G.amount({ minor: -0, currency: "JPY" }).minor, 0);
   });
 
-  test("unimplemented kinds and unknown schema versions fail before accepting opaque data", () => {
-    for (const kind of ["file", "unknown"]) assert.throws(() => G.graphRecord(rawRecord(kind)), G.ContractError);
+  test("invalid payloads and unknown schema versions fail before accepting opaque data", () => {
+    for (const kind of ["unknown"]) assert.throws(() => G.graphRecord(rawRecord(kind)), G.ContractError);
     for (const changes of [{ version: 0 }, { version: 2 }, { schema: 2 }, { version: "1" }, { id: DNS }, { extra: true }, { data: { ...data.thing, group: id(15) } }]) {
       assert.throws(() => G.graphRecord(rawRecord("thing", changes)), G.ContractError);
     }

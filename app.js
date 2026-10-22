@@ -96,8 +96,8 @@
     return result;
   }
   function spelling(bytes) {
-    const hex2 = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-    return uuid(`${hex2.slice(0, 8)}-${hex2.slice(8, 12)}-${hex2.slice(12, 16)}-${hex2.slice(16, 20)}-${hex2.slice(20)}`);
+    const hex3 = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+    return uuid(`${hex3.slice(0, 8)}-${hex3.slice(8, 12)}-${hex3.slice(12, 16)}-${hex3.slice(16, 20)}-${hex3.slice(20)}`);
   }
   function uuid7(milliseconds = Date.now(), entropy = crypto.getRandomValues(new Uint8Array(16))) {
     let remaining = clockWall(milliseconds);
@@ -120,10 +120,10 @@
     return value;
   }
   async function uuid5(namespace, name3) {
-    const hex2 = uuid(namespace).replace(/-/g, "");
+    const hex3 = uuid(namespace).replace(/-/g, "");
     const encoded = new TextEncoder().encode(nameText(name3));
     const input = new Uint8Array(16 + encoded.length);
-    for (let index = 0; index < 16; index += 1) input[index] = Number.parseInt(hex2.slice(index * 2, index * 2 + 2), 16);
+    for (let index = 0; index < 16; index += 1) input[index] = Number.parseInt(hex3.slice(index * 2, index * 2 + 2), 16);
     input.set(encoded, 16);
     const bytes = new Uint8Array(await crypto.subtle.digest("SHA-1", input)).slice(0, 16);
     bytes[6] = 80 | bytes[6] & 15;
@@ -143,6 +143,165 @@
       MAX_CLOCK_WALL = 281474976710655;
     }
   });
+
+  // src/domain/storage.ts
+  var STORAGE = Object.freeze({
+    database: "ayana",
+    checkpoints: "ayana-checkpoints",
+    checkpointStore: "checkpoints",
+    graph: Object.freeze({ records: "records", links: "links", settings: "settings", events: "events" }),
+    installation: "@installation",
+    writeLock: "ayana.graph.write",
+    trailLock: "ayana.trail.recorder",
+    recoveryLock: "ayana.recovery",
+    channel: "ayana.database",
+    healthPrefix: "foundation-health:",
+    local: Object.freeze({
+      theme: "ayana.theme",
+      lastExport: "ayana.backup.lastExportedAt",
+      tip: "ayana.tip.",
+      shortcutTip: "ayana.tip.shortcut",
+      starsTip: "ayana.tip.stars",
+      holdHint: "ayana.hint.hold",
+      location: "ayana.location",
+      locationAsked: "ayana.location.asked"
+    }),
+    session: Object.freeze({ chapter: "ayana.focus-chapter", group: "ayana.focus-group", guide: "ayana.focus-guide" }),
+    files: Object.freeze({ originals: "files", thumbnails: "thumbnails", atlas: "atlas" })
+  });
+  var LEGACY_STORES = Object.freeze({
+    trips: "trips",
+    inboxItems: "inboxItems",
+    corrections: "corrections",
+    workItems: "workItems",
+    habits: "habits",
+    habitCheckIns: "habitCheckIns",
+    items: "items",
+    tripItems: "tripItems",
+    people: "people",
+    encounters: "encounters",
+    itineraryEvents: "itineraryEvents",
+    documents: "documents",
+    journalEntries: "journalEntries",
+    places: "places",
+    placeVisits: "placeVisits",
+    tripMoneySettings: "tripMoneySettings",
+    tripWhereabouts: "tripWhereabouts",
+    expenseCategories: "expenseCategories",
+    categoryBudgets: "categoryBudgets",
+    expenses: "expenses",
+    payables: "payables",
+    appMeta: "appMeta"
+  });
+
+  // src/data/files.ts
+  init_identity();
+
+  // src/data/file-hash.js
+  var K = new Uint32Array([1116352408, 1899447441, 3049323471, 3921009573, 961987163, 1508970993, 2453635748, 2870763221, 3624381080, 310598401, 607225278, 1426881987, 1925078388, 2162078206, 2614888103, 3248222580, 3835390401, 4022224774, 264347078, 604807628, 770255983, 1249150122, 1555081692, 1996064986, 2554220882, 2821834349, 2952996808, 3210313671, 3336571891, 3584528711, 113926993, 338241895, 666307205, 773529912, 1294757372, 1396182291, 1695183700, 1986661051, 2177026350, 2456956037, 2730485921, 2820302411, 3259730800, 3345764771, 3516065817, 3600352804, 4094571909, 275423344, 430227734, 506948616, 659060556, 883997877, 958139571, 1322822218, 1537002063, 1747873779, 1955562222, 2024104815, 2227730452, 2361852424, 2428436474, 2756734187, 3204031479, 3329325298]);
+  var K32 = new Int32Array(K);
+  var Sha256 = class {
+    constructor() {
+      this.state = new Uint32Array([1779033703, 3144134277, 1013904242, 2773480762, 1359893119, 2600822924, 528734635, 1541459225]);
+      this.block = new Uint8Array(64);
+      this.words = new Int32Array(64);
+      this.length = 0;
+      this.used = 0;
+      this.finished = false;
+    }
+    compress(bytes, offset = 0) {
+      const w = this.words, s = this.state;
+      for (let i = 0; i < 16; i++) {
+        const j = offset + (i << 2);
+        w[i] = bytes[j] << 24 | bytes[j + 1] << 16 | bytes[j + 2] << 8 | bytes[j + 3];
+      }
+      for (let i = 16; i < 64; i++) {
+        const x = w[i - 15], y = w[i - 2];
+        w[i] = ((y >>> 17 | y << 15) ^ (y >>> 19 | y << 13) ^ y >>> 10) + w[i - 7] + ((x >>> 7 | x << 25) ^ (x >>> 18 | x << 14) ^ x >>> 3) + w[i - 16] | 0;
+      }
+      let a = s[0] | 0, b = s[1] | 0, c = s[2] | 0, d = s[3] | 0, e = s[4] | 0, f = s[5] | 0, g = s[6] | 0, h = s[7] | 0;
+      for (let i = 0; i < 64; i++) {
+        const t1 = h + ((e >>> 6 | e << 26) ^ (e >>> 11 | e << 21) ^ (e >>> 25 | e << 7)) + (e & f ^ ~e & g) + K32[i] + w[i] | 0;
+        const t2 = ((a >>> 2 | a << 30) ^ (a >>> 13 | a << 19) ^ (a >>> 22 | a << 10)) + (a & b ^ a & c ^ b & c) | 0;
+        h = g;
+        g = f;
+        f = e;
+        e = d + t1 | 0;
+        d = c;
+        c = b;
+        b = a;
+        a = t1 + t2 | 0;
+      }
+      s[0] += a;
+      s[1] += b;
+      s[2] += c;
+      s[3] += d;
+      s[4] += e;
+      s[5] += f;
+      s[6] += g;
+      s[7] += h;
+    }
+    update(bytes) {
+      if (this.finished) throw new Error("Hash already finished.");
+      this.length += bytes.length;
+      let offset = 0;
+      if (this.used) {
+        const n = Math.min(64 - this.used, bytes.length);
+        this.block.set(bytes.subarray(0, n), this.used);
+        this.used += n;
+        offset = n;
+        if (this.used === 64) {
+          this.compress(this.block);
+          this.used = 0;
+        }
+      }
+      for (; offset + 64 <= bytes.length; offset += 64) this.compress(bytes, offset);
+      if (offset < bytes.length) {
+        this.block.set(bytes.subarray(offset), 0);
+        this.used = bytes.length - offset;
+      }
+      return this;
+    }
+    hex() {
+      if (this.finished) throw new Error("Hash already finished.");
+      this.finished = true;
+      const b = this.block;
+      b[this.used++] = 128;
+      if (this.used > 56) {
+        b.fill(0, this.used);
+        this.compress(b);
+        this.used = 0;
+      }
+      b.fill(0, this.used, 56);
+      const view3 = new DataView(b.buffer);
+      view3.setUint32(56, Math.floor(this.length / 536870912));
+      view3.setUint32(60, this.length * 8 >>> 0);
+      this.compress(b);
+      return Array.from(this.state, (v) => v.toString(16).padStart(8, "0")).join("");
+    }
+  };
+  var NATIVE_DIGEST_MAX_BYTES = 32 * 1048576;
+  var hex = (buffer) => Array.from(new Uint8Array(buffer), (v) => v.toString(16).padStart(2, "0")).join("");
+  async function hashBlob(blob, progress = () => {
+  }) {
+    if (blob.size <= NATIVE_DIGEST_MAX_BYTES && globalThis.crypto?.subtle) {
+      const digest = hex(await crypto.subtle.digest("SHA-256", await blob.arrayBuffer()));
+      progress({ loaded: blob.size, total: blob.size, phase: "verifying" });
+      return digest;
+    }
+    const hash = new Sha256();
+    for (let offset = 0; offset < blob.size; offset += 1048576) {
+      hash.update(new Uint8Array(await blob.slice(offset, offset + 1048576).arrayBuffer()));
+      progress({ loaded: Math.min(offset + 1048576, blob.size), total: blob.size, phase: "verifying" });
+    }
+    return hash.hex();
+  }
+
+  // src/data/file-types.ts
+  init_codec();
+
+  // src/domain/graph/files.ts
+  init_codec();
 
   // src/domain/graph/observations.ts
   init_codec();
@@ -684,10 +843,10 @@
     }
     if (rule.count !== void 0) {
       const added = new Set(rule.also.map(occurrenceKey));
-      const pending = new Set(rule.moves.map((move) => occurrenceKey(move.from)).filter((key4) => !added.has(key4)));
+      const pending2 = new Set(rule.moves.map((move) => occurrenceKey(move.from)).filter((key4) => !added.has(key4)));
       const times = rule.times ?? [anchor.time];
       let generated = 0;
-      for (let offset = 0; pending.size && generated < rule.count; offset += 1) {
+      for (let offset = 0; pending2.size && generated < rule.count; offset += 1) {
         if (offset >= MAX_RECURRENCE_DAYS) throw new ContractError("Counted move validation exceeds the supported horizon.");
         const candidate = addDays(anchor.day, offset);
         if (!eligible(rule, anchor.day, candidate)) continue;
@@ -695,10 +854,10 @@
           if (offset === 0 && time !== void 0 && time < anchor.time) continue;
           if (generated >= rule.count) break;
           generated += 1;
-          pending.delete(occurrenceKey(nominal({ day: candidate, ...optional("time", time, localTime) })));
+          pending2.delete(occurrenceKey(nominal({ day: candidate, ...optional("time", time, localTime) })));
         }
       }
-      if (pending.size) throw new ContractError("A moved occurrence is outside the counted schedule.");
+      if (pending2.size) throw new ContractError("A moved occurrence is outside the counted schedule.");
     }
   }
   function occurrences(value, start, range2, owner) {
@@ -866,9 +1025,10 @@
   }
   function noteData(value) {
     const fields = object(value, ["type", "text", "pinned", "importantUntil", "sessions"]);
+    if (typeof fields["text"] !== "string" || fields["text"].length > 1e6 || fields["text"].length > 0 && !fields["text"].trim()) throw new ContractError("Invalid note text.");
     return Object.freeze({
       type: member(fields["type"], ["journal", "note", "decision", "reflection", "final-reflection"], "note type"),
-      text: text(fields["text"], "note text", 1e6),
+      text: fields["text"].trim(),
       pinned: boolean(fields["pinned"]),
       ...optional("importantUntil", fields["importantUntil"], day),
       sessions: writingSessions(fields["sessions"])
@@ -1053,6 +1213,7 @@
     });
   }
   var RECORD_CODECS = Object.freeze({
+    file: Object.freeze({ version: 1, decode: fileData }),
     trail: Object.freeze({ version: 1, decode: trailData }),
     journey: Object.freeze({ version: 1, decode: journeyData }),
     place: Object.freeze({ version: 1, decode: placeData }),
@@ -1283,7 +1444,9 @@
     if (fields["engine"] !== void 0 || fields["version"] !== void 0) throw new ContractError("Only reader provenance names an engine.");
     return Object.freeze({ source: source2, device });
   }
+  var decodedRecords = /* @__PURE__ */ new WeakSet();
   function graphRecord(value) {
+    if (value !== null && typeof value === "object" && decodedRecords.has(value)) return value;
     const fields = object(value, ["schema", "version", "id", "kind", "owner", "createdAt", "stamp", "revision", "provenance", "inbox", "data"]);
     const kind = member(fields["kind"], KINDS, "record kind");
     if (!Object.prototype.hasOwnProperty.call(RECORD_CODECS, kind)) throw new ContractError(`The ${kind} record codec is not implemented yet.`);
@@ -1299,7 +1462,7 @@
     const data = codec.decode(fields["data"]);
     if (supported === "trail" && id2[14] !== "5") throw new ContractError("A trail needs a semantic UUIDv5 identity.");
     if (supported === "budget" && !owner.owner && !("span" in data)) throw new ContractError("A budget outside a journey needs a span.");
-    return Object.freeze({
+    const record = Object.freeze({
       schema: GRAPH_SCHEMA_VERSION,
       version: codec.version,
       id: id2,
@@ -1312,6 +1475,8 @@
       inbox: boolean(fields["inbox"]),
       data
     });
+    decodedRecords.add(record);
+    return record;
   }
   function graphNode(record) {
     const base = { id: record.id, ...optional("owner", record.owner, recordId) };
@@ -1487,6 +1652,7 @@
       if (!source2 || link2.key !== linkKey(link2, source2)) throw new ContractError("A live link has an invalid slot.");
     }
     recordGraph({ records: live, links: links.filter((item) => !item.deleted).map(({ from, role, to }) => ({ from, role, to })) });
+    retainedFiles({ records: records2, links, settings: settings2, events });
     const ordered = (items, key4) => Object.freeze([...items].sort((a, b) => key4(a) < key4(b) ? -1 : key4(a) > key4(b) ? 1 : 0));
     return Object.freeze({ records: ordered(records2, (item) => item.id), links: ordered(links, (item) => item.key), settings: ordered(settings2, (item) => item.key), events: ordered(events, (item) => item.id) });
   }
@@ -1506,6 +1672,318 @@
       current2 = row.mergedInto;
     }
   }
+
+  // src/domain/graph/files.ts
+  var FILE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/avif", "image/gif", "application/pdf", "audio/mpeg", "audio/wav", "audio/ogg", "audio/flac", "audio/mp4", "audio/webm"];
+  var FILE_LIMITS = Object.freeze({ image: 12 * 1024 ** 2, other: 64 * 1024 ** 2, side: 4096, pixels: 12e6, archive: 512 * 1024 ** 2, manifest: 64 * 1024 ** 2 });
+  var fileLimit = (type) => type.startsWith("image/") ? FILE_LIMITS.image : FILE_LIMITS.other;
+  function fileData(value) {
+    const fields = object(value, ["name", "type", "size", "hash", "width", "height"]);
+    const type = member(fields["type"], FILE_TYPES, "file type"), name3 = text(fields["name"], "file name", 160), hash = text(fields["hash"], "file checksum", 64);
+    if (/[\u0000-\u001f\u007f]/.test(name3) || !/^[a-f0-9]{64}$/.test(hash)) throw new ContractError("Invalid file name or checksum.");
+    const size2 = integer(fields["size"], "file bytes", 1);
+    if (size2 > fileLimit(type)) throw new ContractError("This file exceeds its size limit.");
+    const width = optional("width", fields["width"], (value2) => integer(value2, "image width", 1));
+    const height = optional("height", fields["height"], (value2) => integer(value2, "image height", 1));
+    if ((width.width ?? 0) > FILE_LIMITS.side || (height.height ?? 0) > FILE_LIMITS.side) throw new ContractError("This image exceeds its dimension limit.");
+    if (type.startsWith("image/") ? !width.width || !height.height || width.width * height.height > FILE_LIMITS.pixels : width.width || height.height) throw new ContractError("Invalid image dimensions.");
+    return Object.freeze({ name: name3, type, size: size2, hash, ...width, ...height });
+  }
+  var fileContent = (row) => JSON.stringify([row.data.type, row.data.size, row.data.hash, row.data.width, row.data.height]);
+  function retainedFiles(snapshot) {
+    const files = /* @__PURE__ */ new Map();
+    const add = (row) => {
+      if (!row || !isLive(row) || row.kind !== "file") return;
+      const prior = files.get(row.id);
+      if (prior && fileContent(prior) !== fileContent(row)) throw new ContractError("A file identity cannot name different content.");
+      files.set(row.id, row);
+    };
+    for (const event of snapshot.events) if (isChange(event)) for (const delta of event.records) {
+      add(delta.before);
+      add(delta.after);
+    }
+    snapshot.records.forEach(add);
+    return [...files.values()].sort((a, b) => a.id.localeCompare(b.id));
+  }
+
+  // src/data/file-types.ts
+  async function identifyFile(file) {
+    const bytes = new Uint8Array(await file.slice(0, 4096).arrayBuffer());
+    const at = (value, offset = 0) => [...value].every((char, index) => bytes[offset + index] === char.charCodeAt(0));
+    let type;
+    if (at("%PDF-")) type = "application/pdf";
+    else if (at("PNG\r\n\n")) type = "image/png";
+    else if (bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) type = "image/jpeg";
+    else if (at("GIF87a") || at("GIF89a")) type = "image/gif";
+    else if (at("RIFF") && at("WEBP", 8)) type = "image/webp";
+    else if (at("RIFF") && at("WAVE", 8)) type = "audio/wav";
+    else if (at("fLaC")) type = "audio/flac";
+    else if (at("OggS") && (new TextDecoder().decode(bytes).includes("OpusHead") || new TextDecoder().decode(bytes).includes("vorbis"))) type = "audio/ogg";
+    else if (at("ID3") || bytes[0] === 255 && bytes[1] !== void 0 && (bytes[1] & 230) === 226) type = "audio/mpeg";
+    else if (at("ftyp", 4)) {
+      const brands = new TextDecoder().decode(bytes.slice(8, 64));
+      if (/avif|avis/.test(brands)) type = "image/avif";
+      else if (/heic|heix|hevc|hevx|mif1/.test(brands)) throw new ContractError("Save this HEIC photo as JPEG or PNG, then add it again.");
+      else if (/M4A |M4B |F4A /.test(brands)) type = "audio/mp4";
+    } else if (at("Eß£") && new TextDecoder().decode(bytes).includes("webm")) type = "audio/webm";
+    if (!type) throw new ContractError("Choose a JPEG, PNG, WebP, AVIF, GIF, PDF, MP3, WAV, Ogg, FLAC, M4A or WebM audio file.");
+    if (!file.size || file.size > fileLimit(type)) throw new ContractError("Images can be up to 12 MiB; PDFs and audio up to 64 MiB.");
+    return type;
+  }
+
+  // src/data/file-processing.ts
+  async function processFile(blob, operation, signal) {
+    signal?.throwIfAborted();
+    if (typeof Worker === "undefined") {
+      const type = await identifyFile(blob);
+      if (type.startsWith("image/") && operation !== "hash") throw new Error("This browser cannot prepare images. Try a browser with image worker support.");
+      return { blob: blob.slice(0, blob.size, type), hash: await hashBlob(blob) };
+    }
+    return new Promise((resolve, reject) => {
+      const worker = new Worker(new URL("file-worker.js", document.baseURI));
+      const finish2 = (result, error) => {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", abort);
+        worker.terminate();
+        if (error) reject(error);
+        else resolve(result);
+      };
+      const abort = () => finish2(void 0, new DOMException("File preparation cancelled.", "AbortError"));
+      const timer = setTimeout(() => finish2(void 0, new Error("File preparation timed out. Please try again.")), 12e4);
+      signal?.addEventListener("abort", abort, { once: true });
+      worker.onmessage = ({ data }) => data.error ? finish2(void 0, new Error(data.error)) : finish2(data.result);
+      worker.onerror = (event) => {
+        event.preventDefault();
+        finish2(void 0, new Error("File processing failed. Please try again."));
+      };
+      worker.onmessageerror = () => finish2(void 0, new Error("The file worker returned unreadable data."));
+      try {
+        worker.postMessage({ blob, operation });
+        if (signal?.aborted) abort();
+      } catch (error) {
+        finish2(void 0, error);
+      }
+    });
+  }
+
+  // src/data/files.ts
+  var publications = /* @__PURE__ */ new WeakMap();
+  function verifiedPublication(proof, row) {
+    const value = proof && publications.get(proof);
+    return !!value && value.id === row.id && value.content === fileContent(row);
+  }
+  var OpfsFileStorage = class {
+    available() {
+      return typeof location !== "undefined" && location.protocol !== "file:" && typeof navigator.storage?.getDirectory === "function" && !!navigator.locks;
+    }
+    async directory(thumbnail2 = false) {
+      if (!this.available()) throw new Error("To keep files, open Ayana from localhost or its website, with browser storage enabled.");
+      return (await navigator.storage.getDirectory()).getDirectoryHandle(thumbnail2 ? STORAGE.files.thumbnails : STORAGE.files.originals, { create: true });
+    }
+    async read(id2, thumbnail2 = false) {
+      recordId(id2);
+      try {
+        return await (await (await this.directory(thumbnail2)).getFileHandle(id2)).getFile();
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "NotFoundError") return void 0;
+        throw error;
+      }
+    }
+    async write(id2, blob, thumbnail2 = false) {
+      recordId(id2);
+      const handle = await (await this.directory(thumbnail2)).getFileHandle(id2, { create: true });
+      const writer = await handle.createWritable();
+      try {
+        for (let offset = 0; offset < blob.size; offset += 1024 ** 2) await writer.write(await blob.slice(offset, offset + 1024 ** 2).arrayBuffer());
+        await writer.close();
+      } catch (error) {
+        await writer.abort().catch(() => void 0);
+        throw error;
+      }
+    }
+    async keys(thumbnail2 = false) {
+      const directory = await this.directory(thumbnail2);
+      const ids = [];
+      for await (const [name3, handle] of directory.entries()) if (handle.kind === "file") {
+        try {
+          recordId(name3);
+          ids.push(name3);
+        } catch {
+        }
+      }
+      return ids;
+    }
+    async remove(id2, thumbnail2 = false) {
+      recordId(id2);
+      try {
+        await (await this.directory(thumbnail2)).removeEntry(id2);
+      } catch (error) {
+        if (!(error instanceof DOMException) || error.name !== "NotFoundError") throw error;
+      }
+    }
+  };
+  async function verifyFile(row, blob) {
+    const type = await identifyFile(blob).catch(() => void 0);
+    if (blob.size !== row.data.size || type !== row.data.type || await hashBlob(blob) !== row.data.hash) throw new Error(`“${row.data.name}” is damaged. Restore it from a backup.`);
+  }
+  async function readVerified(storage, row) {
+    const blob = await storage.read(row.id);
+    if (!blob) throw new Error(`“${row.data.name}” is missing. Restore it from a backup.`);
+    await verifyFile(row, blob);
+    return blob.slice(0, blob.size, row.data.type);
+  }
+  async function writeVerified(storage, row, blob) {
+    await verifyFile(row, blob);
+    const old = await storage.read(row.id);
+    if (old) {
+      try {
+        await verifyFile(row, old);
+        return publication(row);
+      } catch {
+      }
+    }
+    await storage.write(row.id, blob);
+    await readVerified(storage, row);
+    return publication(row);
+  }
+  function publication(row) {
+    const proof = Object.freeze({});
+    publications.set(proof, { id: row.id, content: JSON.stringify([row.data.type, row.data.size, row.data.hash, row.data.width, row.data.height]) });
+    return proof;
+  }
+  async function thumbnail(storage, row) {
+    if (!row.data.type.startsWith("image/")) return void 0;
+    const cached = await storage.read(row.id, true);
+    if (cached?.size) {
+      try {
+        const image = await createImageBitmap(cached);
+        image.close();
+        return cached.slice(0, cached.size, "image/webp");
+      } catch {
+      }
+    }
+    const prepared = await processFile(await readVerified(storage, row), "thumbnail");
+    await storage.write(row.id, prepared.blob, true);
+    return prepared.blob;
+  }
+
+  // src/data/recovery-lock.ts
+  var pending = Promise.resolve();
+  function withRecoveryLock(work) {
+    const run = () => typeof navigator !== "undefined" && navigator.locks ? navigator.locks.request(STORAGE.recoveryLock, work) : work();
+    const next = pending.then(run, run);
+    pending = next.catch(() => void 0);
+    return next;
+  }
+
+  // src/application/services/files.ts
+  init_identity();
+  init_codec();
+  var FileService = class {
+    constructor(database, storage, snapshots) {
+      this.database = database;
+      this.storage = storage;
+      this.snapshots = snapshots;
+    }
+    available() {
+      return this.storage.available();
+    }
+    async list(owner) {
+      const rows3 = owner ? await this.database.graph.owned(recordId(owner), "file") : await this.database.graph.byKind("file");
+      return rows3.filter((row) => row.kind === "file");
+    }
+    async add(file, name3, owner, signal) {
+      if (!this.available()) throw new Error("To keep files, open Ayana from localhost or its website, with browser storage enabled.");
+      return withRecoveryLock(async () => {
+        const base = await this.database.graph.snapshot(), parent = owner ? base.records.filter(isLive).find((row) => row.id === owner) : void 0;
+        if (owner && (!parent || parent.kind === "file")) throw new ContractError("Choose an existing record for this file.");
+        const prepared = await processFile(file, "prepare", signal);
+        signal?.throwIfAborted();
+        const id2 = uuid7(), data = fileData({
+          name: name3.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 160) || "Attachment",
+          type: prepared.blob.type,
+          size: prepared.blob.size,
+          hash: prepared.hash,
+          ...prepared.width ? { width: prepared.width, height: prepared.height } : {}
+        });
+        const verified = await writeVerified(this.storage, { id: id2, data }, prepared.blob);
+        signal?.throwIfAborted();
+        const result = await this.database.graph.commit({ expect: [{ id: id2, revision: null }, ...parent ? [{ id: parent.id, revision: parent.revision }] : []], put: [{ id: id2, kind: "file", data, inbox: !owner, ...owner ? { owner } : {} }] }, verified);
+        return { record: result.snapshot.records.filter(isLive).find((row) => row.id === id2), undo: result.event?.id };
+      });
+    }
+    /** A loose/journey file can become a file-only note without duplicating its bytes. */
+    async makeNote(id2, revision2) {
+      const result = await this.database.graph.editFeatures((snapshot) => {
+        const rows3 = snapshot.records.filter(isLive), file = rows3.find((row) => row.id === id2);
+        if (!file || file.kind !== "file") throw new ContractError("This file is no longer here.");
+        const owner = file.owner ? rows3.find((row) => row.id === file.owner) : void 0;
+        if (owner && owner.kind !== "journey") throw new ContractError("This file already belongs to another record.");
+        const note = uuid7();
+        return { writes: [], action: { expect: [{ id: id2, revision: revision2 }, { id: note, revision: null }], put: [
+          { id: note, kind: "note", inbox: file.inbox, ...file.owner ? { owner: file.owner } : {}, data: { type: "note", text: "", pinned: false, sessions: [] } },
+          { id: id2, kind: "file", owner: note, inbox: false, data: file.data }
+        ] } };
+      });
+      return result.event?.id;
+    }
+    async targets() {
+      return (await this.database.graph.snapshot()).records.filter(isLive).map((row) => ({ id: row.id, kind: row.kind, name: "name" in row.data && row.data.name ? row.data.name : row.kind === "note" ? row.data.text.slice(0, 80) || "Note" : row.kind }));
+    }
+    async showing(id2) {
+      return (await this.database.graph.related(recordId(id2))).outgoing.filter((link2) => link2.role === "shows").map((link2) => link2.to);
+    }
+    async open(id2) {
+      return withRecoveryLock(async () => {
+        const row = (await this.list()).find((row2) => row2.id === id2);
+        if (!row) throw new Error("This file is no longer here.");
+        const blob = await readVerified(this.storage, row);
+        return { record: row, blob: new Blob([await blob.arrayBuffer()], { type: row.data.type }) };
+      });
+    }
+    async thumbnail(id2) {
+      return withRecoveryLock(async () => {
+        const row = (await this.list()).find((row2) => row2.id === id2);
+        return row ? thumbnail(this.storage, row) : void 0;
+      });
+    }
+    async remove(id2, revision2) {
+      return (await this.database.graph.commit({ expect: [{ id: id2, revision: revision2 }], remove: [id2] })).event?.id;
+    }
+    async undo(id2) {
+      await this.database.graph.undo(recordId(id2));
+    }
+    async describe(id2, revision2, name3, shows) {
+      const row = (await this.list()).find((row2) => row2.id === id2);
+      if (!row) throw new Error("This file is no longer here.");
+      const related = await this.database.graph.related(row.id);
+      return this.database.graph.commit({
+        expect: [{ id: id2, revision: revision2 }],
+        put: [{ id: id2, kind: "file", ...row.owner ? { owner: row.owner } : {}, inbox: row.inbox, data: { ...row.data, name: name3 } }],
+        removeLinks: related.outgoing.filter((link2) => link2.role === "shows").map(({ from, role, to }) => ({ from, role, to })),
+        putLinks: shows.map((to) => ({ from: id2, role: "shows", to }))
+      });
+    }
+    /** Logical deletion never removes bytes. A complete retention scan is required before any physical removal. */
+    async sweep() {
+      if (!this.available()) return { removed: 0, retained: 0 };
+      return withRecoveryLock(async () => {
+        const originals = await this.storage.keys(), thumbnails = await this.storage.keys(true);
+        if (!originals.length && !thumbnails.length) return { removed: 0, retained: 0 };
+        const snapshots = [await this.database.graph.snapshot(), ...await this.snapshots()];
+        const retained = new Set(snapshots.flatMap((snapshot) => retainedFiles(graphSnapshot(snapshot)).map((row) => row.id)));
+        let removed = 0;
+        for (const cache of [false, true]) for (const id2 of cache ? thumbnails : originals) {
+          if (!retained.has(recordId(id2))) {
+            await this.storage.remove(id2, cache);
+            if (!cache) removed++;
+            await new Promise((resolve) => setTimeout(resolve, 0));
+          }
+        }
+        return { removed, retained: retained.size };
+      });
+    }
+  };
 
   // src/domain/graph/actions.ts
   init_codec();
@@ -1536,11 +2014,13 @@
   }
   function stateMove(before, after, transition2, retype) {
     if (before.kind !== after.kind) {
+      if (before.kind === "file" || after.kind === "file") throw new ContractError("Files cannot be retyped.");
       if (before.kind === "trail" || after.kind === "trail") throw new ContractError("Trail observations cannot be retyped.");
       if (!retype) throw new ContractError("Changing kind requires an explicit retype action.");
       return;
     }
     if (retype) throw new ContractError("A retype action must change kind.");
+    if (before.kind === "file" && after.kind === "file" && fileContent(before) !== fileContent(after)) throw new ContractError("A file keeps its original bytes. Add a new file instead.");
     if (before.kind === "journey" && after.kind === "journey" && before.data.currency !== after.data.currency && before.data.rates.length) {
       throw new ContractError("Clear this journey's exchange rates before changing its home currency.");
     }
@@ -1638,6 +2118,7 @@
     for (const item of puts) values.set(item.id, item);
     for (const id2 of values.keys()) if (!finalIds.has(id2)) values.delete(id2);
     const checked = recordGraph({ records: [...values.values()], links: topology2.links });
+    for (const row of checked.records) if (row.kind === "note" && !row.data.text && !all.has(row.id) && !checked.records.some((child) => child.kind === "file" && child.owner === row.id)) throw new ContractError("A new note needs words or a file.");
     const sourcesChanged = /* @__PURE__ */ new Set(), links = new Map(before.links.map((item) => [item.key, item]));
     const finalLinks = new Map(checked.links.map((item) => [linkKey(item, values.get(recordId(item.from))), item]));
     const proposedLinks = new Map(putLinks.map((item) => [linkKey(item, values.get(recordId(item.from))), item]));
@@ -1763,56 +2244,6 @@
     return { events: Object.freeze(events.filter((event) => !removed.has(event.id))), removed };
   }
 
-  // src/domain/storage.ts
-  var STORAGE = Object.freeze({
-    database: "ayana",
-    checkpoints: "ayana-checkpoints",
-    checkpointStore: "checkpoints",
-    graph: Object.freeze({ records: "records", links: "links", settings: "settings", events: "events" }),
-    installation: "@installation",
-    writeLock: "ayana.graph.write",
-    trailLock: "ayana.trail.recorder",
-    recoveryLock: "ayana.recovery",
-    channel: "ayana.database",
-    healthPrefix: "foundation-health:",
-    local: Object.freeze({
-      theme: "ayana.theme",
-      lastExport: "ayana.backup.lastExportedAt",
-      tip: "ayana.tip.",
-      shortcutTip: "ayana.tip.shortcut",
-      starsTip: "ayana.tip.stars",
-      holdHint: "ayana.hint.hold",
-      location: "ayana.location",
-      locationAsked: "ayana.location.asked"
-    }),
-    session: Object.freeze({ chapter: "ayana.focus-chapter", group: "ayana.focus-group", guide: "ayana.focus-guide" }),
-    files: Object.freeze({ originals: "files", thumbnails: "thumbnails", atlas: "atlas" })
-  });
-  var LEGACY_STORES = Object.freeze({
-    trips: "trips",
-    inboxItems: "inboxItems",
-    corrections: "corrections",
-    workItems: "workItems",
-    habits: "habits",
-    habitCheckIns: "habitCheckIns",
-    items: "items",
-    tripItems: "tripItems",
-    people: "people",
-    encounters: "encounters",
-    itineraryEvents: "itineraryEvents",
-    documents: "documents",
-    journalEntries: "journalEntries",
-    places: "places",
-    placeVisits: "placeVisits",
-    tripMoneySettings: "tripMoneySettings",
-    tripWhereabouts: "tripWhereabouts",
-    expenseCategories: "expenseCategories",
-    categoryBudgets: "categoryBudgets",
-    expenses: "expenses",
-    payables: "payables",
-    appMeta: "appMeta"
-  });
-
   // src/data/observations.ts
   init_codec();
   init_identity();
@@ -1866,7 +2297,7 @@
       if (row.inbox) inboxItems.push({
         ...base,
         id: as(row.id),
-        content: row.kind === "note" ? row.data.text : "name" in row.data && row.data.name ? row.data.name : row.kind,
+        content: row.kind === "note" ? row.data.text || "Attached file" : "name" in row.data && row.data.name ? row.data.name : row.kind,
         kind: row.kind,
         ...optional2("owner", row.owner)
       });
@@ -2838,7 +3269,7 @@
   function read(database, start, finish2) {
     return new Promise((resolve, reject) => {
       const transaction = database.transaction([GRAPH_STORES.records, GRAPH_STORES.links], "readonly");
-      let pending = 0, requests = 0, result, failure;
+      let pending2 = 0, requests = 0, result, failure;
       const abort = (error) => {
         failure = error;
         try {
@@ -2851,11 +3282,11 @@
       transaction.onabort = () => reject(failure ?? transaction.error ?? new Error("The graph read was aborted."));
       const enqueue = (request2, receive) => {
         if (++requests > GRAPH_READ_LIMITS.requests) throw new ContractError("The graph read exceeds its request limit.");
-        pending++;
+        pending2++;
         request2.onsuccess = () => {
           try {
             receive(request2.result);
-            if (--pending === 0) result = finish2();
+            if (--pending2 === 0) result = finish2();
           } catch (error) {
             abort(error);
           }
@@ -3227,7 +3658,7 @@
     async setSetting(key4, value) {
       await this.write((snapshot, context2) => planCheckedGraphAction(snapshot, { settings: [{ key: key4, value, expected: snapshot.settings.find((item) => item.key === key4)?.revision ?? null }] }, context2));
     }
-    async commit(action) {
+    async commit(action, file) {
       const detached = detachGraphAction(action);
       const fields = object(detached, ["expect", "put", "remove", "putLinks", "removeLinks", "transitions", "retypes", "settings", "redirects"]);
       if (Array.isArray(fields["put"])) for (const raw of fields["put"]) {
@@ -3235,7 +3666,7 @@
         if (draft3["kind"] === "moment") await checkMomentIdentity({ id: draft3["id"], data: draft3["data"] });
         if (draft3["kind"] === "trail") await checkTrailIdentity({ id: recordId(draft3["id"]), owner: recordId(draft3["owner"]), data: draft3["data"] });
       }
-      return this.write((snapshot, context2) => planCheckedGraphAction(snapshot, detached, context2));
+      return this.write((snapshot, context2) => planCheckedGraphAction(snapshot, detached, context2), void 0, void 0, file);
     }
     undo(eventId) {
       let observation;
@@ -3245,7 +3676,7 @@
         return planGraphUndo(snapshot, eventId, context2);
       }, () => [], () => observation);
     }
-    async write(plan, features = () => [], observed = () => void 0) {
+    async write(plan, features = () => [], observed = () => void 0, file) {
       const id2 = uuid7(), freshDevice = uuid7();
       let observationChanged = false;
       return withGraphLock(async () => {
@@ -3255,6 +3686,14 @@
           const now2 = Date.now(), stamp = tickClock(local.device, now2, local.clock, latestStamp(before));
           const context2 = { id: id2, stamp, at: recordedInstant({ milliseconds: now2, zone: Intl.DateTimeFormat().resolvedOptions().timeZone }), actor: { source: "user", device: local.device } };
           let next = plan(before, context2, rows3);
+          const introduced = next.event?.records.filter((delta) => isLive(delta.after) && delta.after.kind === "file" && (!delta.before || !isLive(delta.before))) ?? [];
+          if (introduced.length) {
+            const retained = new Map(retainedFiles(before).map((row) => [row.id, row]));
+            for (const delta of introduced) if (isLive(delta.after) && delta.after.kind === "file") {
+              const previous = retained.get(delta.after.id);
+              if (!(previous && fileContent(previous) === fileContent(delta.after)) && !verifiedPublication(file, delta.after)) throw new ContractError("File bytes must be written and verified before their record is published.");
+            }
+          }
           const writes = features();
           validateLibraryReferences(featureResult(rows3, writes), next.snapshot, before);
           for (const write2 of writes) {
@@ -3455,15 +3894,15 @@
     remembered(store, key4, read3) {
       this.listenForOtherTabs();
       const id2 = `${store}\0${key4}`;
-      let pending = this.reads.get(id2);
-      if (!pending) {
-        pending = read3().then(deepFreeze);
-        this.reads.set(id2, pending);
-        pending.catch(() => {
-          if (this.reads.get(id2) === pending) this.reads.delete(id2);
+      let pending2 = this.reads.get(id2);
+      if (!pending2) {
+        pending2 = read3().then(deepFreeze);
+        this.reads.set(id2, pending2);
+        pending2.catch(() => {
+          if (this.reads.get(id2) === pending2) this.reads.delete(id2);
         });
       }
-      return pending;
+      return pending2;
     }
     forget(stores, tell = true, dependencies) {
       this.changes += 1;
@@ -3816,6 +4255,7 @@
     const duplicate = byId.get(duplicateId), survivor = byId.get(survivorId);
     if (!duplicate || !survivor || duplicate.id === survivor.id || duplicate.kind !== survivor.kind) throw new ContractError("Choose two different records of the same kind.");
     if (duplicate.kind === "trail" || duplicate.kind === "moment" && (duplicate.data.nominal || survivor.kind === "moment" && survivor.data.nominal)) throw new ContractError("An observed occurrence keeps its identity and cannot be merged.");
+    if (duplicate.kind === "file" && survivor.kind === "file" && fileContent(duplicate) !== fileContent(survivor)) throw new ContractError("Files with different bytes cannot be merged.");
     const redirects = /* @__PURE__ */ new Map([[duplicateId, survivorId]]);
     if (duplicate.kind === "thing") {
       for (const row of live) if (row.kind === "carried" && row.data.thing === duplicateId) {
@@ -8996,6 +9436,7 @@
     const id2 = recordId(identity), live = snapshot.records.filter(isLive), old = live.find((row) => row.id === id2);
     if (!old?.inbox) throw new ContractError("This record is no longer waiting in the inbox.");
     const destination2 = member(input.destination, INBOX_DESTINATIONS, "inbox destination");
+    if (old.kind === "file" && destination2 !== "keep") throw new ContractError("Move a file as it is; its bytes cannot become another kind.");
     const owner = input.tripId ? recordId(input.tripId) : void 0, journey2 = owner ? live.find((row) => row.id === owner) : void 0;
     if (owner && journey2?.kind !== "journey") throw new ContractError("Choose a valid journey.");
     if (["packing", "preparation"].includes(destination2) && !owner) throw new ContractError("Choose a journey for this destination.");
@@ -9575,7 +10016,7 @@
   // src/data/backup.ts
   init_identity();
   var BACKUP_FORMAT = "ayana.backup";
-  var BACKUP_FORMAT_VERSION = 7;
+  var BACKUP_FORMAT_VERSION = 8;
   var BackupContract = Object.freeze({
     format: BACKUP_FORMAT,
     formatVersion: BACKUP_FORMAT_VERSION
@@ -9794,8 +10235,9 @@
     return { ...value, graph };
   }
   var BackupRepository = class {
-    constructor(database) {
+    constructor(database, files = new OpfsFileStorage()) {
       this.database = database;
+      this.files = files;
     }
     async exportData() {
       return (await this.exportSnapshot()).data;
@@ -9816,6 +10258,7 @@
     }
     async restoreData(data, graph) {
       const checked = graphSnapshot(graph), device = uuid7();
+      for (const row of retainedFiles(checked)) await readVerified(this.files, row);
       validateLibraryReferences(data, checked);
       await Promise.all(checked.records.filter(isLive).map((record) => record.kind === "trail" ? checkTrailIdentity(record) : record.kind === "moment" ? checkMomentIdentity(record) : Promise.resolve()));
       await withGraphLock(async () => {
@@ -10047,6 +10490,47 @@
       });
     }
   };
+
+  // src/data/file-archive.ts
+  var MAGIC = new TextEncoder().encode("AYAF01\r\n");
+  var HEADER = 44;
+  async function makeArchive(backup, storage) {
+    const rows3 = retainedFiles(backup.graph), bytes = new TextEncoder().encode(JSON.stringify(backup));
+    const total = HEADER + bytes.length + rows3.reduce((sum, row) => sum + row.data.size, 0);
+    if (bytes.length > FILE_LIMITS.manifest || total > FILE_LIMITS.archive) throw new Error("This backup exceeds the 512 MiB archive limit.");
+    const header = new Uint8Array(HEADER);
+    header.set(MAGIC);
+    new DataView(header.buffer).setUint32(8, bytes.length, true);
+    header.set(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), 12);
+    const parts2 = [header, bytes];
+    for (const row of rows3) parts2.push(await (await readVerified(storage, row)).arrayBuffer());
+    return new Blob(parts2, { type: "application/octet-stream" });
+  }
+  async function inspectArchive(file) {
+    if (file.size < HEADER || file.size > FILE_LIMITS.archive) throw new Error("Choose an Ayana backup up to 512 MiB.");
+    const header = new Uint8Array(await file.slice(0, HEADER).arrayBuffer());
+    if (MAGIC.some((value, index) => header[index] !== value)) throw new Error("This is not an Ayana file backup.");
+    const length = new DataView(header.buffer).getUint32(8, true);
+    if (!length || length > FILE_LIMITS.manifest || HEADER + length > file.size) throw new Error("The backup manifest is incomplete.");
+    const bytes = await file.slice(HEADER, HEADER + length).arrayBuffer();
+    const checksum = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+    if (checksum.some((value, index) => header[12 + index] !== value)) throw new Error("The backup manifest failed verification.");
+    const backup = validateBackup(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)));
+    const contents = /* @__PURE__ */ new Map();
+    let offset = HEADER + length;
+    for (const row of retainedFiles(backup.graph)) {
+      const blob = file.slice(offset, offset + row.data.size, row.data.type);
+      offset += row.data.size;
+      await verifyFile(row, blob);
+      contents.set(row.id, blob);
+      if (row.data.type.startsWith("image/")) {
+        const image = await processFile(blob, "prepare");
+        if (image.width !== row.data.width || image.height !== row.data.height || image.hash !== row.data.hash) throw new Error("An archived image disagrees with its dimensions or normalization limits.");
+      }
+    }
+    if (offset !== file.size) throw new Error("The backup is truncated or has unexpected bytes.");
+    return { backup, contents };
+  }
 
   // src/application/money.ts
   function totalMoney(rows3, settings2) {
@@ -10600,8 +11084,8 @@
   // src/application/journeys.ts
   function journeyDescendants(trips, id2) {
     const included = /* @__PURE__ */ new Set([id2]), result = [];
-    for (let size = 0; size !== included.size; ) {
-      size = included.size;
+    for (let size2 = 0; size2 !== included.size; ) {
+      size2 = included.size;
       for (const trip of trips) if (trip.parentId && included.has(trip.parentId) && !included.has(trip.id)) {
         included.add(trip.id);
         result.push(trip);
@@ -11222,8 +11706,8 @@
     for (const task of snapshot.tasks) if (task.dueAt) bump(Temporal.dateInTimeZone(new Date(task.dueAt), zone));
     for (const payable of snapshot.payables ?? []) if (!payable.paid) bump(payable.dueAt?.day ?? payable.dueDate);
     const settings2 = snapshot.moneySettings ?? { currency: snapshot.defaultCurrency ?? "INR" };
-    const total = totalMoney(snapshot.expenses, settings2), pending = totalMoney((snapshot.payables ?? []).filter((row) => !row.paid), settings2);
-    const money2 = { summary: { actual: homeDecimal(total), total, pending, payableAmount: homeDecimal(pending) } };
+    const total = totalMoney(snapshot.expenses, settings2), pending2 = totalMoney((snapshot.payables ?? []).filter((row) => !row.paid), settings2);
+    const money2 = { summary: { actual: homeDecimal(total), total, pending: pending2, payableAmount: homeDecimal(pending2) } };
     const names = new Map(snapshot.expenseCategories.map((category) => [category.id, category.name]));
     const categoryNames = new Set(snapshot.expenses.map((row) => row.categoryId ? names.get(row.categoryId) ?? "Other" : "Other"));
     const budgets = new Map(snapshot.categoryBudgets.filter((row) => !row.span && (!row.limit || row.limit.currency === settings2.currency)).map((row) => [names.get(row.categoryId) ?? "", row.amount]));
@@ -11278,13 +11762,13 @@
   function selectLeaving(snapshot, packing) {
     const things = selectThings(packing, "return"), toPack = things.pending.length + things.lost.length;
     const unpaid = (snapshot.payables ?? []).filter((payable) => !payable.paid);
-    const pending = totalMoney(unpaid, snapshot.moneySettings ?? { currency: snapshot.defaultCurrency ?? "INR" });
+    const pending2 = totalMoney(unpaid, snapshot.moneySettings ?? { currency: snapshot.defaultCurrency ?? "INR" });
     const openTasks = snapshot.tasks.filter((task) => !task.completed && !task.cancelled).length;
     return {
       toPack,
       unpaid: unpaid.length,
-      unpaidAmount: homeDecimal(pending),
-      pending,
+      unpaidAmount: homeDecimal(pending2),
+      pending: pending2,
       openTasks,
       clear: toPack === 0 && unpaid.length === 0 && openTasks === 0
     };
@@ -11301,7 +11785,7 @@
     const isDone = (entry) => rule.done.includes(entry.tripItem.state);
     const decided = packing.entries.filter((entry) => !entry.tripItem.maybe);
     const maybe = packing.entries.filter((entry) => entry.tripItem.maybe && isPending(entry));
-    const pending = decided.filter(isPending);
+    const pending2 = decided.filter(isPending);
     const done = decided.filter(isDone);
     const lost = packing.entries.filter((entry) => entry.tripItem.state === "lost");
     const aside = packing.entries.filter((entry) => entry.tripItem.state !== "lost" && !isPending(entry) && !isDone(entry));
@@ -11311,7 +11795,7 @@
       const name3 = groupOf(entry);
       groups2.set(name3, [...groups2.get(name3) ?? [], entry]);
     }
-    const total = pending.length + done.length;
+    const total = pending2.length + done.length;
     return {
       mode,
       // Groups appear in the order their first thing was written; things inside keep their order too.
@@ -11321,8 +11805,8 @@
         return { name: name3, entries, done: finished, total: counted.length, complete: counted.length > 0 && finished === counted.length };
       }),
       maybe,
-      pending,
-      toGet: mode === "pack" ? [...pending, ...maybe].filter((entry) => entry.tripItem.toGet) : [],
+      pending: pending2,
+      toGet: mode === "pack" ? [...pending2, ...maybe].filter((entry) => entry.tripItem.toGet) : [],
       done,
       aside,
       lost,
@@ -13036,7 +13520,7 @@
       const existing = await Records.require(this.journal.get(id2), "Journal entry not found.");
       if (existing.type === "final-reflection")
         throw new RememberValidationError("Edit the final reflection in its dedicated field.");
-      const { pinnedToToday, ...normalized } = this.normalizeJournal(input, await this.timeZoneForTrip(existing.tripId));
+      const { pinnedToToday, ...normalized } = this.normalizeJournal(input, await this.timeZoneForTrip(existing.tripId), existing.content === "");
       const entry = Records.patch(existing, { revision: input.revision ?? existing.revision, ...normalized, pinnedToToday: pinnedToToday || void 0, updatedAt: Records.now() });
       await this.saveJournal(entry);
       return await this.journal.get(entry.id);
@@ -13106,9 +13590,9 @@
       else
         await this.encounters.save(encounter);
     }
-    normalizeJournal(input, timeZone2) {
+    normalizeJournal(input, timeZone2, allowEmpty = false) {
       const type = oneOf(input.type, JOURNAL_TYPES, () => new RememberValidationError("Choose a valid journal entry type."));
-      const content2 = this.requiredText(input.content, 1e6, "Write something worth keeping.", "Keep the entry under 1,000,000 characters.", false);
+      const content2 = allowEmpty && !input.content?.trim() ? "" : this.requiredText(input.content, 1e6, "Write something worth keeping.", "Keep the entry under 1,000,000 characters.", false);
       const occurredAt = this.optionalDateTime(input.occurredAtLocal, timeZone2) ?? Records.now();
       const rawImportantUntil = input.importantUntil?.trim();
       let importantUntil;
@@ -13830,9 +14314,11 @@
 
   // src/application/services/backup.ts
   var BackupService = class {
-    constructor(backupRepository, codec) {
+    constructor(backupRepository, codec, files = new OpfsFileStorage()) {
       this.backupRepository = backupRepository;
       this.codec = codec;
+      this.files = files;
+      this.retained = async () => [];
     }
     summary() {
       return this.backupRepository.summary();
@@ -13851,6 +14337,7 @@
       };
     }
     encodeBackup(backup) {
+      if (retainedFiles(backup.graph).length) throw new Error("This data has files. Save a file-complete Ayana backup.");
       return this.codec.encode(backup);
     }
     parse(text2) {
@@ -13878,8 +14365,69 @@
     }
     async restoreBackup(text2) {
       const { backup, ...result } = this.inspectBackup(text2);
-      await this.backupRepository.restoreData(backup.data, backup.graph);
+      if (retainedFiles(backup.graph).length) throw new Error("This backup needs its file bytes. Choose the complete .ayana file.");
+      await withRecoveryLock(() => this.backupRepository.restoreData(backup.data, backup.graph));
       return result;
+    }
+    retainWith(read3) {
+      this.retained = read3;
+    }
+    /** Caller holds the lifetime lock during snapshot publication/restoration. */
+    async verifySnapshot(backup) {
+      for (const row of retainedFiles(backup.graph)) await readVerified(this.files, row);
+    }
+    async unavailableFiles(backup) {
+      const missing = [];
+      for (const row of retainedFiles(backup.graph)) try {
+        await readVerified(this.files, row);
+      } catch {
+        missing.push(row.id);
+      }
+      return missing;
+    }
+    async restoreSnapshot(backup) {
+      const inspected = this.inspectBackup(this.codec.encode(backup));
+      await this.verifySnapshot(inspected.backup);
+      await this.backupRepository.restoreData(inspected.backup.data, inspected.backup.graph);
+      const { backup: _backup, ...result } = inspected;
+      return result;
+    }
+    async exportFile() {
+      return withRecoveryLock(async () => {
+        const backup = await this.exportBackup();
+        if (!retainedFiles(backup.graph).length) return { filename: `ayana-backup-${backup.exportedAt.slice(0, 10)}.json`, mediaType: "application/json", content: this.encodeBackup(backup) };
+        return { filename: `ayana-backup-${backup.exportedAt.slice(0, 10)}.ayana`, mediaType: "application/octet-stream", content: await makeArchive(backup, this.files) };
+      });
+    }
+    async decodeFile(file) {
+      const prefix = await file.slice(0, 8).text();
+      if (prefix === "AYAF01\r\n") return inspectArchive(file);
+      if (file.size > 64 * 1024 ** 2) throw new Error("This JSON backup is too large.");
+      const backup = this.parse(await file.text());
+      if (retainedFiles(backup.graph).length) throw new Error("This backup is missing its file bytes.");
+      return { backup, contents: /* @__PURE__ */ new Map() };
+    }
+    async inspectFile(file) {
+      const { backup } = await this.decodeFile(file);
+      return this.inspectBackup(this.codec.encode(backup));
+    }
+    async restoreFile(file) {
+      const { backup, contents } = await this.decodeFile(file);
+      return withRecoveryLock(async () => {
+        const current2 = await this.backupRepository.exportSnapshot();
+        const retained = /* @__PURE__ */ new Map();
+        for (const snapshot of [current2.graph, ...await this.retained()]) for (const row of retainedFiles(snapshot)) {
+          const content2 = fileContent(row), previous = retained.get(row.id);
+          if (previous && previous !== content2) throw new Error("Retained snapshots disagree about a file's original bytes.");
+          retained.set(row.id, content2);
+        }
+        for (const row of retainedFiles(backup.graph)) {
+          const previous = retained.get(row.id);
+          if (previous && previous !== fileContent(row)) throw new Error("This backup reuses an existing file identity for different bytes.");
+        }
+        for (const row of retainedFiles(backup.graph)) await writeVerified(this.files, row, contents.get(row.id));
+        return this.restoreSnapshot(backup);
+      });
     }
   };
 
@@ -13902,13 +14450,9 @@
       this.checkpoints = checkpoints;
       this.settings = settings2;
       this.changes = changes;
-      this.pending = Promise.resolve();
     }
     exclusive(work) {
-      const run = () => typeof navigator !== "undefined" && navigator.locks ? navigator.locks.request(STORAGE.recoveryLock, work) : work();
-      const next = this.pending.then(run, run);
-      this.pending = next.catch(() => void 0);
-      return next;
+      return withRecoveryLock(work);
     }
     capture(now2 = /* @__PURE__ */ new Date()) {
       return this.exclusive(() => this.captureChecked(now2));
@@ -13921,23 +14465,28 @@
       this.capturedAt = mark;
       return result;
     }
-    async captureNow(now2) {
+    captureBeforeRestore(now2 = /* @__PURE__ */ new Date()) {
+      return this.exclusive(() => this.captureNow(now2, true));
+    }
+    async captureNow(now2, preserveDamagedState = false) {
       const exported = await this.backups.exportBackup();
+      const unavailableFiles = preserveDamagedState ? await this.backups.unavailableFiles(exported) : [];
+      if (!preserveDamagedState) await this.backups.verifySnapshot(exported);
       const envelope = { ...exported, graph: { ...exported.graph, events: exported.graph.events.filter(isChange) } };
       const recordCount = countRecords(envelope);
       if (recordCount === 0)
         return "empty";
-      const print = fingerprint2(JSON.stringify([envelope.data, envelope.graph]));
+      const print = fingerprint2(JSON.stringify([envelope.data, envelope.graph, ...unavailableFiles.length ? [unavailableFiles] : []]));
       const latest = await this.checkpoints.latest();
       if (latest?.payload.fingerprint === print)
         return "unchanged";
-      if (latest && now2.getTime() - Date.parse(latest.createdAt) < CHECKPOINT_MERGE_MS)
-        await this.checkpoints.delete(latest.id);
       await this.checkpoints.save({
         id: Records.createId("checkpoint"),
         createdAt: now2.toISOString(),
-        payload: { fingerprint: print, recordCount, tripCount: envelope.graph.records.filter((record) => isLive(record) && record.kind === "journey").length, envelope }
+        payload: { fingerprint: print, recordCount, tripCount: envelope.graph.records.filter((record) => isLive(record) && record.kind === "journey").length, envelope, ...unavailableFiles.length ? { unavailableFiles } : {} }
       });
+      if (!preserveDamagedState && latest && now2.getTime() - Date.parse(latest.createdAt) < CHECKPOINT_MERGE_MS)
+        await this.checkpoints.delete(latest.id);
       await this.prune();
       return "saved";
     }
@@ -13950,8 +14499,9 @@
     }
     async restoreNow(id2, now2) {
       const checkpoint = await Records.require(this.checkpoints.get(id2), "That snapshot is no longer available.");
-      await this.captureChecked(now2);
-      return this.backups.restoreBackup(this.backups.encodeBackup(checkpoint.payload.envelope));
+      await this.backups.verifySnapshot(checkpoint.payload.envelope);
+      await this.captureNow(now2, true);
+      return this.backups.restoreSnapshot(checkpoint.payload.envelope);
     }
     /** Scrub local recovery copies before forgetting the live trail; retries are harmless. */
     forgetTrail(work, owner) {
@@ -14010,6 +14560,7 @@
   }
   function summarize2(checkpoint) {
     return {
+      ...checkpoint.payload.unavailableFiles?.length ? { unavailableFiles: checkpoint.payload.unavailableFiles.length } : {},
       id: checkpoint.id,
       createdAt: checkpoint.createdAt,
       recordCount: checkpoint.payload.recordCount,
@@ -15170,7 +15721,7 @@
   }
 
   // src/presentation/hero/colour.ts
-  var hex = (value) => [1, 3, 5].map((i) => parseInt(value.slice(i, i + 2), 16));
+  var hex2 = (value) => [1, 3, 5].map((i) => parseInt(value.slice(i, i + 2), 16));
   var mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
   var smooth = (a, b, x) => {
     const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
@@ -15213,9 +15764,9 @@
   }
   function makeGrade(memory, sunAltitude) {
     const sat = memory ? 0.26 : 0.03 + 0.06 * smooth(20, 60, sunAltitude);
-    const shadow = hex(memory ? "#5e4632" : sunAltitude < -6 ? "#2c2440" : "#6a4836");
-    const light = hex(memory ? "#f1dcb8" : "#fbf2e4");
-    const sepia = hex("#c4a079");
+    const shadow = hex2(memory ? "#5e4632" : sunAltitude < -6 ? "#2c2440" : "#6a4836");
+    const light = hex2(memory ? "#f1dcb8" : "#fbf2e4");
+    const sepia = hex2("#c4a079");
     return (c) => {
       const l = lum(c), g = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
       let o = [c[0] + (g - c[0]) * sat, c[1] + (g - c[1]) * sat, c[2] + (g - c[2]) * sat];
@@ -15240,14 +15791,14 @@
     [20, "#76b0da", "#c4e1ec", "#eee9dc"],
     [45, "#68a8d8", "#bcdff0", "#e9efe8"],
     [90, "#5fa2d6", "#b8ddf0", "#e6efe9"]
-  ].map(([a, t, m, h]) => [a, hex(t), hex(m), hex(h)]);
+  ].map(([a, t, m, h]) => [a, hex2(t), hex2(m), hex2(h)]);
   function skyColours(altitude) {
     let i = SKY.findIndex((s) => s[0] >= altitude);
     if (i <= 0) i = i === 0 ? 1 : SKY.length - 1;
     const a = SKY[i - 1], b = SKY[i], t = clamp((altitude - a[0]) / (b[0] - a[0]), 0, 1);
     return { top: mix(a[1], b[1], t), mid: mix(a[2], b[2], t), hor: mix(a[3], b[3], t) };
   }
-  var MEMORY_SKY = { top: hex("#141322"), mid: hex("#2a2234"), hor: hex("#553c3c") };
+  var MEMORY_SKY = { top: hex2("#141322"), mid: hex2("#2a2234"), hor: hex2("#553c3c") };
 
   // src/presentation/hero/bodies.ts
   var vecPA = (p, q) => {
@@ -15273,8 +15824,8 @@
     const rx = Math.abs(1 - 2 * k) * R, sweep = k < 0.5 ? 0 : 1;
     const litPath = k < 2e-3 ? "" : k > 0.998 ? `M0 ${-R} A${R} ${R} 0 1 1 0 ${R} A${R} ${R} 0 1 1 0 ${-R}Z` : `M0 ${-R} A${R} ${R} 0 0 1 0 ${R} A${f1(rx)} ${R} 0 0 ${sweep} 0 ${-R}Z`;
     const low = look.low ?? 0, day2 = !!look.day;
-    const litCol = day2 ? WHITE : mix(hex("#f3f0e6"), hex("#f1c58d"), low * 0.65);
-    const darkCol = look.darkColour ?? hex("#1c233b");
+    const litCol = day2 ? WHITE : mix(hex2("#f3f0e6"), hex2("#f1c58d"), low * 0.65);
+    const darkCol = look.darkColour ?? hex2("#1c233b");
     const earth = !day2 && k < 0.45 ? (1 - k / 0.45) ** 2 * 0.55 : 0;
     const darkAlpha = look.darkAlpha ?? 1;
     const m = `matrix(${(R * west.x).toFixed(2)} ${(R * west.y).toFixed(2)} ${(R * north.x).toFixed(2)} ${(R * north.y).toFixed(2)} 0 0)`;
@@ -15290,7 +15841,7 @@
       const disc = moonDisc(id2("m"), scene.moonR, moon.lit, vecPA(moon.brightLimb, moon.parallactic), vecPA(0, moon.parallactic), vecPA(270, moon.parallactic), {
         day: day2,
         low: smooth(14, 0, moon.altitude),
-        darkColour: mix(colours.top, hex("#2a3150"), 0.6),
+        darkColour: mix(colours.top, hex2("#2a3150"), 0.6),
         darkAlpha: memory ? 1 : smooth(-4, -11, sunAlt)
       });
       out.push(`<g class="sk-moon" transform="translate(${f1(scene.moonPos.x)} ${f1(scene.moonPos.y)})" opacity="${memory ? 0.9 : day2 ? 0.62 : 1}">${halo}${disc}</g>`);
@@ -15301,7 +15852,7 @@
   function drawSun(scene) {
     if (!scene.sunVisible) return "";
     const { s, sky, still, yH, sunR, sunPos } = scene, sunAlt = sky.sun.altitude;
-    const low = smooth(12, 0, sunAlt), core = mix(hex("#fff6dc"), hex("#ffb066"), low), bloom = mix(hex("#fff4d0"), hex("#ffa060"), low);
+    const low = smooth(12, 0, sunAlt), core = mix(hex2("#fff6dc"), hex2("#ffb066"), low), bloom = mix(hex2("#fff4d0"), hex2("#ffa060"), low);
     const R = 95 * s, id2 = scene.id("sc");
     const glow = `radial-gradient(closest-side, ${rgb(bloom, 0.85)} 0%, ${rgb(bloom, 0.55)} 12%, ${rgb(bloom, 0.18)} 40%, ${rgb(bloom, 0)} 100%)`;
     const disc = `<svg class="hero__sun-core" viewBox="${f1(-sunR * 1.9)} ${f1(-sunR * 1.9)} ${f1(sunR * 3.8)} ${f1(sunR * 3.8)}" style="left:${f1(sunPos.x - sunR * 1.9)}px;top:${f1(sunPos.y - sunR * 1.9)}px;width:${f1(sunR * 3.8)}px;height:${f1(sunR * 3.8)}px" aria-hidden="true"><defs><radialGradient id="${id2}"><stop offset="0" stop-color="#fffef8"/><stop offset=".7" stop-color="${rgb(core)}"/><stop offset="1" stop-color="${rgb(core)}" stop-opacity=".85"/></radialGradient></defs><circle r="${f1(sunR * 1.9)}" fill="${rgb(bloom)}" fill-opacity=".35"/><ellipse rx="${f1(sunR)}" ry="${f1(sunR * (sunAlt < 2 ? 0.9 : 1))}" fill="url(#${id2})"/></svg>`;
@@ -15400,7 +15951,7 @@
       memory,
       colours,
       skyBright,
-      skyInk: skyBright ? hex("#16293a") : hex("#eef1ff"),
+      skyInk: skyBright ? hex2("#16293a") : hex2("#eef1ff"),
       L: memory ? 0 : smooth(-9, 10, sunAlt),
       hue,
       hueC: (l, sat = 65) => hsl(hue, sat, l),
@@ -15461,14 +16012,14 @@
     if (memories.length <= 15) {
       return { stars: memories.map((m, i) => ({ t: m.into / days, entries: [i], weight: 1, final: m.final })), grouped: false };
     }
-    const size = days > 120 ? 30 : 7;
+    const size2 = days > 120 ? 30 : 7;
     const buckets = /* @__PURE__ */ new Map();
     memories.forEach((m, i) => {
       if (m.final) return;
-      const k = Math.floor(Math.min(m.into, days - 1e-3) / size);
+      const k = Math.floor(Math.min(m.into, days - 1e-3) / size2);
       buckets.set(k, [...buckets.get(k) ?? [], i]);
     });
-    const stars = [...buckets.entries()].sort((a, b) => a[0] - b[0]).map(([k, entries]) => ({ t: Math.min(1, (k + 0.5) * size / days), entries, weight: entries.length, final: false, group: { days: size, index: k } }));
+    const stars = [...buckets.entries()].sort((a, b) => a[0] - b[0]).map(([k, entries]) => ({ t: Math.min(1, (k + 0.5) * size2 / days), entries, weight: entries.length, final: false, group: { days: size2, index: k } }));
     const finalAt = memories.findIndex((m) => m.final);
     if (finalAt >= 0) stars.push({ t: 0.985, entries: [finalAt], weight: 1, final: true });
     return { stars, grouped: true };
@@ -15478,7 +16029,7 @@
     const memories = journey2.memories ?? [];
     if (!memories.length) return { svg: "", points: [] };
     const r = seeded(scene, "memory");
-    const warm = mix(hex("#ffe9c4"), hueC(80, 60), 0.2), core = rgb(mix(warm, WHITE, 0.5)), glow = rgb(warm);
+    const warm = mix(hex2("#ffe9c4"), hueC(80, 60), 0.2), core = rgb(mix(warm, WHITE, 0.5)), glow = rgb(warm);
     const { stars, grouped } = memoryStars(memories, journey2.dayCount);
     const maxWeight = Math.max(1, ...stars.map((star) => star.weight));
     const points = stars.map((star, index) => {
@@ -15571,8 +16122,8 @@
     spring: ["#8cbc5e", [0.1, 0.28, 0.26]],
     hot: ["#e6d2a8", [0.18, 0.2, 0.16]]
   };
-  var AUTUMN = ["#c8702e", "#d99a35", "#a8432a", "#b88a2a", "#c25a2c"].map(hex);
-  var BLOSSOM = ["#f2c3d2", "#f7e3ea", "#eab0c4"].map(hex);
+  var AUTUMN = ["#c8702e", "#d99a35", "#a8432a", "#b88a2a", "#c25a2c"].map(hex2);
+  var BLOSSOM = ["#f2c3d2", "#f7e3ea", "#eab0c4"].map(hex2);
   var CANOPY = { broad: "#3f6b45", conifer: "#2f5240", palm: "#3e6a3a", acacia: "#5f6b38" };
   var ROLE_INDEX = { far: 0, mid: 1, near: 2 };
   var pick = (list2, r) => list2[Math.floor(r() * list2.length)] ?? list2[0];
@@ -15603,20 +16154,20 @@
     const uid = (name3) => id2(`${name3}${n_++}`);
     const lit = (base, ri) => {
       let col = mix(base, hueRgb, 0.06);
-      const night2 = mix(hex("#0a0f22"), col, 0.16 + moonLift);
+      const night2 = mix(hex2("#0a0f22"), col, 0.16 + moonLift);
       col = mix(night2, col, L);
-      if (warm > 0) col = mix(col, hex("#e8955a"), warm * [1, 0.8, 0.55][ri]);
+      if (warm > 0) col = mix(col, hex2("#e8955a"), warm * [1, 0.8, 0.55][ri]);
       col = mix(col, sky.hor, [0.6, 0.3, 0.05][ri] * (0.5 + 0.5 * L));
       if (memory) col = mix(col, [70, 76, 100], 0.25);
       return col;
     };
     const tinted = (ri) => {
-      let col = hex(dress[ri]);
+      let col = hex2(dress[ri]);
       const tint = season ? TINT[season] : void 0;
-      if (tint) col = mix(col, hex(tint[0]), tint[1][ri] * (season === "wet" ? f.dress === "desert" ? 0.5 : f.dress === "dry" ? 1.7 : 1 : 1));
-      if (f.terraces) col = mix(col, hex("#4f9a3e"), 0.25);
-      if (snow && ri === 2 && f.form !== "plains") col = mix(col, hex("#e9eef3"), 0.55);
-      if (snow && f.form === "plains") col = mix(col, hex("#eef2f5"), 0.7);
+      if (tint) col = mix(col, hex2(tint[0]), tint[1][ri] * (season === "wet" ? f.dress === "desert" ? 0.5 : f.dress === "dry" ? 1.7 : 1 : 1));
+      if (f.terraces) col = mix(col, hex2("#4f9a3e"), 0.25);
+      if (snow && ri === 2 && f.form !== "plains") col = mix(col, hex2("#e9eef3"), 0.55);
+      if (snow && f.form === "plains") col = mix(col, hex2("#eef2f5"), 0.7);
       return col;
     };
     const colour = (role) => lit(tinted(ROLE_INDEX[role]), ROLE_INDEX[role]);
@@ -15625,10 +16176,10 @@
     const rim = (topPath, role) => {
       let rc, ra = 0;
       if (scene.sunVisible || sunAlt > -4 && !memory) {
-        rc = hex("#ffc58a");
+        rc = hex2("#ffc58a");
         ra = smooth(30, 2, sunAlt) * 0.85;
       } else if (scene.moonVisible && !memory) {
-        rc = hex("#dfe6ff");
+        rc = hex2("#dfe6ff");
         ra = 0.35 * theSky.moon.lit;
       }
       if (!rc || ra < 0.03) return "";
@@ -15669,7 +16220,7 @@
       let fill;
       const capped = kind2 === "mountains" && role !== "near" && (snow || f.high && role === "far");
       if (capped || snow && role !== "near") {
-        const white = mix(hex("#f3f6f9"), col, 0.2 + 0.55 * (1 - L));
+        const white = mix(hex2("#f3f6f9"), col, 0.2 + 0.55 * (1 - L));
         if (capped) {
           const sid = uid(`snow${role}`);
           out.push(`<defs><linearGradient id="${sid}" gradientUnits="userSpaceOnUse" x1="0" y1="${f1(base)}" x2="0" y2="${f1(base + A)}"><stop offset="0" stop-color="${rgb(white)}"/><stop offset="${snow ? 0.42 : 0.28}" stop-color="${rgb(white)}"/><stop offset="${snow ? 0.52 : 0.38}" stop-color="${rgb(col)}"/><stop offset="1" stop-color="${rgb(mix(col, BLACK, 0.1))}"/></linearGradient></defs>`);
@@ -15689,20 +16240,20 @@
     const kind = treeKind(f);
     const tree = (k, x, y, h, role, r) => {
       const ri = role === "near" ? 2 : 1;
-      let canopy = lit(mix(tinted(ri), hex(CANOPY[k]), 0.55), ri);
-      const trunk = lit(mix(hex("#4a3a2a"), tinted(ri), 0.3), ri);
+      let canopy = lit(mix(tinted(ri), hex2(CANOPY[k]), 0.55), ri);
+      const trunk = lit(mix(hex2("#4a3a2a"), tinted(ri), 0.3), ri);
       let bare = false;
       if (k === "broad" && season === "autumn" && !memory) canopy = lit(pick(AUTUMN, r), ri);
       if (k === "broad" && season === "spring" && r() < 0.35 && !memory) canopy = lit(pick(BLOSSOM, r), ri);
       if (k === "broad" && snow) bare = true;
-      if (k === "broad" && season === "wet") canopy = lit(mix(hex(CANOPY.broad), hex("#2f7a3c"), 0.5), ri);
+      if (k === "broad" && season === "wet") canopy = lit(mix(hex2(CANOPY.broad), hex2("#2f7a3c"), 0.5), ri);
       const sway = role === "near" && !still ? ` class="sk-sway" style="--d:${((4 + r() * 3) * scene.tempo).toFixed(1)}s;--dl:${(-r() * 6).toFixed(1)}s;--a:${((0.8 + r() * 0.9) * 0.7).toFixed(2)}deg"` : "";
       const shade = lightX > x ? -1 : 1;
       let g;
       if (k === "conifer") {
         const w = h * 0.34;
         const snowcap = snow || f.dress === "cold" && (scene.month <= 3 || scene.month >= 11);
-        g = `<path d="M${f1(-w)} 0 L0 ${f1(-h * 0.62)} L${f1(w)} 0Z M${f1(-w * 0.75)} ${f1(-h * 0.36)} L0 ${f1(-h)} L${f1(w * 0.75)} ${f1(-h * 0.36)}Z" fill="${rgb(canopy)}"/><path d="M0 ${f1(-h)} L${f1(shade * w * 0.75)} ${f1(-h * 0.36)} L0 ${f1(-h * 0.36)}Z M0 ${f1(-h * 0.62)} L${f1(shade * w)} 0 L0 0Z" fill="#000" fill-opacity=".12"/>` + (snowcap ? `<path d="M${f1(-w * 0.35)} ${f1(-h * 0.7)} L0 ${f1(-h)} L${f1(w * 0.35)} ${f1(-h * 0.7)}Z" fill="${rgb(lit(hex("#f2f5f8"), ri))}"/>` : "");
+        g = `<path d="M${f1(-w)} 0 L0 ${f1(-h * 0.62)} L${f1(w)} 0Z M${f1(-w * 0.75)} ${f1(-h * 0.36)} L0 ${f1(-h)} L${f1(w * 0.75)} ${f1(-h * 0.36)}Z" fill="${rgb(canopy)}"/><path d="M0 ${f1(-h)} L${f1(shade * w * 0.75)} ${f1(-h * 0.36)} L0 ${f1(-h * 0.36)}Z M0 ${f1(-h * 0.62)} L${f1(shade * w)} 0 L0 0Z" fill="#000" fill-opacity=".12"/>` + (snowcap ? `<path d="M${f1(-w * 0.35)} ${f1(-h * 0.7)} L0 ${f1(-h)} L${f1(w * 0.35)} ${f1(-h * 0.7)}Z" fill="${rgb(lit(hex2("#f2f5f8"), ri))}"/>` : "");
       } else if (k === "palm") {
         const lean = (r() - 0.5) * h * 0.5, tx = lean, ty = -h;
         const fronds = [-150, -115, -70, -30, 10, 45].map((a) => {
@@ -15734,7 +16285,7 @@
     const boulders = (layer, count2) => {
       const r = seeded(scene, `boulders${layer.role}`), parts2 = [];
       const ri = layer.role === "near" ? 2 : 1;
-      const rock = rgb(lit(mix(hex("#b58a5f"), tinted(ri), 0.35), ri)), hi = rgb(lit(mix(hex("#e0bf91"), tinted(ri), 0.2), ri));
+      const rock = rgb(lit(mix(hex2("#b58a5f"), tinted(ri), 0.35), ri)), hi = rgb(lit(mix(hex2("#e0bf91"), tinted(ri), 0.2), ri));
       for (let c = 0; c < count2; c += 1) {
         const x = r() * W, y = heightAt(layer.pts, x) + 2 * s, k = 2 + Math.floor(r() * 3), sc = (layer.role === "near" ? 1.5 : 1) * s;
         for (let i = 0; i < k; i += 1) {
@@ -15747,8 +16298,8 @@
     };
     const fields = (layer) => {
       const r = seeded(scene, "fields"), parts2 = [];
-      const crop = season === "hot" || season === "autumn" ? lit(hex("#c9a24a"), 2) : season === "spring" || season === "wet" ? lit(hex("#6faa4c"), 2) : snow ? lit(hex("#eef2f5"), 2) : lit(mix(hex("#8fae62"), tinted(2), 0.5), 2);
-      const hedge = rgb(lit(mix(hex("#35543a"), tinted(2), 0.3), 2));
+      const crop = season === "hot" || season === "autumn" ? lit(hex2("#c9a24a"), 2) : season === "spring" || season === "wet" ? lit(hex2("#6faa4c"), 2) : snow ? lit(hex2("#eef2f5"), 2) : lit(mix(hex2("#8fae62"), tinted(2), 0.5), 2);
+      const hedge = rgb(lit(mix(hex2("#35543a"), tinted(2), 0.3), 2));
       let y = layer.base + 6 * s;
       for (let k = 0; k < 6 && y < H; k += 1) {
         const h = (5 + k * k * 2.2) * s, tilt = (r() - 0.5) * 6 * s;
@@ -15789,8 +16340,8 @@
     };
     const night = memory || sunAlt < -2;
     const windowsOn = memory ? 0.18 : 0.32 * smooth(3, -7, sunAlt);
-    const URBAN = (f.dress === "desert" ? ["#ddc9a3", "#e6d6b8", "#cdb58c", "#d8d0c0"] : f.dress === "cold" ? ["#c9ccd0", "#b3b9c0", "#d6d2c8", "#a9b0b8"] : ["#d2c9bb", "#bdb6aa", "#dacfb9", "#aaa59c", "#cbb79c"]).map(hex);
-    const ROOFS = (f.dress === "cold" ? ["#5d6670", "#6b4a3f", "#4f5860"] : f.dress === "tropical" ? ["#8c4a3a", "#9a5a42", "#6f6a62"] : ["#4b4f57", "#8c4a3a", "#5c5148"]).map(hex);
+    const URBAN = (f.dress === "desert" ? ["#ddc9a3", "#e6d6b8", "#cdb58c", "#d8d0c0"] : f.dress === "cold" ? ["#c9ccd0", "#b3b9c0", "#d6d2c8", "#a9b0b8"] : ["#d2c9bb", "#bdb6aa", "#dacfb9", "#aaa59c", "#cbb79c"]).map(hex2);
+    const ROOFS = (f.dress === "cold" ? ["#5d6670", "#6b4a3f", "#4f5860"] : f.dress === "tropical" ? ["#8c4a3a", "#9a5a42", "#6f6a62"] : ["#4b4f57", "#8c4a3a", "#5c5148"]).map(hex2);
     const urban = (ri, r) => lit(mix(pick(URBAN, r), tinted(ri), 0.12), ri);
     const building = (x, topY, w, base, col, style, r, opts = {}) => {
       if (topY >= H || base <= topY) return "";
@@ -15875,10 +16426,10 @@
       dry: ["#e6d6b8", "#d8c6a4", "#ece0c8", "#cfbd9c"],
       green: ["#dcd6cb", "#cdc5b8", "#bfb8ad", "#d4c4ab", "#c8bba8"],
       cold: ["#d3d6da", "#bec5cb", "#cdbfb0", "#aeb6bd", "#c9c3b8"]
-    }[f.dress] ?? ["#d6d0c4", "#c4bdb0"]).map(hex);
+    }[f.dress] ?? ["#d6d0c4", "#c4bdb0"]).map(hex2);
     const pitchedLow = f.dress === "cold" || f.dress === "green";
     const tanks = f.dress === "tropical" || f.dress === "dry" || f.dress === "desert";
-    const ROOF2 = (f.dress === "cold" ? ["#59636d", "#4e7366", "#6b4a3f"] : ["#4b4f57", "#8c4a3a", "#6e5a4a"]).map(hex);
+    const ROOF2 = (f.dress === "cold" ? ["#59636d", "#4e7366", "#6b4a3f"] : ["#4b4f57", "#8c4a3a", "#6e5a4a"]).map(hex2);
     const heightScale = [0.3, 0.5, 0.82, 1][SIZE] * (lowRise ? 0.42 : tall ? 1 : f.height === "mid" ? 0.8 : 0.9);
     const floorsOn = memory ? 0.2 : 0.5 * smooth(3, -7, sunAlt);
     const STEP = 3.4 * s;
@@ -15886,7 +16437,7 @@
     const glass = () => {
       if (glassId) return glassId;
       glassId = id2("glass");
-      let gTop = night ? hex("#1b2442") : mix(sky.mid, hex("#7f9bb6"), 0.45), gBot = night ? hex("#0c1122") : mix(sky.hor, hex("#3f5468"), 0.55);
+      let gTop = night ? hex2("#1b2442") : mix(sky.mid, hex2("#7f9bb6"), 0.45), gBot = night ? hex2("#0c1122") : mix(sky.hor, hex2("#3f5468"), 0.55);
       if (memory) {
         gTop = mix(gTop, [60, 66, 90], 0.4);
         gBot = mix(gBot, [30, 34, 50], 0.4);
@@ -15985,7 +16536,7 @@
       skylineRow({ from, to, baseAt, maxAt, centres, depth: "front", tag: "front" });
     };
     const baseHaze = (pts) => {
-      const hz = night ? mix(sky.hor, hex("#f2a35e"), 0.12) : mix(sky.hor, WHITE, 0.25), gid = uid("bh");
+      const hz = night ? mix(sky.hor, hex2("#f2a35e"), 0.12) : mix(sky.hor, WHITE, 0.25), gid = uid("bh");
       out.push(`<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${rgb(hz)}" stop-opacity="0"/><stop offset="1" stop-color="${rgb(hz)}" stop-opacity="${night ? 0.35 : 0.55}"/></linearGradient></defs>`);
       out.push(`<path d="${linePath(pts.map(([x, y]) => [x, y - 12 * s]))} L${[...pts].reverse().map(([x, y]) => `${f1(x)} ${f1(y + 1)}`).join(" L")}Z" fill="url(#${gid})"/>`);
     };
@@ -16001,7 +16552,7 @@
       }
       skyline(from, to, shoreY, maxAt);
       baseHaze(shore);
-      out.push(`<path d="${linePath(shore)} L${[...shore].reverse().map(([x, y]) => `${f1(x)} ${f1(y + 3 * s)}`).join(" L")}Z" fill="${rgb(lit(mix(MAT[0], hex("#54524b"), 0.65), 1))}"/>`);
+      out.push(`<path d="${linePath(shore)} L${[...shore].reverse().map(([x, y]) => `${f1(x)} ${f1(y + 3 * s)}`).join(" L")}Z" fill="${rgb(lit(mix(MAT[0], hex2("#54524b"), 0.65), 1))}"/>`);
       if (!night) out.push(`<path d="${linePath(shore.map(([x, y]) => [x, y + 3 * s]))} L${[...shore].reverse().map(([x, y]) => `${f1(x)} ${f1(y + 11 * s)}`).join(" L")}Z" fill="${rgb(mix(lit(MAT[1], 1), sky.hor, 0.3))}" fill-opacity=".2"/>`);
       else {
         const rr = seeded(scene, "reflect");
@@ -16018,7 +16569,7 @@
         const x = -4 + (W + 8) * (i / 24);
         wall.push([x, wallY(x)]);
       }
-      const stone = lit(mix(MAT[0], hex("#8b8478"), 0.45), 2), gid = id2("wall");
+      const stone = lit(mix(MAT[0], hex2("#8b8478"), 0.45), 2), gid = id2("wall");
       out.push(`<defs><linearGradient id="${gid}" gradientUnits="userSpaceOnUse" x1="0" y1="${f1(yH + 55 * s)}" x2="0" y2="${H}"><stop offset="0" stop-color="${rgb(mix(stone, WHITE, 0.08))}"/><stop offset=".08" stop-color="${rgb(stone)}"/><stop offset="1" stop-color="${rgb(mix(stone, BLACK, 0.3))}"/></linearGradient></defs>`);
       out.push(`<path d="${smoothPath(wall)} L${W + 4} ${H} L-4 ${H}Z" fill="url(#${gid})"/>`);
       const rail2 = rgb(mix(stone, BLACK, 0.4));
@@ -16044,9 +16595,9 @@
       const base = yH + 58 * s, maxH = (base - yH - 3 * s) * heightScale;
       skyline(-4, W + 4, () => base, () => maxH);
       baseHaze([[-4, base], [W + 4, base]]);
-      out.push(`<rect x="-4" y="${f1(base)}" width="${W + 8}" height="${f1(16 * s)}" fill="${rgb(lit(mix(MAT[1], hex("#4a4842"), 0.6), 1))}"/>`);
+      out.push(`<rect x="-4" y="${f1(base)}" width="${W + 8}" height="${f1(16 * s)}" fill="${rgb(lit(mix(MAT[1], hex2("#4a4842"), 0.6), 1))}"/>`);
       lightsAlong(base + 3 * s, -2, W + 2, true);
-      const nr = seeded(scene, "nearroofs"), roofCol = lit(mix(MAT[1], hex("#3e3c38"), 0.55), 2);
+      const nr = seeded(scene, "nearroofs"), roofCol = lit(mix(MAT[1], hex2("#3e3c38"), 0.55), 2);
       let x = -4, d = `M-4 ${H}`, edge2 = "";
       const tankMarks = [];
       while (x < W + 4) {
@@ -16087,8 +16638,8 @@
     const city = f.built && f.built !== "town";
     if (f.sea) {
       const seaBottom = yH + 46 * s;
-      const water = mix(sky.hor, sky.mid, 0.35), deep = mix(mix(sky.mid, hex("#0d2e40"), 0.45), hex("#06091a"), 1 - L);
-      out.push(`<defs><linearGradient id="${id2("sea")}" x1="0" y1="${yH}" x2="0" y2="${f1(seaBottom)}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${rgb(memory ? mix(sky.hor, [40, 45, 70], 0.3) : water)}"/><stop offset="1" stop-color="${rgb(memory ? hex("#121833") : deep)}"/></linearGradient></defs><rect x="0" y="${yH}" width="${W}" height="${f1(H - yH)}" fill="url(#${id2("sea")})"/>`);
+      const water = mix(sky.hor, sky.mid, 0.35), deep = mix(mix(sky.mid, hex2("#0d2e40"), 0.45), hex2("#06091a"), 1 - L);
+      out.push(`<defs><linearGradient id="${id2("sea")}" x1="0" y1="${yH}" x2="0" y2="${f1(seaBottom)}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${rgb(memory ? mix(sky.hor, [40, 45, 70], 0.3) : water)}"/><stop offset="1" stop-color="${rgb(memory ? hex2("#121833") : deep)}"/></linearGradient></defs><rect x="0" y="${yH}" width="${W}" height="${f1(H - yH)}" fill="url(#${id2("sea")})"/>`);
       const sr = seeded(scene, "swell"), swell = rgb(mix(water, WHITE, 0.35));
       for (let k = 0; k < 9; k += 1) {
         const t = (k + 1) / 10, y = yH + 3 * s + t * t * (seaBottom - yH - 6 * s), w = (30 + t * 90) * s, x = sr() * (W - w);
@@ -16105,7 +16656,7 @@
         }
       }
       if (!memory && sunAlt > 2 && s > 0.6) {
-        const dur = 260, y = yH + 14 * s, sail = rgb(lit(hex("#f4efe4"), 1)), hull = rgb(lit(hex("#3a3a40"), 1));
+        const dur = 260, y = yH + 14 * s, sail = rgb(lit(hex2("#f4efe4"), 1)), hull = rgb(lit(hex2("#3a3a40"), 1));
         out.push(`<g${still ? ` transform="translate(${f1(W * 0.3)} 0)"` : ` class="sk-drift" style="--d:${dur}s;--dl:${clockDelay(dur)}s;--from:-20px;--to:${f1(W + 20)}px"`}><path d="M0 ${f1(y)} l${f1(3 * s)} ${f1(-8 * s)} l0 ${f1(8 * s)}Z" fill="${sail}"/><path d="M${f1(-1.5 * s)} ${f1(y + 0.5 * s)} h${f1(7 * s)} l${f1(-1.2 * s)} ${f1(1.5 * s)} h${f1(-4.6 * s)}Z" fill="${hull}"/></g>`);
       }
       const left = rand() < 0.5;
@@ -16198,8 +16749,8 @@
       const rr = seeded(scene, `snow${scene.journey.today}`);
       const flakes = [];
       for (let i = 0; i < 40; i += 1) {
-        const x = rr() * W, dur = 9 + rr() * 6, size = (0.7 + rr() * 0.9) * s;
-        flakes.push(`<circle cx="${f1(x)}" cy="${f1(-4 * s)}" r="${f1(size)}" class="sk-fall" style="--d:${dur.toFixed(1)}s;--dl:${(-rr() * dur).toFixed(1)}s;--x1:${f1((rr() - 0.5) * 40 * s)}px;--y1:${f1(H + 8 * s)}px"/>`);
+        const x = rr() * W, dur = 9 + rr() * 6, size2 = (0.7 + rr() * 0.9) * s;
+        flakes.push(`<circle cx="${f1(x)}" cy="${f1(-4 * s)}" r="${f1(size2)}" class="sk-fall" style="--d:${dur.toFixed(1)}s;--dl:${(-rr() * dur).toFixed(1)}s;--x1:${f1((rr() - 0.5) * 40 * s)}px;--y1:${f1(H + 8 * s)}px"/>`);
       }
       html2.push(`<g fill="#fff" fill-opacity=".8">${flakes.join("")}</g>`);
     }
@@ -16229,12 +16780,12 @@
     out.push(`<rect width="${W}" height="${H}" fill="url(#${id2("sky")})"/>`);
     if (!memory && sunAlt > -16 && sunAlt < 25) {
       const g = Math.exp(-(((sunAlt - 1.5) / (sunAlt < 1.5 ? 6.5 : 9)) ** 2)) * 0.8;
-      const col = rgb(sunAlt < -3 ? hex("#e07a8c") : hex("#ffa36b"));
+      const col = rgb(sunAlt < -3 ? hex2("#e07a8c") : hex2("#ffa36b"));
       const gx = clamp(scene.sunPos.x, -W * 0.15, W * 1.15);
       out.push(`<defs><radialGradient id="${id2("tw")}" cx="${f1(gx)}" cy="${yH}" r="${f1(W * 0.75)}" gradientUnits="userSpaceOnUse" gradientTransform="translate(${f1(gx)} ${yH}) scale(1 .62) translate(${f1(-gx)} ${-yH})"><stop offset="0" stop-color="${col}" stop-opacity="${g.toFixed(3)}"/><stop offset=".45" stop-color="${col}" stop-opacity="${(g * 0.35).toFixed(3)}"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></radialGradient></defs><rect width="${W}" height="${yH}" fill="url(#${id2("tw")})"/>`);
     }
     const glow = cityGlow(scene);
-    if (glow && sunAlt < -4) out.push(footGlow(id2("cg"), W / 2, yH, W * 2.2, rgb(hex("#f2a35e")), glow * (memory ? 0.4 : 1) * smooth(-4, -10, sunAlt), W));
+    if (glow && sunAlt < -4) out.push(footGlow(id2("cg"), W / 2, yH, W * 2.2, rgb(hex2("#f2a35e")), glow * (memory ? 0.4 : 1) * smooth(-4, -10, sunAlt), W));
     if (journey2.phase === "before") out.push(footGlow(id2("b"), 0, yH, W, rgb(scene.hueC(62)), 0.55 * clamp(1 - (journey2.daysUntil ?? 30) / 30, 0, 1), W));
     if (journey2.phase === "return") out.push(footGlow(id2("l"), W, yH, W, rgb(scene.hueC(62)), 0.35, W));
     const v = memory ? 1 : smooth(4, 14, -sunAlt);
@@ -16246,15 +16797,15 @@
       [[70, 0.45, 0.75, 0.55], [34, 0.8, 1.1, 0.75], [12, 1.2, 1.6, 0.95]].forEach(([n, r0, r1, op], layer) => {
         const dim = (layer === 0 ? 1 - 0.6 * sky.moon.lit * scene.moonUp : 1) * (layer < 2 ? pollution : 1);
         for (let i = 0; i < n; i += 1) {
-          const x = r() * W, y = top * 0.4 + r() * (yH - top * 0.4 - 6 * s), size = (r0 + r() * (r1 - r0)) * Math.max(0.7, s);
+          const x = r() * W, y = top * 0.4 + r() * (yH - top * 0.4 - 6 * s), size2 = (r0 + r() * (r1 - r0)) * Math.max(0.7, s);
           const tint = r(), col = tint < 0.2 ? "#dfe8ff" : tint > 0.88 ? "#fff0d8" : "#fff";
           const twinkles = r() < 0.35;
           const d = (3 + r() * 6) * scene.tempo, dl = -r() * 8;
           const alpha = (op * dim).toFixed(2);
           if (scene.still || !twinkles) {
             const k = `${col}|${alpha}`;
-            still.set(k, (still.get(k) ?? "") + circleD(x, y, size));
-          } else night.push(`<circle cx="${f1(x)}" cy="${f1(y)}" r="${size.toFixed(2)}" fill="${col}" fill-opacity="${alpha}" class="sk-tw" style="--d:${d.toFixed(1)}s;--dl:${dl.toFixed(1)}s"/>`);
+            still.set(k, (still.get(k) ?? "") + circleD(x, y, size2));
+          } else night.push(`<circle cx="${f1(x)}" cy="${f1(y)}" r="${size2.toFixed(2)}" fill="${col}" fill-opacity="${alpha}" class="sk-tw" style="--d:${d.toFixed(1)}s;--dl:${dl.toFixed(1)}s"/>`);
         }
       });
       for (const [k, d] of still) {
@@ -16301,7 +16852,7 @@
       ua = 0.3;
       a *= scene.moonUp ? 0.32 : 0.2;
     }
-    const c = rgb(hex(col)), u = rgb(hex(under));
+    const c = rgb(hex2(col)), u = rgb(hex2(under));
     const defs = `<defs><radialGradient id="${id2("cp")}"><stop offset="0" stop-color="${c}" stop-opacity="${a.toFixed(3)}"/><stop offset=".55" stop-color="${c}" stop-opacity="${(a * 0.55).toFixed(3)}"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient><radialGradient id="${id2("cu")}"><stop offset="0" stop-color="${u}" stop-opacity="${(a * ua).toFixed(3)}"/><stop offset="1" stop-color="${u}" stop-opacity="0"/></radialGradient></defs>`;
     const layers = [];
     for (let i = 0; i < n; i += 1) {
@@ -16330,7 +16881,7 @@
   // src/presentation/hero/draw.ts
   var BEATS = { words: 1, bow: 1, night: 2, life: 3 };
   var LIGHT_WORDS = "#fbf8f2";
-  var DARK_WORDS = hex("#14202b");
+  var DARK_WORDS = hex2("#14202b");
   function drawHero(journey2, options) {
     const scene = buildScene(journey2, options);
     return graded(makeGrade(scene.memory, journey2.sky.sun.altitude), () => {
@@ -17213,8 +17764,8 @@
   var STARS = trusted(Array.from({ length: 18 }, (_, index) => {
     const x = index * 53 % 100;
     const y = x < 62 ? 34 + index * 29 % 24 : index * 29 % 55;
-    const size = index % 3 === 0 ? 2 : 1.2;
-    return `<i style="left:${x}%;top:${y}%;width:${size}px;height:${size}px;animation-delay:${index % 6 * 0.7}s"></i>`;
+    const size2 = index % 3 === 0 ? 2 : 1.2;
+    return `<i style="left:${x}%;top:${y}%;width:${size2}px;height:${size2}px;animation-delay:${index % 6 * 0.7}s"></i>`;
   }).join(""));
   function arcPoint(progress, width) {
     const t = Math.min(1, Math.max(0, progress)), end = width - 16, middle = width / 2;
@@ -17287,25 +17838,25 @@
   function view2() {
     return viewport ?? (viewport = { width: window.innerWidth || 390, tablet: !!window.matchMedia?.("(min-width: 760px)").matches, desktop: !!window.matchMedia?.("(min-width: 1100px)").matches });
   }
-  function baseHeight(size) {
-    if (size === "card") return 260;
+  function baseHeight(size2) {
+    if (size2 === "card") return 260;
     const { tablet, desktop } = view2();
     return desktop ? 420 : tablet ? 380 : 340;
   }
-  function heroSize(size) {
+  function heroSize(size2) {
     const { width, tablet, desktop } = view2();
     const page = desktop ? 1120 : tablet ? 1040 : 620;
     const gutter = tablet ? 24 : 18;
     const estimate = Math.round(Math.min(width, page + 2 * gutter) - 2 * gutter);
-    return { width: measured[size] ?? estimate, height: baseHeight(size) };
+    return { width: measured[size2] ?? estimate, height: baseHeight(size2) };
   }
   var looks = /* @__PURE__ */ new Map();
-  function signature(journey2, size, width, height) {
+  function signature(journey2, size2, width, height) {
     const minute = Math.floor(journey2.sky.at / 6e4);
     const journal = journey2.memories ? `${journey2.memories.length}:${journey2.memories.map((m) => m.id + m.at + (m.zone ?? "") + m.into + m.content.length).join(",")}` : "";
     const { place, land } = journey2.sky;
     const where = `${place.latitude.toFixed(3)},${place.longitude.toFixed(3)},${place.timeZone},${land.chosen ?? land.imagined ?? ""}`;
-    const parts2 = [size, journey2.trip.id, width, height, minute, journey2.phase, journey2.dayNumber ?? "", journey2.dayCount, journey2.trip.startDate, journey2.trip.endDate, document.documentElement.dataset.theme ?? "", reducedMotion(), journal, where];
+    const parts2 = [size2, journey2.trip.id, width, height, minute, journey2.phase, journey2.dayNumber ?? "", journey2.dayCount, journey2.trip.startDate, journey2.trip.endDate, document.documentElement.dataset.theme ?? "", reducedMotion(), journal, where];
     let hash = 2166136261;
     for (const ch of parts2.join("|")) {
       hash ^= ch.charCodeAt(0);
@@ -17325,10 +17876,10 @@
     const body = scene.sunVisible ? { kind: "sun", at: scene.sunPos.x / scene.W } : scene.moonVisible && scene.moonPos ? { kind: "moon", at: scene.moonPos.x / scene.W } : void 0;
     return { top: css(c.top), mid: css(c.mid), hor: css(c.hor), ink: scene.skyBright ? "#14202b" : "#fbf8f2", ...body ? { body: { ...body, at: Math.min(0.96, Math.max(0.04, body.at)) } } : {} };
   }
-  function draws(key4, journey2, size, width, height) {
-    const base = baseHeight(size);
-    const picture = drawHero(journey2, { width, height, ...height > base ? { skyHeight: Math.round(base * 0.6) } : {}, compact: size === "card", dark: document.documentElement.dataset.theme === "dark", still: reducedMotion() });
-    const look = { sig: signature(journey2, size, width, height), ink: picture.ink, ...picture.shade ? { shade: picture.shade } : {}, s: picture.scene.s, width, height, hits: picture.hits, backdrop: picture.backdrop, strip: stripOf(picture.scene) };
+  function draws(key4, journey2, size2, width, height) {
+    const base = baseHeight(size2);
+    const picture = drawHero(journey2, { width, height, ...height > base ? { skyHeight: Math.round(base * 0.6) } : {}, compact: size2 === "card", dark: document.documentElement.dataset.theme === "dark", still: reducedMotion() });
+    const look = { sig: signature(journey2, size2, width, height), ink: picture.ink, ...picture.shade ? { shade: picture.shade } : {}, s: picture.scene.s, width, height, hits: picture.hits, backdrop: picture.backdrop, strip: stripOf(picture.scene) };
     looks.set(key4, look);
     return { ...look, svg: picture.svg, scene: picture.scene };
   }
@@ -17339,16 +17890,16 @@
     kept.set(key4, { sig, scene, at });
     while (kept.size > KEEP) kept.delete(kept.keys().next().value ?? "");
   }
-  function heroLook(journey2, size) {
-    const key4 = `${size}:${journey2.trip.id}`;
+  function heroLook(journey2, size2) {
+    const key4 = `${size2}:${journey2.trip.id}`;
     const latest = freshest(journey2, key4);
     models.set(key4, latest);
-    const { width } = heroSize(size);
+    const { width } = heroSize(size2);
     const last = looks.get(key4);
-    const height = last && last.width === width ? last.height : baseHeight(size);
-    const sig = signature(latest, size, width, height);
+    const height = last && last.width === width ? last.height : baseHeight(size2);
+    const sig = signature(latest, size2, width, height);
     if (last?.sig === sig && kept.get(key4)?.sig === sig) return { ...last, journey: latest };
-    const drawn = draws(key4, latest, size, width, height);
+    const drawn = draws(key4, latest, size2, width, height);
     return { sig: drawn.sig, ink: drawn.ink, ...drawn.shade ? { shade: drawn.shade } : {}, s: drawn.s, width, height, hits: drawn.hits, backdrop: drawn.backdrop, strip: drawn.strip, svg: drawn.svg, journey: latest };
   }
   function restore(root) {
@@ -17371,13 +17922,13 @@
   function prepare(key4) {
     const journey2 = models.get(key4);
     if (!journey2) return;
-    const size = key4.startsWith("card") ? "card" : "full";
-    const { width } = heroSize(size);
+    const size2 = key4.startsWith("card") ? "card" : "full";
+    const { width } = heroSize(size2);
     const last = looks.get(key4);
-    const height = last && last.width === width ? last.height : baseHeight(size);
-    const sig = signature(journey2, size, width, height);
+    const height = last && last.width === width ? last.height : baseHeight(size2);
+    const sig = signature(journey2, size2, width, height);
     if (kept.get(key4)?.sig === sig) return;
-    const drawn = draws(key4, journey2, size, width, height);
+    const drawn = draws(key4, journey2, size2, width, height);
     const scene = document.createElement("div");
     scene.className = "hero__scene";
     scene.setAttribute("aria-hidden", "true");
@@ -17397,8 +17948,8 @@
     if (!models.has(other)) models.set(other, journey2);
     idle(() => prepare(other));
   }
-  function remember(journey2, size) {
-    models.set(`${size}:${journey2.trip.id}`, freshest(journey2, `${size}:${journey2.trip.id}`));
+  function remember(journey2, size2) {
+    models.set(`${size2}:${journey2.trip.id}`, freshest(journey2, `${size2}:${journey2.trip.id}`));
   }
   var simple = (el) => el.dataset.look === "simple";
   function now(journey2) {
@@ -17409,7 +17960,7 @@
   }
   function draw(el, fresh) {
     const key4 = el.dataset.hero ?? "";
-    const size = key4.startsWith("card") ? "card" : "full";
+    const size2 = key4.startsWith("card") ? "card" : "full";
     let journey2 = models.get(key4);
     if (!journey2) return;
     if (fresh) {
@@ -17421,13 +17972,13 @@
       delete el.dataset.stale;
       return;
     }
-    const width = Math.round(el.clientWidth) || heroSize(size).width;
-    measured[size] = width;
-    const base = baseHeight(size);
+    const width = Math.round(el.clientWidth) || heroSize(size2).width;
+    measured[size2] = width;
+    const base = baseHeight(size2);
     const words2 = el.querySelector(".hero__words");
     const height = Math.max(base, Math.ceil((words2?.offsetHeight ?? 0) + 18 + 8 + base * 0.6));
     const scene = el.querySelector(".hero__scene");
-    const drawn = draws(key4, journey2, size, width, height);
+    const drawn = draws(key4, journey2, size2, width, height);
     if (scene) {
       scene.removeAttribute("data-morph-skip");
       scene.innerHTML = drawn.svg;
@@ -17666,8 +18217,8 @@
     const key4 = el.dataset.hero ?? "", journey2 = models.get(key4);
     if (!journey2) return;
     adopted.set(el, el.querySelector(".hero__scene")?.dataset.sig ?? "");
-    const size = key4.startsWith("card") ? "card" : "full";
-    scenes.set(el, buildScene(journey2, { width: Number(el.dataset.w), height: el.clientHeight || baseHeight(size), compact: size === "card", still: reducedMotion() }));
+    const size2 = key4.startsWith("card") ? "card" : "full";
+    scenes.set(el, buildScene(journey2, { width: Number(el.dataset.w), height: el.clientHeight || baseHeight(size2), compact: size2 === "card", still: reducedMotion() }));
     schedule(el);
   }
 
@@ -19141,6 +19692,167 @@
     }, 2500);
   }
 
+  // src/presentation/views/files-sheet.ts
+  var size = (bytes) => bytes < 1024 ** 2 ? `${Math.ceil(bytes / 1024)} KiB` : `${(bytes / 1024 ** 2).toFixed(1)} MiB`;
+  var accept = "image/jpeg,image/png,image/webp,image/avif,image/gif,application/pdf,audio/mpeg,audio/wav,audio/ogg,audio/flac,audio/mp4,audio/webm,.m4a,.opus";
+  async function openFiles(context2, owner, title = "Files") {
+    const service = context2.deps.files;
+    let rows3 = await service.list(owner), busy = false, closed = false;
+    const abort = new AbortController(), urls = /* @__PURE__ */ new Map();
+    const body = (error = "") => html`<div class="form" data-files>
+        <p class="muted">Photos, PDFs and audio${owner ? ` for ${title}` : ". New files wait in the inbox"}.</p>
+        ${service.available() ? html`<label class="btn btn--primary">${busy ? "Keeping file…" : "Add a file"}<input class="visually-hidden" type="file" accept="${accept}" data-add-file ${busy ? "disabled" : ""}></label>
+        <p class="muted small">Images up to 12 MiB. PDFs and audio up to 64 MiB.</p>` : html`<p class="notice">To keep files, open Ayana from localhost or its website, with browser storage enabled.</p>`}
+        <p class="form__error" role="alert">${error}</p>
+        ${rows3.length ? html`<ul class="cards-list">${rows3.map((row) => html`<li><button class="person-row" type="button" data-act="open-file" data-id="${row.id}">
+            ${urls.has(row.id) ? html`<img class="file-thumbnail" src="${urls.get(row.id)}" alt="">` : ""}
+            <span class="person-row__text"><strong>${row.data.name}</strong><small>${row.data.type.startsWith("audio/") ? "Audio" : row.data.type === "application/pdf" ? "PDF" : "Image"} · ${size(row.data.size)}</small></span></button></li>`)}</ul>` : html`<p class="muted">Nothing attached yet.</p>`}
+        <button class="btn btn--quiet" type="button" data-act="tidy-files" ${busy ? "disabled" : ""}>Clean unused file storage</button>
+    </div>`;
+    const refresh2 = async () => {
+      rows3 = await service.list(owner);
+      if (!closed) sheet.update(body());
+    };
+    const sheet = openSheet({
+      title,
+      body: body(),
+      onClose: () => {
+        closed = true;
+        abort.abort();
+        for (const url of urls.values()) URL.revokeObjectURL(url);
+      },
+      onAction: async (action) => {
+        if (busy) return false;
+        try {
+          if (action.dataset.act === "open-file") {
+            const row = rows3.find((row2) => row2.id === action.dataset.id);
+            if (row) await previewFile(context2, row, refresh2);
+          }
+          if (action.dataset.act === "tidy-files") {
+            const result = await service.sweep();
+            toast(result.removed ? `Removed ${result.removed} unused files` : "File storage is tidy");
+          }
+        } catch (error) {
+          if (!closed) sheet.update(body(errorMessage(error)));
+        }
+        return false;
+      }
+    });
+    sheet.element.addEventListener("change", (event) => {
+      const input = event.target;
+      if (!(input instanceof HTMLInputElement) || !input.hasAttribute("data-add-file") || !input.files?.[0] || busy) return;
+      const file = input.files[0];
+      busy = true;
+      sheet.update(body());
+      void service.add(file, file.name, owner, abort.signal).then(async (result) => {
+        context2.changed();
+        busy = false;
+        await refresh2();
+        if (!closed) toast("File kept", result.undo ? { label: "Undo", run: async () => {
+          await service.undo(result.undo);
+          context2.changed();
+          await refresh2();
+        } } : void 0, "good");
+      }).catch((error) => {
+        busy = false;
+        if (!closed) sheet.update(body(errorMessage(error)));
+      });
+    });
+    for (const row of rows3.filter((row2) => row2.data.type.startsWith("image/")).slice(0, 24)) {
+      if (closed) break;
+      try {
+        const blob = await service.thumbnail(row.id);
+        if (blob && !closed) urls.set(row.id, URL.createObjectURL(blob));
+      } catch {
+      }
+    }
+    if (!closed && !busy) sheet.update(body());
+  }
+  async function previewFile(context2, row, refresh2) {
+    let url, failure = "";
+    const targets = await context2.deps.files.targets();
+    const canMakeNote = !row.owner || targets.some((target) => target.id === row.owner && target.kind === "journey");
+    try {
+      url = URL.createObjectURL((await context2.deps.files.open(row.id)).blob);
+    } catch (error) {
+      failure = errorMessage(error);
+    }
+    const sheet = openSheet({
+      title: row.data.name,
+      body: html`<div class="form">
+        ${failure ? html`<p class="notice" role="alert">${failure}</p>` : row.data.type.startsWith("image/") ? html`<img class="file-preview" src="${url}" alt="${row.data.name}">` : row.data.type.startsWith("audio/") ? html`<audio class="file-preview" src="${url}" controls preload="metadata" aria-label="${row.data.name}"></audio><p class="muted small" data-audio-status>If this browser cannot play it, download it to use another player.</p>` : html`<a class="btn btn--primary" href="${url}" target="_blank" rel="noopener">Open PDF</a><p class="muted small">Opens with your browser's PDF viewer.</p>`}
+        <button class="btn btn--quiet" type="button" data-act="download-file" ${failure ? "disabled" : ""}>Download</button>
+        <button class="btn btn--quiet" type="button" data-act="file-details">Name & what it shows</button>
+        ${canMakeNote ? html`<button class="btn btn--quiet" type="button" data-act="file-note">Keep as a note</button>` : ""}
+        <button class="btn btn--quiet btn--danger-text" type="button" data-act="remove-file">Remove file</button>
+    </div>`,
+      onClose: () => {
+        const audio = sheet.element.querySelector("audio");
+        audio?.pause();
+        if (url) URL.revokeObjectURL(url);
+      },
+      onAction: async (action) => {
+        try {
+          if (action.dataset.act === "download-file") {
+            const { blob } = await context2.deps.files.open(row.id);
+            await context2.deps.backupDestination.write({ filename: row.data.name, mediaType: row.data.type, content: blob });
+          }
+          if (action.dataset.act === "file-details") {
+            const shows = await context2.deps.files.showing(row.id);
+            openSheet({ title: "File details", body: html`<form class="form"><label class="field"><span class="field__label">Name</span><input name="name" maxlength="160" value="${row.data.name}" required></label>
+                        <label class="field"><span class="field__label">What it shows (optional)</span><select name="shows" multiple size="6">${targets.filter((target) => target.id !== row.id).map((target) => html`<option value="${target.id}" ${shows.some((id2) => id2 === target.id) ? "selected" : ""}>${target.name} · ${target.kind}</option>`)}</select></label>
+                        <p class="form__error" role="alert"></p><button class="btn btn--primary" type="submit">Save details</button></form>`, onSubmit: async (form2, details) => {
+              try {
+                const selected = form2.querySelector("[name=shows]");
+                await context2.deps.files.describe(row.id, row.revision, formValue(form2, "name"), [...selected.selectedOptions].map((option) => option.value));
+                context2.changed();
+                await refresh2();
+                sheet.close();
+                return true;
+              } catch (error) {
+                details.element.querySelector("[role=alert]").textContent = errorMessage(error);
+                return false;
+              }
+            } });
+          }
+          if (action.dataset.act === "file-note") {
+            const undo = await context2.deps.files.makeNote(row.id, row.revision);
+            context2.changed();
+            await refresh2();
+            toast("Kept as a note", undo ? { label: "Undo", run: async () => {
+              await context2.deps.files.undo(undo);
+              context2.changed();
+              await refresh2();
+            } } : void 0);
+            return true;
+          }
+          if (action.dataset.act === "remove-file" && await confirmSheet("Remove this file?", "It leaves this record. Undo and retained snapshots can still recover it.", "Remove", true)) {
+            const undo = await context2.deps.files.remove(row.id, row.revision);
+            context2.changed();
+            await refresh2();
+            toast("File removed", undo ? { label: "Undo", run: async () => {
+              await context2.deps.files.undo(undo);
+              context2.changed();
+              await refresh2();
+            } } : void 0);
+            return true;
+          }
+        } catch (error) {
+          toast(errorMessage(error), void 0, "bad");
+        }
+        return false;
+      }
+    });
+    sheet.element.querySelector("audio")?.addEventListener("error", () => {
+      const status = sheet.element.querySelector("[data-audio-status]");
+      if (status) status.textContent = "This browser cannot play this audio. Download it to use another player.";
+    });
+  }
+  async function openFile(context2, id2, refresh2) {
+    const row = (await context2.deps.files.list()).find((row2) => row2.id === id2);
+    if (row) await previewFile(context2, row, refresh2);
+  }
+
   // src/presentation/views/identity-sheet.ts
   async function openIdentitySheet(context2, id2, changed2) {
     const row = await context2.deps.identities.get(id2);
@@ -19408,6 +20120,7 @@
             ${entry.itineraryCount ? html`<p class="muted small">Linked to ${plural2(entry.itineraryCount, "plan")}.</p>` : ""}
             ${document2.reusable === false ? html`<button class="btn btn--quiet" type="button" data-act="make-reusable">Keep for other journeys</button>` : ""}
             <p class="form__error" role="alert">${message}</p>
+            <button class="btn btn--quiet" type="button" data-act="files">Photos, PDFs & audio</button>
             <div class="sheet__actions">
                 <button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>
                 <button class="btn btn--primary" type="submit">Save</button>
@@ -19434,6 +20147,10 @@
           }
         },
         onAction: async (action, sheet) => {
+          if (action.dataset.act === "files") {
+            await openFiles(this.context, document2.id, document2.title);
+            return false;
+          }
           if (action.dataset.act === "make-reusable") {
             try {
               await this.context.deps.documents.makeReusable(document2.id);
@@ -19456,7 +20173,7 @@
             }
             return false;
           }
-          if (action.dataset.act !== "delete" || !await confirmSheet(`Delete ${document2.title}?`, "It will be removed from your documents.", "Delete", true)) return false;
+          if (action.dataset.act !== "delete" || !await confirmSheet(`Delete ${document2.title}?`, "It and its attached files will be removed from your documents.", "Delete", true)) return false;
           try {
             await this.context.deps.documents.delete(document2.id);
             this.context.changed();
@@ -19643,12 +20360,12 @@
       if (decisions.length) context2.changed();
       onClose();
     };
-    let pending = Promise.resolve();
+    let pending2 = Promise.resolve();
     const sequence2 = (work) => {
-      pending = pending.then(work).catch((error) => {
+      pending2 = pending2.then(work).catch((error) => {
         toast(errorMessage(error), void 0, "bad");
       });
-      return pending;
+      return pending2;
     };
     dialog.addEventListener("click", (event) => {
       const action = closestAction(event);
@@ -19778,6 +20495,7 @@
             </details>
             <p class="form__error" role="alert">${message}</p>
             <div class="sheet__actions">
+                ${existing ? html`<button class="btn btn--quiet" type="button" data-act="files">Photos, PDFs & audio</button>` : ""}
                 ${existing ? html`<button class="btn btn--quiet" type="button" data-act="forget-trail">Forget this journey's trail</button>` : ""}
                 ${existing ? html`<button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete journey</button>` : ""}
                 <button class="btn btn--primary" type="submit">${existing ? "Save" : "Start this journey"}</button>
@@ -19824,6 +20542,10 @@
         }
       },
       async onAction(action) {
+        if (action.dataset.act === "files" && existing) {
+          await openFiles(context2, existing.id, existing.name);
+          return false;
+        }
         if (action.dataset.act === "forget-trail" && existing) {
           if (await confirmSheet("Forget this journey's trail?", "Its saved positions and local snapshot copies will be removed. Downloaded backups keep their copies.", "Forget", true)) {
             await context2.deps.whereabouts.forgetPositions(existing.id);
@@ -19834,7 +20556,7 @@
           return false;
         }
         if (action.dataset.act !== "delete" || !existing) return false;
-        const sure = await confirmSheet("Delete this journey?", `${existing.name} and everything planned in it will be removed. Your things stay in your library.`, "Delete", true);
+        const sure = await confirmSheet("Delete this journey?", `${existing.name} and everything planned in it, including attached files, will be removed. Your things stay in your library.`, "Delete", true);
         if (!sure) return false;
         await context2.deps.trips.delete(existing.id);
         context2.changed();
@@ -20257,7 +20979,7 @@
       const type = TYPES.find((candidate) => candidate.type === entry.type)?.label ?? "Entry";
       return html`<button class="memory ${entry.pinnedToToday ? "is-pinned" : ""}" type="button" data-act="edit" data-id="${entry.id}" data-key="${entry.id}">
             <span class="memory__meta">${type}${withDay ? ` · ${dayName(local.slice(0, 10), today)}` : ""}${entry.pinnedToToday ? html` · ${icon("sparkle", "icon icon--xs")} in view` : ""}</span>
-            <span class="memory__text">${entry.content}</span>
+            <span class="memory__text">${entry.content || "Attached file"}</span>
         </button>`;
     }
     reflection(entry) {
@@ -20313,7 +21035,7 @@
       const zone = this.trip?.timeZone;
       let type = entry.type === "final-reflection" ? "journal" : entry.type;
       const body = (message = "") => html`<form class="form">
-            <textarea class="composer__edit" name="content" rows="6" maxlength="1000000" required>${entry.content}</textarea>
+            <textarea class="composer__edit" name="content" rows="6" maxlength="1000000" ${entry.content ? "required" : ""}>${entry.content}</textarea>
             <fieldset class="choices"><legend class="field__label">Kind</legend>
                 ${TYPES.map((option) => html`<button class="chip ${type === option.type ? "is-on" : ""}" type="button" data-act="type" data-type="${option.type}">${option.label}</button>`)}
             </fieldset>
@@ -20321,6 +21043,7 @@
             <label class="toggle"><input type="checkbox" name="pinned" ${entry.pinnedToToday ? "checked" : ""}><span>Keep in view on the journey and home</span></label>
             <label class="field"><span class="field__label">Until (optional)</span><input type="date" name="until" value="${entry.importantUntil ?? ""}"></label>
             <p class="form__error" role="alert">${message}</p>
+            <button class="btn btn--quiet" type="button" data-act="files">Photos, PDFs & audio</button>
             <div class="sheet__actions">
                 <button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>
                 <button class="btn btn--primary" type="submit">Save</button>
@@ -20347,6 +21070,10 @@
           }
         },
         onAction: async (action, sheet) => {
+          if (action.dataset.act === "files") {
+            await openFiles(this.context, entry.id, "Entry");
+            return false;
+          }
           if (action.dataset.act === "type") {
             type = action.dataset.type;
             const text2 = sheet.element.querySelector("textarea")?.value;
@@ -20356,7 +21083,7 @@
             return false;
           }
           if (action.dataset.act !== "delete") return false;
-          if (!await confirmSheet("Delete this entry?", "It will be removed from the journal.", "Delete", true)) return false;
+          if (!await confirmSheet("Delete this entry?", "It and its attached files will be removed from the journal.", "Delete", true)) return false;
           await this.context.deps.remember.deleteJournalEntry(entry.id);
           this.context.changed();
           await this.refresh();
@@ -21376,6 +22103,7 @@
                     <p>${item.content}</p>
                     <small>${ago(item.createdAt)}</small>
                     <div class="inbox__actions">
+                        ${item.kind === "file" ? html`<button class="btn btn--quiet btn--small" type="button" data-act="open-file" data-id="${item.id}">Open file</button>` : ""}
                         <button class="btn btn--soft btn--small" type="button" data-act="sort" data-id="${item.id}">Move to…</button>
                         <button class="icon-btn icon-btn--sm" type="button" data-act="delete" data-id="${item.id}" aria-label="Delete">${icon("trash")}</button>
                     </div>
@@ -21402,7 +22130,7 @@
       const body = (message = "") => html`<form class="form">
             <label class="field"><span class="field__label">Note</span><textarea name="content" rows="2" maxlength="1000000" ${destination2 === "keep" ? "readonly" : "required"}>${content2}</textarea></label>
             <fieldset class="choices"><legend class="field__label">What is it</legend>
-                ${DESTINATIONS.map((option) => html`<button class="chip ${destination2 === option.value ? "is-on" : ""}" type="button" data-act="dest" data-value="${option.value}">${option.label}</button>`)}
+                ${DESTINATIONS.filter((option) => item?.kind !== "file" || option.value === "keep").map((option) => html`<button class="chip ${destination2 === option.value ? "is-on" : ""}" type="button" data-act="dest" data-value="${option.value}">${option.label}</button>`)}
             </fieldset>
             ${destination2 === "document" ? html`<fieldset class="choices choices--scroll"><legend class="field__label">Keep it for</legend>
                 <button class="chip ${documentTrip ? "" : "is-on"}" type="button" data-act="doc-trip" data-value="">Every journey</button>
@@ -21492,6 +22220,10 @@
       const item = this.catalog?.items.find((candidate) => candidate.id === action?.dataset.id);
       if (!action || !item) return;
       try {
+        if (action.dataset.act === "open-file") {
+          await openFile(this.context, item.id, () => this.refresh());
+          return;
+        }
         if (action.dataset.act === "delete") {
           await this.context.deps.inbox.delete(item.id);
           toast("Deleted", { label: "Undo", run: async () => {
@@ -21697,13 +22429,13 @@
                 ${status.suggestExport ? html`<p class="notice">Save a backup file somewhere safe (a cloud drive or email to yourself), so clearing this browser can't erase your journeys.</p>` : ""}
                 <div class="card__actions">
                     <button class="btn btn--primary" type="button" data-act="export">${icon("download")} Save backup file</button>
-                    <label class="btn btn--quiet">${icon("upload")} Restore from file<input class="visually-hidden" type="file" accept="application/json,.json" data-restore-file></label>
+                    <label class="btn btn--quiet">${icon("upload")} Restore from file<input class="visually-hidden" type="file" accept="application/json,.json,.ayana,application/octet-stream" data-restore-file></label>
                 </div>
                 <p class="muted small">A backup file also moves Ayana to another browser or device: save it here, restore it there.</p>
                 ${this.snapshots.length ? html`<details class="fold">
                     <summary>Snapshots <span class="fold__count">${this.snapshots.length}</span></summary>
                     <ul class="snapshots" role="list">${this.snapshots.map((snapshot) => html`<li data-key="${snapshot.id}">
-                        <span><strong>${ago(snapshot.createdAt)}</strong><small>${plural2(snapshot.tripCount, "journey")} · ${plural2(snapshot.recordCount, "record")}</small></span>
+                        <span><strong>${ago(snapshot.createdAt)}${snapshot.unavailableFiles ? ` · ${snapshot.unavailableFiles} files unavailable when saved` : ""}</strong><small>${plural2(snapshot.tripCount, "journey")} · ${plural2(snapshot.recordCount, "record")}</small></span>
                         <button class="btn btn--quiet btn--small" type="button" data-act="restore-snapshot" data-id="${snapshot.id}">Restore</button>
                     </li>`)}</ul>
                 </details>` : ""}
@@ -21712,6 +22444,7 @@
             <nav class="card card--list" aria-label="Libraries">
                 <a class="list-link" href="#/things">${icon("bag")}<span>Your things</span>${icon("arrow", "icon icon--sm")}</a>
                 <a class="list-link" href="#/people">${icon("pin")}<span>People</span>${icon("arrow", "icon icon--sm")}</a>
+                <button class="btn btn--quiet" type="button" data-act="files">Photos, PDFs & audio</button>
                 <a class="list-link" href="#/documents">${icon("passport")}<span>Documents</span>${icon("arrow", "icon icon--sm")}</a>
                 <a class="list-link" href="#/inbox">${icon("inbox")}<span>Inbox</span>${icon("arrow", "icon icon--sm")}</a>
                 <a class="list-link" href="#/journeys">${icon("route")}<span>All journeys</span>${icon("arrow", "icon icon--sm")}</a>
@@ -21735,8 +22468,7 @@
       const file = input.files[0];
       input.value = "";
       try {
-        const text2 = await file.text();
-        const inspected = this.context.deps.backup.inspectBackup(text2);
+        const inspected = await this.context.deps.backup.inspectFile(file);
         const sure = await confirmSheet(
           "Replace everything here?",
           `This backup holds ${plural2(inspected.tripCount, "journey")} and ${plural2(inspected.recordCount, "record")}. It will replace what's in this browser. A snapshot of the current data is kept first, so you can go back.`,
@@ -21744,8 +22476,8 @@
           true
         );
         if (!sure) return;
-        await this.context.deps.safety.capture();
-        await this.context.deps.backup.restoreBackup(text2);
+        await this.context.deps.safety.captureBeforeRestore();
+        await this.context.deps.backup.restoreFile(file);
         kernel.setThemePreference(inspected.themePreference);
         toast("Restored", void 0, "good");
         await this.refresh();
@@ -21878,13 +22610,11 @@
             kernel.setThemePreference(action.dataset.theme);
             this.paint();
             return;
+          case "files":
+            await openFiles(this.context);
+            return;
           case "export": {
-            const backup = await deps.backup.exportBackup();
-            await deps.backupDestination.write({
-              filename: `ayana-backup-${backup.exportedAt.slice(0, 10)}.json`,
-              mediaType: "application/json",
-              content: deps.backup.encodeBackup(backup)
-            });
+            await deps.backupDestination.write(await deps.backup.exportFile());
             await deps.safety.markExported();
             toast("Backup saved to your downloads", void 0, "good");
             await this.refresh();
@@ -21893,7 +22623,7 @@
           case "restore-snapshot": {
             const snapshot = this.snapshots.find((candidate) => candidate.id === action.dataset.id);
             if (!snapshot) return;
-            const sure = await confirmSheet("Go back to this snapshot?", `Your data will return to how it was ${ago(snapshot.createdAt)}. Today's state is kept as a snapshot too.`, "Go back", true);
+            const sure = await confirmSheet("Go back to this snapshot?", `Your data will return to how it was ${ago(snapshot.createdAt)}${snapshot.unavailableFiles ? ` · ${snapshot.unavailableFiles} files unavailable when saved` : ""}. Today's state is kept as a snapshot too.`, "Go back", true);
             if (!sure) return;
             await deps.safety.restore(snapshot.id);
             toast("Restored", void 0, "good");
@@ -22417,12 +23147,12 @@
       context2.changed();
       await onChange();
     };
-    let pending = Promise.resolve();
+    let pending2 = Promise.resolve();
     openSheet({
       title: entry.item.name,
       body: body(),
       onAction(action, sheet) {
-        return pending = pending.then(async () => {
+        return pending2 = pending2.then(async () => {
           const repaint = (message = "") => {
             const typed = [...sheet.element.querySelectorAll("input[name]:not([type=checkbox]), select[name]")].map((input) => [input.name, input.value]);
             const checked = [...sheet.element.querySelectorAll("input[name=intent]:checked")].map((input) => input.value);
@@ -22508,7 +23238,7 @@
       },
       async onSubmit(form2, sheet) {
         const patch2 = { bag: formValue(form2, "bag"), location: formValue(form2, "location"), notes: formValue(form2, "notes"), placeId: formValue(form2, "placeId"), personId: formValue(form2, "personId"), intentIds: [...form2.querySelectorAll("input[name=intent]:checked")].map((input) => input.value) };
-        await pending;
+        await pending2;
         try {
           await save(patch2);
           return true;
@@ -24002,6 +24732,7 @@
       });
       void this.deps.storage.check();
       window.setTimeout(() => this.whenIdle(() => this.deps.safety.capture()), 1500);
+      window.setTimeout(() => this.whenIdle(() => this.deps.files.sweep()), 3e4);
       window.addEventListener("pagehide", () => {
         void this.deps.safety.capture().catch(() => void 0);
       });
@@ -24251,7 +24982,7 @@
   };
 
   // src/bootstrap.ts
-  function composeServices(database = new AppDatabase(), drafting = false, grouping2 = new ThingGrouping()) {
+  function composeServices(database = new AppDatabase(), drafting = false, grouping2 = new ThingGrouping(), fileStorage = new OpfsFileStorage()) {
     const intentService = new IntentService(database);
     const tripRepository = new TripRepository(database);
     const tripAggregateRepository = new TripAggregateRepository(database);
@@ -24327,8 +25058,9 @@
     const itemLibraryService = new ItemLibraryService(itemRepository, tripItemRepository, grouping2);
     const settingsService = new SettingsService(appSettingsRepository);
     const backupService = new BackupService(
-      new BackupRepository(database),
-      new JsonBackupCodec()
+      new BackupRepository(database, fileStorage),
+      new JsonBackupCodec(),
+      fileStorage
     );
     const storageStatusService = new StorageStatusService(
       new StorageInfoRepository(database),
@@ -24340,9 +25072,12 @@
       tripService,
       inboxDestinations
     );
+    const checkpoints = new IndexedDbCheckpointRepository();
+    const retainedSnapshots = async () => (await checkpoints.list()).map((entry) => entry.payload.envelope.graph);
+    backupService.retainWith(retainedSnapshots);
     const backupSafety = new SafetyNetService(
       backupService,
-      new IndexedDbCheckpointRepository(),
+      checkpoints,
       appSettingsRepository,
       () => database.generation
     );
@@ -24412,6 +25147,7 @@
     return {
       database,
       identities: new IdentityService(database),
+      files: new FileService(database, fileStorage, retainedSnapshots),
       intents: intentService,
       journeys: journeyService,
       capture: captureService,

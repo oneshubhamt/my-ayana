@@ -1,4 +1,6 @@
 import { observationEvent, readingEvidence, type ReadingEvidence } from "../domain/graph/observations";
+import { retainedFiles, fileContent } from "../domain/graph/files";
+import { verifiedPublication, type VerifiedFile } from "./files";
 import { retainObservations } from "./observations-model";
 import { projectCorrections, ObservationRepository } from "./observations";
 import { checkMomentIdentity } from "../domain/graph/moments";
@@ -191,7 +193,7 @@ export class GraphRepository {
     async setSetting(key: SettingKey, value: string): Promise<void> {
         await this.write((snapshot, context) => planCheckedGraphAction(snapshot, { settings: [{ key, value, expected: snapshot.settings.find((item) => item.key === key)?.revision ?? null }] }, context));
     }
-    async commit(action: unknown): Promise<ActionResult> {
+    async commit(action: unknown, file?: VerifiedFile): Promise<ActionResult> {
         // Detach before the lock wait so callers cannot mutate an in-flight command.
         const detached = detachGraphAction(action);
         const fields = object(detached, ["expect", "put", "remove", "putLinks", "removeLinks", "transitions", "retypes", "settings", "redirects"]);
@@ -200,7 +202,7 @@ export class GraphRepository {
             if (draft["kind"] === "moment") await checkMomentIdentity({ id: draft["id"], data: draft["data"] });
             if (draft["kind"] === "trail") await checkTrailIdentity({ id: recordId(draft["id"]), owner: recordId(draft["owner"]), data: draft["data"] });
         }
-        return this.write((snapshot, context) => planCheckedGraphAction(snapshot, detached, context));
+        return this.write((snapshot, context) => planCheckedGraphAction(snapshot, detached, context), undefined, undefined, file);
     }
     undo(eventId: UUID): Promise<ActionResult> {
         let observation: ReadingEvidence | undefined;
@@ -210,7 +212,7 @@ export class GraphRepository {
             return planGraphUndo(snapshot, eventId, context);
         }, () => [], () => observation);
     }
-    private async write(plan: (snapshot: CheckedGraphSnapshot, context: ActionContext, rows: Readonly<Record<string, readonly unknown[]>>) => ActionResult, features: () => readonly AtomicWrite[] = () => [], observed: () => ReadingEvidence | undefined = () => undefined): Promise<ActionResult> {
+    private async write(plan: (snapshot: CheckedGraphSnapshot, context: ActionContext, rows: Readonly<Record<string, readonly unknown[]>>) => ActionResult, features: () => readonly AtomicWrite[] = () => [], observed: () => ReadingEvidence | undefined = () => undefined, file?: VerifiedFile): Promise<ActionResult> {
         const id = uuid7(), freshDevice = uuid7();
         let observationChanged = false;
         return withGraphLock(async () => {
@@ -220,6 +222,14 @@ export class GraphRepository {
                 const now = Date.now(), stamp = tickClock(local.device, now, local.clock, latestStamp(before));
                 const context: ActionContext = { id, stamp, at: recordedInstant({ milliseconds: now, zone: Intl.DateTimeFormat().resolvedOptions().timeZone }), actor: { source: "user", device: local.device } };
                 let next = plan(before, context, rows);
+                const introduced = next.event?.records.filter((delta) => isLive(delta.after) && delta.after.kind === "file" && (!delta.before || !isLive(delta.before))) ?? [];
+                if (introduced.length) {
+                    const retained = new Map(retainedFiles(before).map((row) => [row.id, row]));
+                    for (const delta of introduced) if (isLive(delta.after) && delta.after.kind === "file") {
+                        const previous = retained.get(delta.after.id);
+                        if (!(previous && fileContent(previous) === fileContent(delta.after)) && !verifiedPublication(file, delta.after)) throw new ContractError("File bytes must be written and verified before their record is published.");
+                    }
+                }
                 const writes = features();
                 validateLibraryReferences(featureResult(rows, writes), next.snapshot, before);
                 for (const write of writes) {

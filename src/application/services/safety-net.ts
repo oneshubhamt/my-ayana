@@ -1,4 +1,4 @@
-import { STORAGE } from "../../domain/storage";
+import { withRecoveryLock } from "../../data/recovery-lock";
 import { unpackTrail } from "../../domain/graph/trail";
 import type { AppSettingsRepository, BackupEnvelope } from "../../data";
 import type { Checkpoint, CheckpointRepository, ISOInstant } from "../../domain";
@@ -8,6 +8,7 @@ import type { BackupRestoreResult } from "./models";
 import { isLive, isChange } from "../../domain/graph/persistence";
 
 export interface CheckpointPayload {
+    readonly unavailableFiles?: readonly string[];
     readonly fingerprint: string;
     readonly recordCount: number;
     readonly tripCount: number;
@@ -15,6 +16,7 @@ export interface CheckpointPayload {
 }
 
 export interface CheckpointSummary {
+    readonly unavailableFiles?: number;
     readonly id: string;
     readonly createdAt: string;
     readonly recordCount: number;
@@ -65,11 +67,7 @@ export class SafetyNetService {
 
     private capturedAt: number | undefined;
 
-    private pending: Promise<unknown> = Promise.resolve();
-    private exclusive<T>(work: () => Promise<T>): Promise<T> {
-        const run = () => typeof navigator !== "undefined" && navigator.locks ? navigator.locks.request(STORAGE.recoveryLock, work) : work();
-        const next = this.pending.then(run, run); this.pending = next.catch(() => undefined); return next;
-    }
+    private exclusive<T>(work: () => Promise<T>): Promise<T> { return withRecoveryLock(work); }
     capture(now: Date = new Date()): Promise<CaptureResult> { return this.exclusive(() => this.captureChecked(now)); }
     private async captureChecked(now: Date): Promise<CaptureResult> {
         const mark = this.changes?.();
@@ -80,24 +78,27 @@ export class SafetyNetService {
         return result;
     }
 
-    private async captureNow(now: Date): Promise<CaptureResult> {
+    captureBeforeRestore(now: Date = new Date()): Promise<CaptureResult> { return this.exclusive(() => this.captureNow(now, true)); }
+    private async captureNow(now: Date, preserveDamagedState = false): Promise<CaptureResult> {
         const exported = await this.backups.exportBackup();
+        const unavailableFiles = preserveDamagedState ? await this.backups.unavailableFiles(exported) : [];
+        if (!preserveDamagedState) await this.backups.verifySnapshot(exported);
         // Automatic recovery never becomes a second archive of private reading evidence.
         const envelope = { ...exported, graph: { ...exported.graph, events: exported.graph.events.filter(isChange) } };
         const recordCount = countRecords(envelope);
         if (recordCount === 0)
             return "empty";
-        const print = fingerprint(JSON.stringify([envelope.data, envelope.graph]));
+        const print = fingerprint(JSON.stringify([envelope.data, envelope.graph, ...(unavailableFiles.length ? [unavailableFiles] : [])]));
         const latest = await this.checkpoints.latest();
         if (latest?.payload.fingerprint === print)
             return "unchanged";
-        if (latest && now.getTime() - Date.parse(latest.createdAt) < CHECKPOINT_MERGE_MS)
-            await this.checkpoints.delete(latest.id);
         await this.checkpoints.save({
             id: Records.createId("checkpoint"),
             createdAt: now.toISOString(),
-            payload: { fingerprint: print, recordCount, tripCount: envelope.graph.records.filter((record) => isLive(record) && record.kind === "journey").length, envelope },
+            payload: { fingerprint: print, recordCount, tripCount: envelope.graph.records.filter((record) => isLive(record) && record.kind === "journey").length, envelope, ...(unavailableFiles.length ? { unavailableFiles } : {}) },
         });
+        if (!preserveDamagedState && latest && now.getTime() - Date.parse(latest.createdAt) < CHECKPOINT_MERGE_MS)
+            await this.checkpoints.delete(latest.id);
         await this.prune();
         return "saved";
     }
@@ -112,8 +113,9 @@ export class SafetyNetService {
     }
     private async restoreNow(id: string, now: Date): Promise<BackupRestoreResult> {
         const checkpoint = await Records.require(this.checkpoints.get(id), "That snapshot is no longer available.");
-        await this.captureChecked(now);
-        return this.backups.restoreBackup(this.backups.encodeBackup(checkpoint.payload.envelope));
+        await this.backups.verifySnapshot(checkpoint.payload.envelope);
+        await this.captureNow(now, true);
+        return this.backups.restoreSnapshot(checkpoint.payload.envelope);
     }
 
     /** Scrub local recovery copies before forgetting the live trail; retries are harmless. */
@@ -179,6 +181,7 @@ function countRecords(envelope: BackupEnvelope): number {
 
 function summarize(checkpoint: Checkpoint<CheckpointPayload>): CheckpointSummary {
     return {
+        ...(checkpoint.payload.unavailableFiles?.length ? { unavailableFiles: checkpoint.payload.unavailableFiles.length } : {}),
         id: checkpoint.id,
         createdAt: checkpoint.createdAt,
         recordCount: checkpoint.payload.recordCount,

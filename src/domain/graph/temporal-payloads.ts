@@ -111,8 +111,9 @@ export function writingSessions(value: unknown): readonly WritingSession[] {
 }
 export function noteData(value: unknown) {
     const fields = object(value, ["type", "text", "pinned", "importantUntil", "sessions"]);
+    if (typeof fields["text"] !== "string" || fields["text"].length > 1_000_000 || fields["text"].length > 0 && !fields["text"].trim()) throw new ContractError("Invalid note text.");
     return Object.freeze({ type: member(fields["type"], ["journal", "note", "decision", "reflection", "final-reflection"], "note type"),
-        text: text(fields["text"], "note text", 1_000_000), pinned: boolean(fields["pinned"]),
+        text: fields["text"].trim(), pinned: boolean(fields["pinned"]),
         ...optional("importantUntil", fields["importantUntil"], day), sessions: writingSessions(fields["sessions"]) });
 }
 

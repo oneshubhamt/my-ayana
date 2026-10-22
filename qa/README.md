@@ -45,6 +45,7 @@
 | `grouping.test.mjs` | Things grouped for you, against `reference/groups.json` (ours) and `reference/groups-heldout.json` (written blind): the starter groups, far more right than the keyword table, rarely wrong without asking; your groups first; neighbours; switched off. Runs of things cut into things; guesses checked and unsorted things sorted; the + bar one line |
 | `perf/reader.mjs` | The + bar's reader, a keystroke at a time, with 1,000 and 10,000 records |
 | `learn.mjs` | Not a test: fits the reader's cost table to the labelled lines (5-fold cross-validated) and calibrates it; `--write` ships it to `src/application/lattice/learned.ts` |
+| `files.test.mjs` / `browser/files.mjs` | Verified byte publication, fault/cancellation rollback, immutable file identities, retained-history cleanup, complete archives and damaged-state repair; actual OPFS, image worker, audio playback and file-only journal notes on localhost |
 | `coverage.mjs` | Coverage of the rules, per source file, with a ratchet floor |
 | `support/` | `app.mjs` (the app over in-memory IndexedDB), `indexeddb.mjs`, `property.mjs` (laws), `browser.mjs` (driving Chromium), `seed.mjs` (journeys to start from) |
 

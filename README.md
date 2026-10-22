@@ -7,9 +7,13 @@ Ayana is a calm, local-first travel companion. It began as a way never to forget
 1. Download or clone this repository.
 2. Open `index.html` in a browser with native Temporal support (tested with Chromium 154).
 
-There is no server, account, install or build step, and it works offline. Everything stays in this browser on this device (IndexedDB); nothing is uploaded. Ayana keeps quiet snapshots as you go, and a backup file (Settings) keeps your data safe and moves it to another browser or device.
+There is no server, account, install or build step, and it works offline. Everything stays in this browser on this device (IndexedDB, with file bytes in OPFS); nothing is uploaded. Ayana keeps quiet snapshots as you go, and a backup file (Settings) keeps your data safe and moves it to another browser or device.
 
 Location readings form a private trail while Ayana is visible and a dated journey is under way; the sky uses its last point. Settings can forget all trails, and a journey's editor can forget just its own. Forgetting also clears local recovery snapshots; previously downloaded backup files still contain what was exported. Drawing the trail on a map comes later.
+
+Photos, PDFs and audio can be attached from a document, journal entry or journey editor, or kept from Settings to sort later. A loose or journey file can become a note of its own. Images can be up to 12 MiB; PDFs and audio up to 64 MiB. Files need Ayana served from localhost or its website with browser storage enabled; opening `index.html` directly still works for ordinary records. Images have previews, PDFs open in the browser viewer, and audio uses the browser’s player. Downloads remain available when a codec cannot play.
+
+Settings saves a complete `.ayana` backup when files or their undo history are present, including verified bytes (up to 512 MiB per archive). Data without files uses JSON. Local snapshots protect referenced bytes against cleanup but cannot protect against the browser clearing all storage; keep a downloaded backup. Removing a file preserves recovery through undo history and retained snapshots.
 
 Backups carry your choices too: theme, sky, moon names, default currency, shortcut, reader, grouping and learning from corrections. Location permission and dismissed hints stay with the device.
 
@@ -92,15 +96,15 @@ Requires Node.js 26+ (the graph's temporal contracts use native Temporal).
 
 ~~~bash
 npm ci
-npm run build   # strict TypeScript check, then app.js
+npm run build   # strict TypeScript check, then app.js and file-worker.js
 npm test        # unit and integration tests, in seconds
 npm run qa      # all of it, as CI runs it: coverage, the app in Chromium, performance
 npm run qa:reader  # how the + bar's readers read every labelled line
 ~~~
 
-For managed Chromium environments that block direct-file navigation, `AYANA_QA_HTTP=1 npm run qa` serves the same app on an ephemeral localhost port. The default continues to test opening `index.html` directly.
+For managed Chromium environments that block direct-file navigation, `AYANA_QA_HTTP=1 npm run qa` serves the same app on an ephemeral localhost port. The default continues to test opening `index.html` directly; attachment browser scenarios always start their own localhost server.
 
-The source is TypeScript under `src/`; `app.js` is generated from it and checked in so `index.html` opens without a build. Never edit `app.js` by hand; CI checks it matches the source. `meaning.js` holds the word meanings the + bar's reader loads when it is first used; it is built from open GloVe vectors by `scripts/meaning.mjs` (see its header) and checked in too.
+The source is TypeScript under `src/`; `app.js` and the short-lived attachment worker `file-worker.js` are generated from it and checked in so `index.html` opens without a build. Never edit `app.js` by hand; CI checks it matches the source. `meaning.js` holds the word meanings the + bar's reader loads when it is first used; it is built from open GloVe vectors by `scripts/meaning.mjs` (see its header) and checked in too.
 
 - [ARCHITECTURE.md](ARCHITECTURE.md) — how Ayana is built: the model, its rules, the layers, persistence, and the engineering contract.
 - [qa/README.md](qa/README.md) — how it is tested: principles, layout, and where a new test goes.

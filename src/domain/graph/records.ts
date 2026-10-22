@@ -38,8 +38,13 @@ interface Envelope {
 export type RecordOf<K extends RecordKind> = Envelope & { readonly kind: K; readonly data: RecordData<K> };
 export type GraphRecord = { [K in RecordKind]: RecordOf<K> }[RecordKind];
 
+// Only our detached, deeply frozen outputs carry this proof. Raw objects, including
+// caller-frozen objects, are always decoded; topology is still checked on every graph.
+const decodedRecords = new WeakSet<object>();
+
 /** Decode one persisted record. Relationships require recordGraph's whole-snapshot check. */
 export function graphRecord(value: unknown): GraphRecord {
+    if (value !== null && typeof value === "object" && decodedRecords.has(value)) return value as GraphRecord;
     const fields = object(value, ["schema", "version", "id", "kind", "owner", "createdAt", "stamp", "revision", "provenance", "inbox", "data"]);
     const kind = member(fields["kind"], KINDS, "record kind");
     if (!Object.prototype.hasOwnProperty.call(RECORD_CODECS, kind)) throw new ContractError(`The ${kind} record codec is not implemented yet.`);
@@ -58,8 +63,10 @@ export function graphRecord(value: unknown): GraphRecord {
     if (supported === "budget" && !owner.owner && !("span" in data)) throw new ContractError("A budget outside a journey needs a span.");
     // The selected codec and discriminant share the same registry key. This assertion keeps
     // their correlation, which TS otherwise widens to the product of every key and payload.
-    return Object.freeze({ schema: GRAPH_SCHEMA_VERSION, version: codec.version, id, kind: supported, ...owner,
+    const record = Object.freeze({ schema: GRAPH_SCHEMA_VERSION, version: codec.version, id, kind: supported, ...owner,
         createdAt, stamp, revision: causal, provenance: provenance(fields["provenance"]), inbox: boolean(fields["inbox"]), data }) as GraphRecord;
+    decodedRecords.add(record);
+    return record;
 }
 
 function graphNode(record: GraphRecord): GraphNode {

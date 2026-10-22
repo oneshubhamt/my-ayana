@@ -1,4 +1,6 @@
 import { isChange } from "../domain/graph/persistence";
+import { retainedFiles } from "../domain/graph/files";
+import { OpfsFileStorage, readVerified, type FileStorage } from "./files";
 import { storedRecord } from "./graph-layout";
 import { currency } from "../domain/graph/values";
 import { checkMomentIdentity } from "../domain/graph/moments";
@@ -23,7 +25,7 @@ import { GRAPH_STORES, GRAPH_STORE_NAMES } from "./graph-layout";
 import { installation, latestStamp, snapshotFromRows, snapshotTransaction, withGraphLock } from "./graph-store";
 
 export const BACKUP_FORMAT = "ayana.backup";
-export const BACKUP_FORMAT_VERSION = 7;
+export const BACKUP_FORMAT_VERSION = 8;
 
 export const BackupContract = Object.freeze({
   format: BACKUP_FORMAT,
@@ -232,7 +234,7 @@ function validateRecord(
   }
 }
 
-function validateBackup(value: unknown): BackupEnvelope {
+export function validateBackup(value: unknown): BackupEnvelope {
   if (!isObject(value)) {
     throw new BackupValidationError("Backup must be a JSON object.");
   }
@@ -331,7 +333,7 @@ function validateBackup(value: unknown): BackupEnvelope {
 }
 
 export class BackupRepository {
-  constructor(private readonly database: AppDatabase) {}
+  constructor(private readonly database: AppDatabase, private readonly files: FileStorage = new OpfsFileStorage()) {}
 
 
   async exportData(): Promise<UserData> {
@@ -363,6 +365,7 @@ export class BackupRepository {
     graph: GraphSnapshot,
   ): Promise<void> {
     const checked = graphSnapshot(graph), device = uuid7();
+    for (const row of retainedFiles(checked)) await readVerified(this.files, row);
     validateLibraryReferences(data, checked);
     await Promise.all(checked.records.filter(isLive).map((record) => record.kind === "trail" ? checkTrailIdentity(record) : record.kind === "moment" ? checkMomentIdentity(record) : Promise.resolve()));
     await withGraphLock(async () => {

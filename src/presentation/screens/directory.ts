@@ -1,3 +1,4 @@
+import { openFiles } from "../views/files-sheet";
 import { openIdentitySheet } from "../views/identity-sheet";
 import { guessDocumentKind, splitDetail, type DocumentCatalogEntry, type PeopleCatalogEntry } from "../../application";
 import type { DocumentId, DocumentKind, PersonId } from "../../domain";
@@ -195,6 +196,7 @@ export class DocumentsScreen implements Screen {
             ${entry.itineraryCount ? html`<p class="muted small">Linked to ${plural(entry.itineraryCount, "plan")}.</p>` : ""}
             ${document.reusable === false ? html`<button class="btn btn--quiet" type="button" data-act="make-reusable">Keep for other journeys</button>` : ""}
             <p class="form__error" role="alert">${message}</p>
+            <button class="btn btn--quiet" type="button" data-act="files">Photos, PDFs & audio</button>
             <div class="sheet__actions">
                 <button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>
                 <button class="btn btn--primary" type="submit">Save</button>
@@ -219,6 +221,7 @@ export class DocumentsScreen implements Screen {
                 }
             },
             onAction: async (action, sheet) => {
+                if (action.dataset.act === "files") { await openFiles(this.context, document.id, document.title); return false; }
                 if (action.dataset.act === "make-reusable") {
                     try {
                         await this.context.deps.documents.makeReusable(document.id);
@@ -239,7 +242,7 @@ export class DocumentsScreen implements Screen {
                     }
                     return false;
                 }
-                if (action.dataset.act !== "delete" || !(await confirmSheet(`Delete ${document.title}?`, "It will be removed from your documents.", "Delete", true))) return false;
+                if (action.dataset.act !== "delete" || !(await confirmSheet(`Delete ${document.title}?`, "It and its attached files will be removed from your documents.", "Delete", true))) return false;
                 try {
                     await this.context.deps.documents.delete(document.id as DocumentId);
                     this.context.changed();

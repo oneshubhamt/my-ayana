@@ -93,7 +93,7 @@ export class RememberService {
         const existing = await Records.require(this.journal.get(id), "Journal entry not found.");
         if (existing.type === "final-reflection")
             throw new RememberValidationError("Edit the final reflection in its dedicated field.");
-        const { pinnedToToday, ...normalized } = this.normalizeJournal(input, await this.timeZoneForTrip(existing.tripId));
+        const { pinnedToToday, ...normalized } = this.normalizeJournal(input, await this.timeZoneForTrip(existing.tripId), existing.content === "");
         const entry = Records.patch(existing, { revision: input.revision ?? existing.revision, ...normalized, pinnedToToday: pinnedToToday || undefined, updatedAt: Records.now() });
         await this.saveJournal(entry);
         return (await this.journal.get(entry.id))!;
@@ -162,11 +162,11 @@ export class RememberService {
         else
             await this.encounters.save(encounter);
     }
-    private normalizeJournal(input: JournalInput, timeZone: string): {
+    private normalizeJournal(input: JournalInput, timeZone: string, allowEmpty = false): {
         type: RegularJournalType; content: string; occurredAt: ISOInstant; pinnedToToday: boolean; importantUntil: ISODate | undefined;
     } {
         const type = oneOf(input.type, JOURNAL_TYPES, () => new RememberValidationError("Choose a valid journal entry type."));
-        const content = this.requiredText(input.content, 1_000_000, "Write something worth keeping.", "Keep the entry under 1,000,000 characters.", false);
+        const content = allowEmpty && !input.content?.trim() ? "" : this.requiredText(input.content, 1_000_000, "Write something worth keeping.", "Keep the entry under 1,000,000 characters.", false);
         const occurredAt = this.optionalDateTime(input.occurredAtLocal, timeZone) ?? Records.now();
         const rawImportantUntil = input.importantUntil?.trim();
         let importantUntil: ISODate | undefined;

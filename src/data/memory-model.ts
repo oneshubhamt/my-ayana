@@ -17,7 +17,7 @@ export function projectMemory(snapshot: Pick<GraphSnapshot, "records" | "links">
     const journalEntries: JournalEntry[] = [], placeVisits: PlaceVisit[] = [], inboxItems: InboxItem[] = [];
     for (const row of records) {
         const base = { revision: row.revision, createdAt: iso(row.createdAt.milliseconds), updatedAt: iso(row.stamp.wall) };
-        if (row.inbox) inboxItems.push({ ...base, id: as(row.id), content: row.kind === "note" ? row.data.text : "name" in row.data && row.data.name ? row.data.name : row.kind,
+        if (row.inbox) inboxItems.push({ ...base, id: as(row.id), content: row.kind === "note" ? row.data.text || "Attached file" : "name" in row.data && row.data.name ? row.data.name : row.kind,
             kind: row.kind, ...optional("owner", row.owner) });
         if (!row.owner) continue;
         if (row.kind === "note") journalEntries.push({ ...base, id: as(row.id), tripId: as(row.owner), type: row.data.type, content: row.data.text,
