@@ -1,3 +1,4 @@
+import type { EverydayService } from "../application/services/everyday";
 import type { FileService } from "../application/services/files";
 import type { IdentityService } from "../application/services/identities";
 import type {
@@ -44,6 +45,7 @@ export interface AppDependencies {
     readonly grouping: ThingGrouping;
     readonly money: MoneyService;
     readonly intents: IntentService;
+    readonly everyday: EverydayService;
     readonly itinerary: ItineraryService;
     readonly tasks: TaskService;
     readonly preparation: PreparationService;

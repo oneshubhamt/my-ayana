@@ -1625,3 +1625,30 @@ kbd {
 /* Attachments borrow the sheet's paper and spacing; media stays within the page. */
 .file-thumbnail { width: 3rem; height: 3rem; object-fit: cover; border-radius: var(--radius-sm); }
 .file-preview { display: block; max-width: 100%; max-height: 60vh; margin-inline: auto; }
+
+/* Everyday and still side-trip pictures. Only the main hero participates in live sky motion. */
+.everyday { display: grid; gap: 20px; }
+.everyday__add { display: flex; align-items: center; gap: 8px; margin-block: 12px; }
+.everyday__add input { flex: 1; min-width: 0; }
+.everyday .moment__body { grid-template-columns: 1fr; }
+.everyday .moment__body small { color: var(--ink-3); font-weight: 400; }
+.everyday .ledger__amount { max-width: 45%; text-align: right; overflow-wrap: anywhere; }
+.home-focus { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: start; }
+.side-trip-squares { display: flex; width: 168px; flex-direction: row-reverse; flex-wrap: wrap; justify-content: flex-start; gap: 8px; }
+.side-trip-squares:has(> :only-child) { width: 80px; }
+#chapter-side-trips { column-span: all; }
+.side-trip-thumb { position: relative; display: block; flex: none; border-radius: 16px; }
+.side-trip__picture { display: block; position: relative; width: 80px; height: 80px; flex: none; overflow: hidden; border-radius: 16px; }
+.side-trip__canvas { display: block; position: absolute; width: 160px; height: 160px; transform: scale(.5); transform-origin: top left; }
+.side-trip__canvas .hero__layer[data-at] { display: block; }
+.side-trip__canvas *, .side-trip__canvas *::before, .side-trip__canvas *::after { animation: none !important; transition: none !important; will-change: auto; }
+.side-trip__name { display: none; position: absolute; z-index: 5; right: 0; bottom: 100%; width: max-content; max-width: 200px; padding: 6px 10px; border-radius: 10px; color: var(--ink); background: var(--paper); box-shadow: 0 2px 12px var(--line-strong); font-size: .8rem; overflow-wrap: anywhere; }
+.side-trip-thumb:is(:hover, :focus-visible, .is-named) .side-trip__name { display: block; }
+.side-trip-strips { display: grid; gap: 12px; margin-top: 16px; }
+.side-trip-strip { display: flex; align-items: center; gap: 16px; border-radius: 16px; }
+.side-trip-strip > span:last-child { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.side-trip-strip small { color: var(--ink-3); }
+@media (max-width: 600px) {
+  .home-focus { display: block; }
+  .side-trip-squares, .side-trip-squares:has(> :only-child) { width: auto; position: relative; margin: -20px 12px 16px; }
+}

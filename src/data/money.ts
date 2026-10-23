@@ -19,6 +19,7 @@ export interface MoneyLinks {
 /** Money edits, related library names and history share a single checked graph action. */
 export class MoneyRepository {
     constructor(private readonly database: AppDatabase) {}
+    defaultCurrency() { return this.database.graph.getSetting("defaultCurrency"); }
     async catalog(tripId: TripId) {
         const graph = await this.database.graph.moneyDirectory(), views = projectLibrary(graph);
         const moneySettings = views.tripMoneySettings.find((row) => row.tripId === tripId), trip = views.trips.find((row) => row.id === tripId);

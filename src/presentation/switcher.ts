@@ -10,7 +10,7 @@ const SLOP = 10;
 const TIP = STORAGE.local.shortcutTip;
 
 /**
- * Hold the shortcut to switch it. Holding raises the three choices above it; slide onto one
+ * Hold the shortcut to switch it. Holding raises the choices above it; slide onto one
  * and let go to switch, or let go where you are and tap one. A tap still just opens it.
  * With a keyboard, the up or down arrow opens the choices.
  */

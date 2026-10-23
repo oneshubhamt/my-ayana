@@ -144,227 +144,12 @@
     }
   });
 
-  // src/domain/storage.ts
-  var STORAGE = Object.freeze({
-    database: "ayana",
-    checkpoints: "ayana-checkpoints",
-    checkpointStore: "checkpoints",
-    graph: Object.freeze({ records: "records", links: "links", settings: "settings", events: "events" }),
-    installation: "@installation",
-    writeLock: "ayana.graph.write",
-    trailLock: "ayana.trail.recorder",
-    recoveryLock: "ayana.recovery",
-    channel: "ayana.database",
-    healthPrefix: "foundation-health:",
-    local: Object.freeze({
-      theme: "ayana.theme",
-      lastExport: "ayana.backup.lastExportedAt",
-      tip: "ayana.tip.",
-      shortcutTip: "ayana.tip.shortcut",
-      starsTip: "ayana.tip.stars",
-      holdHint: "ayana.hint.hold",
-      location: "ayana.location",
-      locationAsked: "ayana.location.asked"
-    }),
-    session: Object.freeze({ chapter: "ayana.focus-chapter", group: "ayana.focus-group", guide: "ayana.focus-guide" }),
-    files: Object.freeze({ originals: "files", thumbnails: "thumbnails", atlas: "atlas" })
-  });
-  var LEGACY_STORES = Object.freeze({
-    trips: "trips",
-    inboxItems: "inboxItems",
-    corrections: "corrections",
-    workItems: "workItems",
-    habits: "habits",
-    habitCheckIns: "habitCheckIns",
-    items: "items",
-    tripItems: "tripItems",
-    people: "people",
-    encounters: "encounters",
-    itineraryEvents: "itineraryEvents",
-    documents: "documents",
-    journalEntries: "journalEntries",
-    places: "places",
-    placeVisits: "placeVisits",
-    tripMoneySettings: "tripMoneySettings",
-    tripWhereabouts: "tripWhereabouts",
-    expenseCategories: "expenseCategories",
-    categoryBudgets: "categoryBudgets",
-    expenses: "expenses",
-    payables: "payables",
-    appMeta: "appMeta"
-  });
-
-  // src/data/files.ts
+  // src/domain/graph/temporal-payloads.ts
   init_identity();
-
-  // src/data/file-hash.js
-  var K = new Uint32Array([1116352408, 1899447441, 3049323471, 3921009573, 961987163, 1508970993, 2453635748, 2870763221, 3624381080, 310598401, 607225278, 1426881987, 1925078388, 2162078206, 2614888103, 3248222580, 3835390401, 4022224774, 264347078, 604807628, 770255983, 1249150122, 1555081692, 1996064986, 2554220882, 2821834349, 2952996808, 3210313671, 3336571891, 3584528711, 113926993, 338241895, 666307205, 773529912, 1294757372, 1396182291, 1695183700, 1986661051, 2177026350, 2456956037, 2730485921, 2820302411, 3259730800, 3345764771, 3516065817, 3600352804, 4094571909, 275423344, 430227734, 506948616, 659060556, 883997877, 958139571, 1322822218, 1537002063, 1747873779, 1955562222, 2024104815, 2227730452, 2361852424, 2428436474, 2756734187, 3204031479, 3329325298]);
-  var K32 = new Int32Array(K);
-  var Sha256 = class {
-    constructor() {
-      this.state = new Uint32Array([1779033703, 3144134277, 1013904242, 2773480762, 1359893119, 2600822924, 528734635, 1541459225]);
-      this.block = new Uint8Array(64);
-      this.words = new Int32Array(64);
-      this.length = 0;
-      this.used = 0;
-      this.finished = false;
-    }
-    compress(bytes, offset = 0) {
-      const w = this.words, s = this.state;
-      for (let i = 0; i < 16; i++) {
-        const j = offset + (i << 2);
-        w[i] = bytes[j] << 24 | bytes[j + 1] << 16 | bytes[j + 2] << 8 | bytes[j + 3];
-      }
-      for (let i = 16; i < 64; i++) {
-        const x = w[i - 15], y = w[i - 2];
-        w[i] = ((y >>> 17 | y << 15) ^ (y >>> 19 | y << 13) ^ y >>> 10) + w[i - 7] + ((x >>> 7 | x << 25) ^ (x >>> 18 | x << 14) ^ x >>> 3) + w[i - 16] | 0;
-      }
-      let a = s[0] | 0, b = s[1] | 0, c = s[2] | 0, d = s[3] | 0, e = s[4] | 0, f = s[5] | 0, g = s[6] | 0, h = s[7] | 0;
-      for (let i = 0; i < 64; i++) {
-        const t1 = h + ((e >>> 6 | e << 26) ^ (e >>> 11 | e << 21) ^ (e >>> 25 | e << 7)) + (e & f ^ ~e & g) + K32[i] + w[i] | 0;
-        const t2 = ((a >>> 2 | a << 30) ^ (a >>> 13 | a << 19) ^ (a >>> 22 | a << 10)) + (a & b ^ a & c ^ b & c) | 0;
-        h = g;
-        g = f;
-        f = e;
-        e = d + t1 | 0;
-        d = c;
-        c = b;
-        b = a;
-        a = t1 + t2 | 0;
-      }
-      s[0] += a;
-      s[1] += b;
-      s[2] += c;
-      s[3] += d;
-      s[4] += e;
-      s[5] += f;
-      s[6] += g;
-      s[7] += h;
-    }
-    update(bytes) {
-      if (this.finished) throw new Error("Hash already finished.");
-      this.length += bytes.length;
-      let offset = 0;
-      if (this.used) {
-        const n = Math.min(64 - this.used, bytes.length);
-        this.block.set(bytes.subarray(0, n), this.used);
-        this.used += n;
-        offset = n;
-        if (this.used === 64) {
-          this.compress(this.block);
-          this.used = 0;
-        }
-      }
-      for (; offset + 64 <= bytes.length; offset += 64) this.compress(bytes, offset);
-      if (offset < bytes.length) {
-        this.block.set(bytes.subarray(offset), 0);
-        this.used = bytes.length - offset;
-      }
-      return this;
-    }
-    hex() {
-      if (this.finished) throw new Error("Hash already finished.");
-      this.finished = true;
-      const b = this.block;
-      b[this.used++] = 128;
-      if (this.used > 56) {
-        b.fill(0, this.used);
-        this.compress(b);
-        this.used = 0;
-      }
-      b.fill(0, this.used, 56);
-      const view3 = new DataView(b.buffer);
-      view3.setUint32(56, Math.floor(this.length / 536870912));
-      view3.setUint32(60, this.length * 8 >>> 0);
-      this.compress(b);
-      return Array.from(this.state, (v) => v.toString(16).padStart(8, "0")).join("");
-    }
-  };
-  var NATIVE_DIGEST_MAX_BYTES = 32 * 1048576;
-  var hex = (buffer) => Array.from(new Uint8Array(buffer), (v) => v.toString(16).padStart(2, "0")).join("");
-  async function hashBlob(blob, progress = () => {
-  }) {
-    if (blob.size <= NATIVE_DIGEST_MAX_BYTES && globalThis.crypto?.subtle) {
-      const digest = hex(await crypto.subtle.digest("SHA-256", await blob.arrayBuffer()));
-      progress({ loaded: blob.size, total: blob.size, phase: "verifying" });
-      return digest;
-    }
-    const hash = new Sha256();
-    for (let offset = 0; offset < blob.size; offset += 1048576) {
-      hash.update(new Uint8Array(await blob.slice(offset, offset + 1048576).arrayBuffer()));
-      progress({ loaded: Math.min(offset + 1048576, blob.size), total: blob.size, phase: "verifying" });
-    }
-    return hash.hex();
-  }
-
-  // src/data/file-types.ts
   init_codec();
 
-  // src/domain/graph/files.ts
+  // src/domain/graph/recurrence.ts
   init_codec();
-
-  // src/domain/graph/observations.ts
-  init_codec();
-
-  // src/domain/graph/clocks.ts
-  init_codec();
-  init_identity();
-  var MAX_CLOCK_COUNTER = 4294967295;
-  function changeStamp(value) {
-    const fields = object(value, ["wall", "counter", "device"]);
-    const counter = integer(fields["counter"], "clock counter");
-    if (counter > MAX_CLOCK_COUNTER) throw new ContractError("Clock counter is out of range.");
-    return Object.freeze({ wall: clockWall(fields["wall"]), counter, device: deviceId(fields["device"]) });
-  }
-  function compareStamps(left, right) {
-    const a = changeStamp(left), b = changeStamp(right);
-    return a.wall !== b.wall ? a.wall < b.wall ? -1 : 1 : a.counter !== b.counter ? a.counter < b.counter ? -1 : 1 : a.device < b.device ? -1 : a.device > b.device ? 1 : 0;
-  }
-  function tickClock(device, now2, previous, received) {
-    const actor = deviceId(device), physical = clockWall(now2);
-    const local = previous === void 0 ? void 0 : changeStamp(previous);
-    const remote = received === void 0 ? void 0 : changeStamp(received);
-    if (local && local.device !== actor) throw new ContractError("The local clock belongs to a different device.");
-    let wall = Math.max(physical, local?.wall ?? 0, remote?.wall ?? 0);
-    const counters = [local, remote].filter((stamp) => stamp?.wall === wall).map((stamp) => stamp.counter);
-    let counter = counters.length ? Math.max(...counters) + 1 : 0;
-    if (counter > MAX_CLOCK_COUNTER) {
-      wall += 1;
-      counter = 0;
-    }
-    return changeStamp({ wall, counter, device: actor });
-  }
-  var MAX_REVISION_DEVICES = 256;
-  function revision(value) {
-    const entries = list(value, (raw) => {
-      const fields = object(raw, ["device", "sequence"]);
-      return Object.freeze({ device: deviceId(fields["device"]), sequence: integer(fields["sequence"], "revision sequence", 1) });
-    }, MAX_REVISION_DEVICES);
-    if (new Set(entries.map((entry) => entry.device)).size !== entries.length) throw new ContractError("Duplicate revision device.");
-    return Object.freeze([...entries].sort((a, b) => a.device < b.device ? -1 : a.device > b.device ? 1 : 0));
-  }
-  function joinRevisions(left, right) {
-    const entries = new Map(revision(left).map((entry) => [entry.device, entry.sequence]));
-    for (const entry of revision(right)) entries.set(entry.device, Math.max(entries.get(entry.device) ?? 0, entry.sequence));
-    return revision([...entries].map(([device, sequence2]) => ({ device, sequence: sequence2 })));
-  }
-  function advanceRevision(context2, device) {
-    const actor = deviceId(device), checked = revision(context2);
-    const sequence2 = (checked.find((entry) => entry.device === actor)?.sequence ?? 0) + 1;
-    return joinRevisions(checked, revision([{ device: actor, sequence: sequence2 }]));
-  }
-  function revisionRelation(left, right) {
-    const a = new Map(revision(left).map((entry) => [entry.device, entry.sequence]));
-    const b = new Map(revision(right).map((entry) => [entry.device, entry.sequence]));
-    let less = false, more = false;
-    for (const device of /* @__PURE__ */ new Set([...a.keys(), ...b.keys()])) {
-      less || (less = (a.get(device) ?? 0) < (b.get(device) ?? 0));
-      more || (more = (a.get(device) ?? 0) > (b.get(device) ?? 0));
-    }
-    return less && more ? "concurrent" : less ? "before" : more ? "after" : "equal";
-  }
-
-  // src/domain/graph/observations.ts
   init_identity();
 
   // src/domain/graph/record-values.ts
@@ -410,74 +195,7 @@
     return value;
   }
 
-  // src/domain/graph/observations.ts
-  var MAX_OBSERVATIONS = 500;
-  function evidence(value, depth = 0) {
-    if (depth > 12) throw new ContractError("Reading evidence is nested too deeply.");
-    if (value === null || typeof value === "boolean") return value;
-    if (typeof value === "number" && Number.isFinite(value)) return value;
-    if (typeof value === "string" && value.length <= 1e4) return value;
-    if (Array.isArray(value)) return list(value, (item) => evidence(item, depth + 1), 100);
-    if (value && typeof value === "object") {
-      const fields = object(value, Object.keys(value));
-      if (Object.keys(fields).length > 100) throw new ContractError("Too many evidence fields.");
-      return Object.freeze(Object.fromEntries(Object.entries(fields).map(([key4, item]) => [text(key4, "evidence field", 100), evidence(item, depth + 1)])));
-    }
-    throw new ContractError("Evidence must be bounded plain JSON.");
-  }
-  var number = (raw) => {
-    if (typeof raw !== "number" || !Number.isFinite(raw)) throw new ContractError("Invalid candidate score.");
-    return raw;
-  };
-  function readingEvidence(value) {
-    const f = object(value, ["utterance", "engine", "engineVersion", "modelVersion", "semanticsVersion", "observedAt", "context", "selected", "candidates", "spans", "offered", "picked", "uncertainty", "sampling", "action", "previous", "observation"]);
-    if (typeof f["utterance"] !== "string" || !f["utterance"].trim() || f["utterance"].length > 1e4) throw new ContractError("Invalid observed utterance.");
-    const utterance = f["utterance"];
-    const u = object(f["uncertainty"], ["scope", "entropy", "margin"]), scope = member(u["scope"], ["unavailable", "kind-only"], "uncertainty scope");
-    if (scope === "unavailable" && (u["entropy"] !== void 0 || u["margin"] !== void 0)) throw new ContractError("Unavailable uncertainty cannot carry scores.");
-    const candidates = list(f["candidates"], (raw) => {
-      const c = object(raw, ["reading", "score", "probability"]), p = c["probability"] === void 0 ? void 0 : number(c["probability"]);
-      if (p !== void 0 && (p < 0 || p > 1 || scope === "unavailable")) throw new ContractError("Invalid candidate probability.");
-      return Object.freeze({ reading: evidence(c["reading"]), ...optional("score", c["score"], number), ...optional("probability", p, number) });
-    }, 20);
-    const spans = list(f["spans"], (raw) => {
-      const s = object(raw, ["start", "end", "field"]), start = integer(s["start"], "span start"), end = integer(s["end"], "span end");
-      if (end <= start || end > utterance.length) throw new ContractError("A span must refer to the original utterance.");
-      return Object.freeze({ start, end, field: text(s["field"], "span field", 100) });
-    }, 200);
-    const result = Object.freeze({
-      utterance,
-      engine: text(f["engine"], "engine", 100),
-      engineVersion: text(f["engineVersion"], "engine version", 100),
-      modelVersion: text(f["modelVersion"], "model version", 200),
-      semanticsVersion: text(f["semanticsVersion"], "semantics version", 100),
-      observedAt: recordedInstant(f["observedAt"]),
-      context: evidence(f["context"]),
-      selected: evidence(f["selected"]),
-      candidates,
-      spans,
-      offered: list(f["offered"], recordId, 100),
-      picked: list(f["picked"], recordId, 100),
-      uncertainty: Object.freeze({ scope, ...optional("entropy", u["entropy"], number), ...optional("margin", u["margin"], number) }),
-      sampling: member(f["sampling"], ["all-committed-v1", "explicit-feedback-v1"], "sampling policy"),
-      action: member(f["action"], ["kept", "changed-kind", "changed-reading", "changed-record", "undo", "merge"], "feedback action"),
-      ...optional("previous", f["previous"], evidence),
-      ...optional("observation", f["observation"], recordId)
-    });
-    if ((result.uncertainty.entropy ?? 0) < 0 || (result.uncertainty.margin ?? 0) < 0 || JSON.stringify(result).length > 64e3) throw new ContractError("Invalid evidence size or uncertainty.");
-    return result;
-  }
-  function observationEvent(raw) {
-    const f = object(raw, ["id", "type", "schema", "stamp", "evidence"]);
-    if (f["type"] !== "observation" || f["schema"] !== 1) throw new ContractError("Unsupported observation event.");
-    return Object.freeze({ id: recordId(f["id"]), type: "observation", schema: 1, stamp: changeStamp(f["stamp"]), evidence: readingEvidence(f["evidence"]) });
-  }
-
-  // src/domain/graph/persistence.ts
-  init_codec();
-  init_identity();
-
-  // src/domain/graph/money.ts
+  // src/domain/graph/time.ts
   init_codec();
 
   // src/domain/graph/values.ts
@@ -571,74 +289,7 @@
     return Object.freeze({ state, direction, amount: known });
   }
 
-  // src/domain/graph/money.ts
-  function exact(value) {
-    const result = Number(value);
-    if (!Number.isSafeInteger(result)) throw new ContractError("The total exceeds the exact range.");
-    return result;
-  }
-  function convertAmount(sum, home, rates, override) {
-    const source2 = amount(sum);
-    currency(home);
-    if (override) {
-      const cost = amount(override);
-      if (!cost.minor || cost.currency !== home || source2.currency === home) throw new ContractError("The actual home cost needs a foreign sum and the home currency.");
-      return cost;
-    }
-    if (source2.currency === home) return source2;
-    const rate = rates.find((row) => row.currency === source2.currency);
-    if (!rate) return void 0;
-    if (!Number.isSafeInteger(rate.numerator) || rate.numerator <= 0 || !Number.isSafeInteger(rate.denominator) || rate.denominator <= 0) throw new ContractError("The exchange rate must be a positive exact ratio.");
-    const n = BigInt(source2.minor) * BigInt(rate.numerator), d = BigInt(rate.denominator), q = n / d, r = n % d;
-    const rounded = q + (r * 2n > d || r * 2n === d && q % 2n === 1n ? 1n : 0n);
-    return amount({ minor: exact(rounded), currency: home });
-  }
-  function sumMoney(sums, home, rates = []) {
-    currency(home);
-    const totals = /* @__PURE__ */ new Map(), missing = /* @__PURE__ */ new Set();
-    let unknown = 0, homeMinor = 0n, converted = false;
-    for (const sum of sums) {
-      const value = moneyValue(sum.value);
-      if (!value.amount) {
-        unknown++;
-        continue;
-      }
-      const amount2 = value.amount, sign = value.direction === "out" ? 1n : -1n;
-      totals.set(amount2.currency, (totals.get(amount2.currency) ?? 0n) + sign * BigInt(amount2.minor));
-      const result = convertAmount(amount2, home, rates, sum.homeAmount);
-      if (!result) missing.add(amount2.currency);
-      else homeMinor += sign * BigInt(result.minor);
-      if (amount2.currency !== home) converted = true;
-    }
-    const checkedHome = exact(homeMinor);
-    return Object.freeze({
-      currencies: Object.freeze([...totals].sort(([a], [b]) => a.localeCompare(b)).map(([currency2, minor]) => Object.freeze({ currency: currency2, minor: exact(minor) }))),
-      unknown,
-      missingRates: Object.freeze([...missing].sort()),
-      converted: converted && !missing.size,
-      ...!missing.size ? { home: Object.freeze({ currency: home, minor: checkedHome }) } : {}
-    });
-  }
-  function budgetBalance(limit, spending) {
-    const checked = amount(limit);
-    if (!spending.home || spending.home.currency !== checked.currency) return void 0;
-    return Object.freeze({ currency: checked.currency, minor: exact(BigInt(checked.minor) - BigInt(spending.home.minor)) });
-  }
-  function allocatedBudget(limits, home) {
-    const minor = limits.reduce((total, raw) => {
-      const limit = amount(raw);
-      if (limit.currency !== home) throw new ContractError("Allocated budgets need one currency.");
-      return total + BigInt(limit.minor);
-    }, 0n);
-    return Object.freeze({ currency: currency(home), minor: exact(minor) });
-  }
-
-  // src/domain/graph/recurrence.ts
-  init_codec();
-  init_identity();
-
   // src/domain/graph/time.ts
-  init_codec();
   function localTime(value) {
     if (typeof value !== "string" || !/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{3})?)?$/.test(value)) throw new ContractError("Invalid local clock time.");
     return value.length === 5 ? `${value}:00.000` : value.length === 8 ? `${value}.000` : value;
@@ -925,17 +576,7 @@
     return intersectDays(active, daySpan({ first, last: addDays(first, Math.min(length - 1, remaining)) }));
   }
 
-  // src/domain/graph/records.ts
-  init_codec();
-  init_identity();
-
-  // src/domain/graph/payloads.ts
-  init_codec();
-  init_identity();
-
   // src/domain/graph/temporal-payloads.ts
-  init_identity();
-  init_codec();
   function intentStatus(value) {
     const fields = object(value, ["state", "at"]);
     const state = member(fields["state"], ["open", "done", "reached", "cancelled"], "intent state");
@@ -1038,6 +679,835 @@
     if (data.when?.type === "before-leaving" && !owner) throw new ContractError("Before leaving needs a journey.");
     if (data.repeat) validateRepeatContext(data.repeat, intentAnchor(data, owner?.zone), owner?.dates);
   }
+
+  // src/domain/graph/money.ts
+  init_codec();
+  function exact(value) {
+    const result = Number(value);
+    if (!Number.isSafeInteger(result)) throw new ContractError("The total exceeds the exact range.");
+    return result;
+  }
+  function convertAmount(sum, home, rates, override) {
+    const source2 = amount(sum);
+    currency(home);
+    if (override) {
+      const cost = amount(override);
+      if (!cost.minor || cost.currency !== home || source2.currency === home) throw new ContractError("The actual home cost needs a foreign sum and the home currency.");
+      return cost;
+    }
+    if (source2.currency === home) return source2;
+    const rate = rates.find((row) => row.currency === source2.currency);
+    if (!rate) return void 0;
+    if (!Number.isSafeInteger(rate.numerator) || rate.numerator <= 0 || !Number.isSafeInteger(rate.denominator) || rate.denominator <= 0) throw new ContractError("The exchange rate must be a positive exact ratio.");
+    const n = BigInt(source2.minor) * BigInt(rate.numerator), d = BigInt(rate.denominator), q = n / d, r = n % d;
+    const rounded = q + (r * 2n > d || r * 2n === d && q % 2n === 1n ? 1n : 0n);
+    return amount({ minor: exact(rounded), currency: home });
+  }
+  function sumMoney(sums, home, rates = []) {
+    currency(home);
+    const totals = /* @__PURE__ */ new Map(), missing = /* @__PURE__ */ new Set();
+    let unknown = 0, homeMinor = 0n, converted = false;
+    for (const sum of sums) {
+      const value = moneyValue(sum.value);
+      if (!value.amount) {
+        unknown++;
+        continue;
+      }
+      const amount2 = value.amount, sign = value.direction === "out" ? 1n : -1n;
+      totals.set(amount2.currency, (totals.get(amount2.currency) ?? 0n) + sign * BigInt(amount2.minor));
+      const result = convertAmount(amount2, home, rates, sum.homeAmount);
+      if (!result) missing.add(amount2.currency);
+      else homeMinor += sign * BigInt(result.minor);
+      if (amount2.currency !== home) converted = true;
+    }
+    const checkedHome = exact(homeMinor);
+    return Object.freeze({
+      currencies: Object.freeze([...totals].sort(([a], [b]) => a.localeCompare(b)).map(([currency2, minor]) => Object.freeze({ currency: currency2, minor: exact(minor) }))),
+      unknown,
+      missingRates: Object.freeze([...missing].sort()),
+      converted: converted && !missing.size,
+      ...!missing.size ? { home: Object.freeze({ currency: home, minor: checkedHome }) } : {}
+    });
+  }
+  function budgetBalance(limit, spending) {
+    const checked = amount(limit);
+    if (!spending.home || spending.home.currency !== checked.currency) return void 0;
+    return Object.freeze({ currency: checked.currency, minor: exact(BigInt(checked.minor) - BigInt(spending.home.minor)) });
+  }
+  function allocatedBudget(limits, home) {
+    const minor = limits.reduce((total, raw) => {
+      const limit = amount(raw);
+      if (limit.currency !== home) throw new ContractError("Allocated budgets need one currency.");
+      return total + BigInt(limit.minor);
+    }, 0n);
+    return Object.freeze({ currency: currency(home), minor: exact(minor) });
+  }
+
+  // src/application/foundation.ts
+  init_identity();
+  var StoragePersistenceService = class {
+    async request() {
+      const storage = navigator.storage;
+      if (!storage || typeof storage.persist !== "function")
+        return "unsupported";
+      try {
+        if (typeof storage.persisted === "function" && await storage.persisted()) {
+          return "granted";
+        }
+        return await storage.persist() ? "granted" : "not-granted";
+      } catch {
+        return "not-granted";
+      }
+    }
+  };
+  var StorageStatusService = class {
+    constructor(storageInfo, persistence) {
+      this.storageInfo = storageInfo;
+      this.persistence = persistence;
+    }
+    async check() {
+      const databaseOk = await this.storageInfo.healthCheck();
+      const persistenceStatus = await this.persistence.request();
+      return { databaseOk, persistenceStatus };
+    }
+  };
+  var Records = {};
+  {
+    let createId2 = function(_prefix) {
+      return uuid7();
+    }, patch2 = function(base, changes) {
+      const next = { ...base };
+      for (const [key4, value] of Object.entries(changes)) {
+        if (value === void 0)
+          delete next[key4];
+        else
+          next[key4] = value;
+      }
+      return next;
+    };
+    createId = createId2, patch = patch2;
+    Records.createId = createId2;
+    async function require2(value, message) {
+      const record = await value;
+      if (!record)
+        throw new Error(message);
+      return record;
+    }
+    Records.require = require2;
+    Records.patch = patch2;
+    Records.now = () => (/* @__PURE__ */ new Date()).toISOString();
+  }
+  var createId;
+  var patch;
+  var Text = {};
+  {
+    let required2 = function(value, maxLength, emptyMessage, longMessage, makeError, collapseWhitespace = true) {
+      const trimmed = value?.trim() ?? "";
+      const normalized = collapseWhitespace ? trimmed.replace(/\s+/g, " ") : trimmed.replace(/\r\n?/g, "\n");
+      if (!normalized)
+        throw makeError(emptyMessage);
+      if (normalized.length > maxLength)
+        throw makeError(longMessage);
+      return normalized;
+    }, optional8 = function(value, maxLength, longMessage, makeError, collapseWhitespace = true) {
+      const trimmed = value?.trim() ?? "";
+      const normalized = collapseWhitespace ? trimmed.replace(/\s+/g, " ") : trimmed.replace(/\r\n?/g, "\n");
+      if (normalized.length > maxLength)
+        throw makeError(longMessage);
+      return normalized || void 0;
+    }, key4 = function(value) {
+      return value.trim().replace(/\s+/g, " ").toLocaleLowerCase();
+    }, assignOptional2 = function(target, key5, value) {
+      if (value !== void 0)
+        target[key5] = value;
+    }, setOptional2 = function(target, key5, value) {
+      if (value === void 0)
+        delete target[key5];
+      else
+        target[key5] = value;
+    };
+    required = required2, optional2 = optional8, key = key4, assignOptional = assignOptional2, setOptional = setOptional2;
+    Text.required = required2;
+    Text.optional = optional8;
+    Text.key = key4;
+    const collator = new Intl.Collator(void 0, { sensitivity: "base" });
+    Text.compare = (a, b) => collator.compare(a, b);
+    Text.assignOptional = assignOptional2;
+    Text.setOptional = setOptional2;
+  }
+  var required;
+  var optional2;
+  var key;
+  var assignOptional;
+  var setOptional;
+  var Reusable = {};
+  {
+    let indexByName2 = function(records2, nameOf) {
+      return new Map(records2.map((record) => [Text.key(nameOf(record)), record]));
+    };
+    indexByName = indexByName2;
+    Reusable.indexByName = indexByName2;
+    async function resolveByName(name3, index, create, save) {
+      const key4 = Text.key(name3);
+      const existing = index.get(key4);
+      if (existing)
+        return { record: existing, created: false };
+      const record = create();
+      await save(record);
+      index.set(key4, record);
+      return { record, created: true };
+    }
+    Reusable.resolveByName = resolveByName;
+  }
+  var indexByName;
+  var Completion = {};
+  {
+    let summarize3 = function(items) {
+      const total = items.length;
+      const completed = items.filter((item) => item.completed).length;
+      const outstanding = total - completed;
+      return {
+        total,
+        completed,
+        outstanding,
+        percent: total === 0 ? 0 : Math.round(completed / total * 100),
+        complete: total > 0 && outstanding === 0
+      };
+    };
+    summarize = summarize3;
+    Completion.summarize = summarize3;
+  }
+  var summarize;
+  var Dates = {};
+  {
+    let isIsoDate2 = function(value) {
+      if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value))
+        return false;
+      const [yearText, monthText, dayText] = value.split("-");
+      const year = Number(yearText);
+      const month = Number(monthText);
+      const day2 = Number(dayText);
+      const date = new Date(year, month - 1, day2);
+      return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day2;
+    }, localDateTimeToIso2 = function(value, timeZone2, emptyMessage, invalidMessage, makeError) {
+      const normalized = value.trim();
+      if (!normalized)
+        throw makeError(emptyMessage);
+      try {
+        return Temporal.localDateTimeToInstant(normalized, timeZone2);
+      } catch {
+        throw makeError(invalidMessage);
+      }
+    }, optionalLocalDateTimeToIso2 = function(value, timeZone2, invalidMessage, makeError) {
+      const normalized = value?.trim();
+      if (!normalized)
+        return void 0;
+      try {
+        return Temporal.localDateTimeToInstant(normalized, timeZone2);
+      } catch {
+        throw makeError(invalidMessage);
+      }
+    };
+    isIsoDate = isIsoDate2, localDateTimeToIso = localDateTimeToIso2, optionalLocalDateTimeToIso = optionalLocalDateTimeToIso2;
+    Dates.isIsoDate = isIsoDate2;
+    Dates.localDateTimeToIso = localDateTimeToIso2;
+    Dates.optionalLocalDateTimeToIso = optionalLocalDateTimeToIso2;
+  }
+  var isIsoDate;
+  var localDateTimeToIso;
+  var optionalLocalDateTimeToIso;
+  function normalizeCurrencyCode(value) {
+    const normalized = value?.trim().toUpperCase() ?? "";
+    return /^[A-Z]{3}$/.test(normalized) ? normalized : null;
+  }
+  function normalizeSupportedCurrencyCode(value) {
+    const normalized = normalizeCurrencyCode(value);
+    try {
+      return normalized ? currency(normalized) : null;
+    } catch {
+      return null;
+    }
+  }
+  function memo(limit) {
+    const kept2 = /* @__PURE__ */ new Map();
+    return (key4, make) => {
+      if (kept2.has(key4)) return kept2.get(key4);
+      const value = make();
+      if (kept2.size >= limit) kept2.clear();
+      kept2.set(key4, value);
+      return value;
+    };
+  }
+  var Temporal = {};
+  {
+    let localIsoDate2 = function(date = /* @__PURE__ */ new Date()) {
+      const year = date.getFullYear();
+      const month = String(date.getMonth() + 1).padStart(2, "0");
+      const day2 = String(date.getDate()).padStart(2, "0");
+      return `${year}-${month}-${day2}`;
+    }, classifyTrip2 = function(trip, today = localIsoDate2()) {
+      if (!trip.startDate || !trip.endDate) return "unscheduled";
+      if (trip.endDate < today)
+        return "past";
+      if (trip.startDate > today)
+        return "upcoming";
+      return "active";
+    }, dayDistance2 = function(start, end) {
+      const [sy, sm, sd] = start.split("-").map(Number);
+      const [ey, em, ed] = end.split("-").map(Number);
+      return Math.round((Date.UTC(ey ?? 0, (em ?? 1) - 1, ed ?? 1) - Date.UTC(sy ?? 0, (sm ?? 1) - 1, sd ?? 1)) / 864e5);
+    }, isoDateAtNoon2 = function(value) {
+      const [year, month, day2] = value.split("-").map(Number);
+      return new Date(year ?? 0, (month ?? 1) - 1, day2 ?? 1, 12);
+    }, addDays3 = function(value, days) {
+      const date = isoDateAtNoon2(value);
+      date.setDate(date.getDate() + days);
+      return localIsoDate2(date);
+    }, startOfIsoWeek2 = function(value) {
+      const date = isoDateAtNoon2(value);
+      const day2 = date.getDay() || 7;
+      date.setDate(date.getDate() - day2 + 1);
+      return localIsoDate2(date);
+    }, formatter2 = function(locale, options) {
+      return formatters(`${locale ?? ""}|${JSON.stringify(options)}`, () => new Intl.DateTimeFormat(locale, options));
+    }, systemTimeZone2 = function() {
+      const now2 = Date.now();
+      if (systemZone && now2 - systemZone.at < 6e4) return systemZone.zone;
+      let zone;
+      try {
+        zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+      } catch {
+        zone = "UTC";
+      }
+      systemZone = { zone, at: now2 };
+      return zone;
+    }, isValidTimeZone2 = function(value) {
+      if (!value || typeof value !== "string") return false;
+      if (validZones.has(value)) return true;
+      try {
+        formatter2("en-US", { timeZone: value }).format(0);
+        validZones.add(value);
+        return true;
+      } catch {
+        return false;
+      }
+    }, normalizeTimeZone2 = function(value, fallback = systemTimeZone2()) {
+      const normalized = value?.trim();
+      if (!normalized) return fallback;
+      if (!isValidTimeZone2(normalized)) throw new RangeError("Invalid IANA time zone.");
+      return normalized;
+    }, zonedParts2 = function(date, timeZone2) {
+      return recentParts(`${date.getTime()}|${timeZone2}`, () => {
+        const parts2 = Object.fromEntries(formatter2("en-CA", {
+          timeZone: normalizeTimeZone2(timeZone2),
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+          hourCycle: "h23"
+        }).formatToParts(date).filter((part) => part.type !== "literal").map((part) => [part.type, part.value]));
+        return { year: Number(parts2.year), month: Number(parts2.month), day: Number(parts2.day), hour: Number(parts2.hour), minute: Number(parts2.minute), second: Number(parts2.second) };
+      });
+    }, dateInTimeZone2 = function(date = /* @__PURE__ */ new Date(), timeZone2 = systemTimeZone2()) {
+      const parts2 = zonedParts2(date, timeZone2);
+      const pad2 = (value) => String(value).padStart(2, "0");
+      return `${parts2.year}-${pad2(parts2.month)}-${pad2(parts2.day)}`;
+    }, instantToTripLocal2 = function(instant, timeZone2 = systemTimeZone2()) {
+      if (!instant) return "";
+      const date = instant instanceof Date ? instant : new Date(instant);
+      if (Number.isNaN(date.getTime())) return "";
+      const parts2 = zonedParts2(date, timeZone2);
+      const pad2 = (value) => String(value).padStart(2, "0");
+      return `${parts2.year}-${pad2(parts2.month)}-${pad2(parts2.day)}T${pad2(parts2.hour)}:${pad2(parts2.minute)}`;
+    }, offsetMilliseconds2 = function(date, timeZone2) {
+      const parts2 = zonedParts2(date, timeZone2);
+      return Date.UTC(parts2.year, parts2.month - 1, parts2.day, parts2.hour, parts2.minute, parts2.second) - Math.floor(date.getTime() / 1e3) * 1e3;
+    }, parseLocalDateTime2 = function(value) {
+      const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(value);
+      if (!match) throw new RangeError("Invalid local date-time.");
+      const [year = 0, month = 1, day2 = 1, hour = 0, minute = 0] = match.slice(1, 6).map(Number);
+      const second = Number(match[6] ?? "0");
+      const check = new Date(Date.UTC(year, month - 1, day2, hour, minute, second));
+      if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day2 || check.getUTCHours() !== hour || check.getUTCMinutes() !== minute || check.getUTCSeconds() !== second)
+        throw new RangeError("Invalid local date-time.");
+      return { year, month, day: day2, hour, minute, second };
+    }, localDateTimeToInstant2 = function(value, timeZone2 = systemTimeZone2()) {
+      const zone = normalizeTimeZone2(timeZone2);
+      const target = parseLocalDateTime2(value);
+      const localUtc = Date.UTC(target.year, target.month - 1, target.day, target.hour, target.minute, target.second);
+      const probes = [-864e5, -432e5, 0, 432e5, 864e5].map((delta) => new Date(localUtc + delta));
+      const offsets = [...new Set(probes.map((probe) => offsetMilliseconds2(probe, zone)))];
+      const matches = offsets.map((offset) => new Date(localUtc - offset)).filter((candidate) => {
+        const parts2 = zonedParts2(candidate, zone);
+        return parts2.year === target.year && parts2.month === target.month && parts2.day === target.day && parts2.hour === target.hour && parts2.minute === target.minute && parts2.second === target.second;
+      }).sort((a, b) => a.getTime() - b.getTime());
+      if (!matches.length) throw new RangeError("This local time does not exist in the selected time zone.");
+      return matches[0].toISOString();
+    }, resolveEventTimeZone2 = function(event, trip) {
+      return normalizeTimeZone2(event?.timeZone, normalizeTimeZone2(trip?.timeZone));
+    }, formatTripDateTime2 = function(instant, timeZone2, options) {
+      return formatter2(void 0, { ...options, timeZone: normalizeTimeZone2(timeZone2) }).format(new Date(instant));
+    };
+    localIsoDate = localIsoDate2, classifyTrip = classifyTrip2, dayDistance = dayDistance2, isoDateAtNoon = isoDateAtNoon2, addDays2 = addDays3, startOfIsoWeek = startOfIsoWeek2, formatter = formatter2, systemTimeZone = systemTimeZone2, isValidTimeZone = isValidTimeZone2, normalizeTimeZone = normalizeTimeZone2, zonedParts = zonedParts2, dateInTimeZone = dateInTimeZone2, instantToTripLocal = instantToTripLocal2, offsetMilliseconds = offsetMilliseconds2, parseLocalDateTime = parseLocalDateTime2, localDateTimeToInstant = localDateTimeToInstant2, resolveEventTimeZone = resolveEventTimeZone2, formatTripDateTime = formatTripDateTime2;
+    Temporal.localIsoDate = localIsoDate2;
+    Temporal.classifyTrip = classifyTrip2;
+    Temporal.dayDistance = dayDistance2;
+    Temporal.isoDateAtNoon = isoDateAtNoon2;
+    Temporal.addDays = addDays3;
+    Temporal.startOfIsoWeek = startOfIsoWeek2;
+    const formatters = memo(200);
+    Temporal.formatter = formatter2;
+    let systemZone;
+    Temporal.systemTimeZone = systemTimeZone2;
+    const validZones = /* @__PURE__ */ new Set();
+    Temporal.isValidTimeZone = isValidTimeZone2;
+    Temporal.normalizeTimeZone = normalizeTimeZone2;
+    const recentParts = memo(256);
+    Temporal.zonedParts = zonedParts2;
+    Temporal.dateInTimeZone = dateInTimeZone2;
+    Temporal.instantToTripLocal = instantToTripLocal2;
+    Temporal.localDateTimeToInstant = localDateTimeToInstant2;
+    Temporal.resolveEventTimeZone = resolveEventTimeZone2;
+    Temporal.formatTripDateTime = formatTripDateTime2;
+  }
+  var localIsoDate;
+  var classifyTrip;
+  var dayDistance;
+  var isoDateAtNoon;
+  var addDays2;
+  var startOfIsoWeek;
+  var formatter;
+  var systemTimeZone;
+  var isValidTimeZone;
+  var normalizeTimeZone;
+  var zonedParts;
+  var dateInTimeZone;
+  var instantToTripLocal;
+  var offsetMilliseconds;
+  var parseLocalDateTime;
+  var localDateTimeToInstant;
+  var resolveEventTimeZone;
+  var formatTripDateTime;
+  var DEFAULT_ITEM_CATEGORIES = Object.freeze([
+    "Clothing",
+    "Footwear",
+    "Toiletries",
+    "Medicines",
+    "Electronics",
+    "Documents & money",
+    "Books & stationery",
+    "Food & snacks",
+    "Bedding & linen",
+    "Kitchen",
+    "Accessories",
+    "Bags & organisers",
+    "Outdoors & sport",
+    "Laundry & cleaning",
+    "Baby & kids",
+    "Gifts",
+    "Miscellaneous"
+  ]);
+  var ItemCategories = Object.freeze({
+    defaults: DEFAULT_ITEM_CATEGORIES,
+    value(item) {
+      const value = typeof item?.category === "string" ? item.category.trim().replace(/\s+/g, " ") : "";
+      return value || "Miscellaneous";
+    },
+    normalize(value, errorFactory) {
+      const normalized = String(value ?? "").trim().replace(/\s+/g, " ") || "Miscellaneous";
+      if (normalized.length > 80)
+        throw errorFactory("Keep the item category under 80 characters.");
+      return normalized;
+    },
+    list(items) {
+      const seen = /* @__PURE__ */ new Set();
+      const result = [];
+      for (const value of [...DEFAULT_ITEM_CATEGORIES, ...items.map((item) => ItemCategories.value(item))]) {
+        const key4 = value.toLocaleLowerCase();
+        if (seen.has(key4))
+          continue;
+        seen.add(key4);
+        result.push(value);
+      }
+      return result;
+    }
+  });
+
+  // src/application/services/everyday.ts
+  var EverydayService = class {
+    constructor(database) {
+      this.database = database;
+    }
+    async catalog(now2 = /* @__PURE__ */ new Date(), zone = Temporal.systemTimeZone()) {
+      const [graph, currency2] = await Promise.all([this.database.graph.everydayDirectory(), this.database.graph.getSetting("defaultCurrency")]);
+      return selectEveryday(graph, currency2, now2, zone);
+    }
+  };
+  function selectEveryday(graph, currency2, now2, localZone) {
+    const records2 = graph.records, byId = new Map(records2.map((row) => [row.id, row]));
+    const links = graph.links.filter((link2) => !link2.deleted);
+    const target = (id2, role) => byId.get(links.find((link2) => link2.from === id2 && link2.role === role)?.to ?? "");
+    const named2 = (id2, role) => {
+      const row = target(id2, role);
+      return row && "name" in row.data ? row.data.name : void 0;
+    };
+    const moments2 = /* @__PURE__ */ new Map();
+    for (const row of records2) if (row.kind === "moment" && !row.inbox && !row.owner) {
+      const from = target(row.id, "from");
+      if (from?.kind === "intent") {
+        const group = moments2.get(from.id) ?? [];
+        group.push(row);
+        moments2.set(from.id, group);
+      }
+    }
+    const intents = records2.filter((row) => row.kind === "intent" && !row.owner && !row.inbox).map((record) => {
+      const data = record.data, when3 = data.when;
+      const zone = when3?.type === "clock" ? when3.start.zone : when3?.type === "by-clock" ? when3.at.zone : data.rhythmStart?.zone ?? data.zone ?? localZone;
+      const today = clockAt(recordedInstant({ milliseconds: now2.getTime(), zone })).day;
+      const date = when3?.type === "day" || when3?.type === "by-day" ? when3.day : when3?.type === "days" ? when3.span.first : void 0;
+      const at = when3?.type === "clock" ? when3.start : when3?.type === "by-clock" ? when3.at : void 0;
+      let due = data.status.state === "open" && (date ? date <= today : at ? resolveClock(at).milliseconds <= now2.getTime() : false);
+      const place = named2(record.id, "at");
+      let detail = when3?.type === "arrival" ? place ? `On arriving at ${place}` : "Arrival place needed" : at ? `${at.day} · ${at.time.slice(0, 5)} · ${at.zone}` : date ? `${when3?.type === "by-day" ? "By " : ""}${date}${when3?.type === "days" ? ` – ${when3.span.last}` : ""}` : "Anytime";
+      const kept2 = moments2.get(record.id) ?? [];
+      const rule = data.repeat, anchor = rule ? intentAnchor(data, timeZone(zone)) : void 0;
+      const scheduled = rule?.type === "schedule" && anchor ? occurrences(rule, anchor, { first: today, last: today }) : [];
+      const keys = new Set(kept2.flatMap((row) => row.data.nominal ? [occurrenceKey(row.data.nominal)] : []));
+      const remaining = scheduled.filter((item) => !keys.has(item.key));
+      const span = rule?.type === "quota" && anchor ? quotaSpan(rule, anchor, today) : void 0;
+      const count2 = span ? kept2.reduce((total2, row) => {
+        const occurred2 = row.data.occurred;
+        const on = occurred2?.type === "day" ? occurred2.day : occurred2 ? clockAt({ ...occurred2.at, zone: timeZone(zone) }).day : void 0;
+        return total2 + (on && on >= span.first && on <= span.last ? row.data.quantity ?? 1 : 0);
+      }, 0) : 0;
+      if (rule) {
+        detail = rule.type === "schedule" ? `${scheduled.length - remaining.length} of ${scheduled.length} today` : span ? rule.target === void 0 ? `When it fits · ${count2} kept` : `${count2} of ${rule.target} this ${rule.unit}` : "Outside its rhythm dates";
+        due = data.status.state === "open" && (rule.type === "schedule" ? remaining.some((item) => !item.at || item.at.milliseconds <= now2.getTime()) : Boolean(span && rule.target !== void 0 && count2 < rule.target));
+      }
+      const canKeep = data.status.state === "open" && (rule?.type === "schedule" ? remaining.length > 0 : Boolean(span));
+      return { record, today, due, detail, canKeep, next: remaining[0] };
+    }).sort((a, b) => Number(b.due) - Number(a.due) || Number(b.record.data.important) - Number(a.record.data.important) || a.record.data.name.localeCompare(b.record.data.name));
+    const money2 = records2.filter((row) => row.kind === "money" && !row.owner && !row.inbox).map((record) => {
+      const data = record.data, today = Temporal.dateInTimeZone(now2, data.dueAt?.zone ?? localZone);
+      return {
+        record,
+        category: named2(record.id, "in"),
+        place: named2(record.id, "at"),
+        forId: target(record.id, "for")?.id,
+        due: data.value.state === "planned" && (data.dueAt ? resolveClock(data.dueAt).milliseconds <= now2.getTime() : Boolean("due" in data && data.due && String(data.due) <= String(today)))
+      };
+    }).sort((a, b) => Number(b.due) - Number(a.due) || b.record.createdAt.milliseconds - a.record.createdAt.milliseconds);
+    const total = (state) => sumMoney(money2.filter(({ record }) => record.data.value.state === state).map(({ record }) => ({ value: record.data.value })), currency2);
+    return {
+      intents,
+      money: money2,
+      currency: currency2,
+      categories: records2.filter((row) => row.kind === "category" && !row.inbox),
+      places: records2.filter((row) => row.kind === "place" && !row.inbox),
+      recorded: total("done"),
+      planned: total("planned"),
+      dueCount: intents.filter((row) => row.due).length + money2.filter((row) => row.due).length,
+      openCount: intents.filter((row) => row.record.data.status.state === "open").length + money2.filter((row) => row.record.data.value.state === "planned").length
+    };
+  }
+
+  // src/domain/storage.ts
+  var STORAGE = Object.freeze({
+    database: "ayana",
+    checkpoints: "ayana-checkpoints",
+    checkpointStore: "checkpoints",
+    graph: Object.freeze({ records: "records", links: "links", settings: "settings", events: "events" }),
+    installation: "@installation",
+    writeLock: "ayana.graph.write",
+    trailLock: "ayana.trail.recorder",
+    recoveryLock: "ayana.recovery",
+    channel: "ayana.database",
+    healthPrefix: "foundation-health:",
+    local: Object.freeze({
+      theme: "ayana.theme",
+      lastExport: "ayana.backup.lastExportedAt",
+      tip: "ayana.tip.",
+      shortcutTip: "ayana.tip.shortcut",
+      starsTip: "ayana.tip.stars",
+      holdHint: "ayana.hint.hold",
+      location: "ayana.location",
+      locationAsked: "ayana.location.asked"
+    }),
+    session: Object.freeze({ chapter: "ayana.focus-chapter", group: "ayana.focus-group", guide: "ayana.focus-guide" }),
+    files: Object.freeze({ originals: "files", thumbnails: "thumbnails", atlas: "atlas" })
+  });
+  var LEGACY_STORES = Object.freeze({
+    trips: "trips",
+    inboxItems: "inboxItems",
+    corrections: "corrections",
+    workItems: "workItems",
+    habits: "habits",
+    habitCheckIns: "habitCheckIns",
+    items: "items",
+    tripItems: "tripItems",
+    people: "people",
+    encounters: "encounters",
+    itineraryEvents: "itineraryEvents",
+    documents: "documents",
+    journalEntries: "journalEntries",
+    places: "places",
+    placeVisits: "placeVisits",
+    tripMoneySettings: "tripMoneySettings",
+    tripWhereabouts: "tripWhereabouts",
+    expenseCategories: "expenseCategories",
+    categoryBudgets: "categoryBudgets",
+    expenses: "expenses",
+    payables: "payables",
+    appMeta: "appMeta"
+  });
+
+  // src/data/files.ts
+  init_identity();
+
+  // src/data/file-hash.js
+  var K = new Uint32Array([1116352408, 1899447441, 3049323471, 3921009573, 961987163, 1508970993, 2453635748, 2870763221, 3624381080, 310598401, 607225278, 1426881987, 1925078388, 2162078206, 2614888103, 3248222580, 3835390401, 4022224774, 264347078, 604807628, 770255983, 1249150122, 1555081692, 1996064986, 2554220882, 2821834349, 2952996808, 3210313671, 3336571891, 3584528711, 113926993, 338241895, 666307205, 773529912, 1294757372, 1396182291, 1695183700, 1986661051, 2177026350, 2456956037, 2730485921, 2820302411, 3259730800, 3345764771, 3516065817, 3600352804, 4094571909, 275423344, 430227734, 506948616, 659060556, 883997877, 958139571, 1322822218, 1537002063, 1747873779, 1955562222, 2024104815, 2227730452, 2361852424, 2428436474, 2756734187, 3204031479, 3329325298]);
+  var K32 = new Int32Array(K);
+  var Sha256 = class {
+    constructor() {
+      this.state = new Uint32Array([1779033703, 3144134277, 1013904242, 2773480762, 1359893119, 2600822924, 528734635, 1541459225]);
+      this.block = new Uint8Array(64);
+      this.words = new Int32Array(64);
+      this.length = 0;
+      this.used = 0;
+      this.finished = false;
+    }
+    compress(bytes, offset = 0) {
+      const w = this.words, s = this.state;
+      for (let i = 0; i < 16; i++) {
+        const j = offset + (i << 2);
+        w[i] = bytes[j] << 24 | bytes[j + 1] << 16 | bytes[j + 2] << 8 | bytes[j + 3];
+      }
+      for (let i = 16; i < 64; i++) {
+        const x = w[i - 15], y = w[i - 2];
+        w[i] = ((y >>> 17 | y << 15) ^ (y >>> 19 | y << 13) ^ y >>> 10) + w[i - 7] + ((x >>> 7 | x << 25) ^ (x >>> 18 | x << 14) ^ x >>> 3) + w[i - 16] | 0;
+      }
+      let a = s[0] | 0, b = s[1] | 0, c = s[2] | 0, d = s[3] | 0, e = s[4] | 0, f = s[5] | 0, g = s[6] | 0, h = s[7] | 0;
+      for (let i = 0; i < 64; i++) {
+        const t1 = h + ((e >>> 6 | e << 26) ^ (e >>> 11 | e << 21) ^ (e >>> 25 | e << 7)) + (e & f ^ ~e & g) + K32[i] + w[i] | 0;
+        const t2 = ((a >>> 2 | a << 30) ^ (a >>> 13 | a << 19) ^ (a >>> 22 | a << 10)) + (a & b ^ a & c ^ b & c) | 0;
+        h = g;
+        g = f;
+        f = e;
+        e = d + t1 | 0;
+        d = c;
+        c = b;
+        b = a;
+        a = t1 + t2 | 0;
+      }
+      s[0] += a;
+      s[1] += b;
+      s[2] += c;
+      s[3] += d;
+      s[4] += e;
+      s[5] += f;
+      s[6] += g;
+      s[7] += h;
+    }
+    update(bytes) {
+      if (this.finished) throw new Error("Hash already finished.");
+      this.length += bytes.length;
+      let offset = 0;
+      if (this.used) {
+        const n = Math.min(64 - this.used, bytes.length);
+        this.block.set(bytes.subarray(0, n), this.used);
+        this.used += n;
+        offset = n;
+        if (this.used === 64) {
+          this.compress(this.block);
+          this.used = 0;
+        }
+      }
+      for (; offset + 64 <= bytes.length; offset += 64) this.compress(bytes, offset);
+      if (offset < bytes.length) {
+        this.block.set(bytes.subarray(offset), 0);
+        this.used = bytes.length - offset;
+      }
+      return this;
+    }
+    hex() {
+      if (this.finished) throw new Error("Hash already finished.");
+      this.finished = true;
+      const b = this.block;
+      b[this.used++] = 128;
+      if (this.used > 56) {
+        b.fill(0, this.used);
+        this.compress(b);
+        this.used = 0;
+      }
+      b.fill(0, this.used, 56);
+      const view3 = new DataView(b.buffer);
+      view3.setUint32(56, Math.floor(this.length / 536870912));
+      view3.setUint32(60, this.length * 8 >>> 0);
+      this.compress(b);
+      return Array.from(this.state, (v) => v.toString(16).padStart(8, "0")).join("");
+    }
+  };
+  var NATIVE_DIGEST_MAX_BYTES = 32 * 1048576;
+  var hex = (buffer) => Array.from(new Uint8Array(buffer), (v) => v.toString(16).padStart(2, "0")).join("");
+  async function hashBlob(blob, progress = () => {
+  }) {
+    if (blob.size <= NATIVE_DIGEST_MAX_BYTES && globalThis.crypto?.subtle) {
+      const digest = hex(await crypto.subtle.digest("SHA-256", await blob.arrayBuffer()));
+      progress({ loaded: blob.size, total: blob.size, phase: "verifying" });
+      return digest;
+    }
+    const hash = new Sha256();
+    for (let offset = 0; offset < blob.size; offset += 1048576) {
+      hash.update(new Uint8Array(await blob.slice(offset, offset + 1048576).arrayBuffer()));
+      progress({ loaded: Math.min(offset + 1048576, blob.size), total: blob.size, phase: "verifying" });
+    }
+    return hash.hex();
+  }
+
+  // src/data/file-types.ts
+  init_codec();
+
+  // src/domain/graph/files.ts
+  init_codec();
+
+  // src/domain/graph/observations.ts
+  init_codec();
+
+  // src/domain/graph/clocks.ts
+  init_codec();
+  init_identity();
+  var MAX_CLOCK_COUNTER = 4294967295;
+  function changeStamp(value) {
+    const fields = object(value, ["wall", "counter", "device"]);
+    const counter = integer(fields["counter"], "clock counter");
+    if (counter > MAX_CLOCK_COUNTER) throw new ContractError("Clock counter is out of range.");
+    return Object.freeze({ wall: clockWall(fields["wall"]), counter, device: deviceId(fields["device"]) });
+  }
+  function compareStamps(left, right) {
+    const a = changeStamp(left), b = changeStamp(right);
+    return a.wall !== b.wall ? a.wall < b.wall ? -1 : 1 : a.counter !== b.counter ? a.counter < b.counter ? -1 : 1 : a.device < b.device ? -1 : a.device > b.device ? 1 : 0;
+  }
+  function tickClock(device, now2, previous, received) {
+    const actor = deviceId(device), physical = clockWall(now2);
+    const local = previous === void 0 ? void 0 : changeStamp(previous);
+    const remote = received === void 0 ? void 0 : changeStamp(received);
+    if (local && local.device !== actor) throw new ContractError("The local clock belongs to a different device.");
+    let wall = Math.max(physical, local?.wall ?? 0, remote?.wall ?? 0);
+    const counters = [local, remote].filter((stamp) => stamp?.wall === wall).map((stamp) => stamp.counter);
+    let counter = counters.length ? Math.max(...counters) + 1 : 0;
+    if (counter > MAX_CLOCK_COUNTER) {
+      wall += 1;
+      counter = 0;
+    }
+    return changeStamp({ wall, counter, device: actor });
+  }
+  var MAX_REVISION_DEVICES = 256;
+  function revision(value) {
+    const entries = list(value, (raw) => {
+      const fields = object(raw, ["device", "sequence"]);
+      return Object.freeze({ device: deviceId(fields["device"]), sequence: integer(fields["sequence"], "revision sequence", 1) });
+    }, MAX_REVISION_DEVICES);
+    if (new Set(entries.map((entry) => entry.device)).size !== entries.length) throw new ContractError("Duplicate revision device.");
+    return Object.freeze([...entries].sort((a, b) => a.device < b.device ? -1 : a.device > b.device ? 1 : 0));
+  }
+  function joinRevisions(left, right) {
+    const entries = new Map(revision(left).map((entry) => [entry.device, entry.sequence]));
+    for (const entry of revision(right)) entries.set(entry.device, Math.max(entries.get(entry.device) ?? 0, entry.sequence));
+    return revision([...entries].map(([device, sequence2]) => ({ device, sequence: sequence2 })));
+  }
+  function advanceRevision(context2, device) {
+    const actor = deviceId(device), checked = revision(context2);
+    const sequence2 = (checked.find((entry) => entry.device === actor)?.sequence ?? 0) + 1;
+    return joinRevisions(checked, revision([{ device: actor, sequence: sequence2 }]));
+  }
+  function revisionRelation(left, right) {
+    const a = new Map(revision(left).map((entry) => [entry.device, entry.sequence]));
+    const b = new Map(revision(right).map((entry) => [entry.device, entry.sequence]));
+    let less = false, more = false;
+    for (const device of /* @__PURE__ */ new Set([...a.keys(), ...b.keys()])) {
+      less || (less = (a.get(device) ?? 0) < (b.get(device) ?? 0));
+      more || (more = (a.get(device) ?? 0) > (b.get(device) ?? 0));
+    }
+    return less && more ? "concurrent" : less ? "before" : more ? "after" : "equal";
+  }
+
+  // src/domain/graph/observations.ts
+  init_identity();
+  var MAX_OBSERVATIONS = 500;
+  function evidence(value, depth = 0) {
+    if (depth > 12) throw new ContractError("Reading evidence is nested too deeply.");
+    if (value === null || typeof value === "boolean") return value;
+    if (typeof value === "number" && Number.isFinite(value)) return value;
+    if (typeof value === "string" && value.length <= 1e4) return value;
+    if (Array.isArray(value)) return list(value, (item) => evidence(item, depth + 1), 100);
+    if (value && typeof value === "object") {
+      const fields = object(value, Object.keys(value));
+      if (Object.keys(fields).length > 100) throw new ContractError("Too many evidence fields.");
+      return Object.freeze(Object.fromEntries(Object.entries(fields).map(([key4, item]) => [text(key4, "evidence field", 100), evidence(item, depth + 1)])));
+    }
+    throw new ContractError("Evidence must be bounded plain JSON.");
+  }
+  var number = (raw) => {
+    if (typeof raw !== "number" || !Number.isFinite(raw)) throw new ContractError("Invalid candidate score.");
+    return raw;
+  };
+  function readingEvidence(value) {
+    const f = object(value, ["utterance", "engine", "engineVersion", "modelVersion", "semanticsVersion", "observedAt", "context", "selected", "candidates", "spans", "offered", "picked", "uncertainty", "sampling", "action", "previous", "observation"]);
+    if (typeof f["utterance"] !== "string" || !f["utterance"].trim() || f["utterance"].length > 1e4) throw new ContractError("Invalid observed utterance.");
+    const utterance = f["utterance"];
+    const u = object(f["uncertainty"], ["scope", "entropy", "margin"]), scope = member(u["scope"], ["unavailable", "kind-only"], "uncertainty scope");
+    if (scope === "unavailable" && (u["entropy"] !== void 0 || u["margin"] !== void 0)) throw new ContractError("Unavailable uncertainty cannot carry scores.");
+    const candidates = list(f["candidates"], (raw) => {
+      const c = object(raw, ["reading", "score", "probability"]), p = c["probability"] === void 0 ? void 0 : number(c["probability"]);
+      if (p !== void 0 && (p < 0 || p > 1 || scope === "unavailable")) throw new ContractError("Invalid candidate probability.");
+      return Object.freeze({ reading: evidence(c["reading"]), ...optional("score", c["score"], number), ...optional("probability", p, number) });
+    }, 20);
+    const spans = list(f["spans"], (raw) => {
+      const s = object(raw, ["start", "end", "field"]), start = integer(s["start"], "span start"), end = integer(s["end"], "span end");
+      if (end <= start || end > utterance.length) throw new ContractError("A span must refer to the original utterance.");
+      return Object.freeze({ start, end, field: text(s["field"], "span field", 100) });
+    }, 200);
+    const result = Object.freeze({
+      utterance,
+      engine: text(f["engine"], "engine", 100),
+      engineVersion: text(f["engineVersion"], "engine version", 100),
+      modelVersion: text(f["modelVersion"], "model version", 200),
+      semanticsVersion: text(f["semanticsVersion"], "semantics version", 100),
+      observedAt: recordedInstant(f["observedAt"]),
+      context: evidence(f["context"]),
+      selected: evidence(f["selected"]),
+      candidates,
+      spans,
+      offered: list(f["offered"], recordId, 100),
+      picked: list(f["picked"], recordId, 100),
+      uncertainty: Object.freeze({ scope, ...optional("entropy", u["entropy"], number), ...optional("margin", u["margin"], number) }),
+      sampling: member(f["sampling"], ["all-committed-v1", "explicit-feedback-v1"], "sampling policy"),
+      action: member(f["action"], ["kept", "changed-kind", "changed-reading", "changed-record", "undo", "merge"], "feedback action"),
+      ...optional("previous", f["previous"], evidence),
+      ...optional("observation", f["observation"], recordId)
+    });
+    if ((result.uncertainty.entropy ?? 0) < 0 || (result.uncertainty.margin ?? 0) < 0 || JSON.stringify(result).length > 64e3) throw new ContractError("Invalid evidence size or uncertainty.");
+    return result;
+  }
+  function observationEvent(raw) {
+    const f = object(raw, ["id", "type", "schema", "stamp", "evidence"]);
+    if (f["type"] !== "observation" || f["schema"] !== 1) throw new ContractError("Unsupported observation event.");
+    return Object.freeze({ id: recordId(f["id"]), type: "observation", schema: 1, stamp: changeStamp(f["stamp"]), evidence: readingEvidence(f["evidence"]) });
+  }
+
+  // src/domain/graph/persistence.ts
+  init_codec();
+  init_identity();
+
+  // src/domain/graph/records.ts
+  init_codec();
+  init_identity();
+
+  // src/domain/graph/payloads.ts
+  init_codec();
+  init_identity();
 
   // src/domain/graph/trail.ts
   init_identity();
@@ -1554,7 +2024,7 @@
   init_codec();
   var DEFAULT_SETTINGS = Object.freeze({ theme: "system", sky: "living", moon: "tithi", defaultCurrency: "INR", shortcut: "things", reader: "lattice", grouping: "on", learning: "off" });
   var SETTING_KEYS = Object.freeze(Object.keys(DEFAULT_SETTINGS));
-  var choices = { theme: ["system", "light", "dark"], sky: ["living", "simple"], moon: ["tithi", "english"], shortcut: ["things", "people", "journal"], reader: ["lattice", "rules"], grouping: ["on", "off"], learning: ["on", "off"] };
+  var choices = { theme: ["system", "light", "dark"], sky: ["living", "simple"], moon: ["tithi", "english"], shortcut: ["things", "people", "journal", "inbox"], reader: ["lattice", "rules"], grouping: ["on", "off"], learning: ["on", "off"] };
   function settingValue(key4, value) {
     member(key4, SETTING_KEYS, "setting");
     if (key4 !== "defaultCurrency") return member(value, choices[key4], "setting value");
@@ -2288,7 +2758,7 @@
   var MEMORY_COLLECTIONS = ["journalEntries", "placeVisits", "inboxItems"];
   var as = (value) => value;
   var iso = (milliseconds) => new Date(milliseconds).toISOString();
-  var optional2 = (key4, value) => value === void 0 ? {} : { [key4]: value };
+  var optional3 = (key4, value) => value === void 0 ? {} : { [key4]: value };
   function projectMemory(snapshot) {
     const records2 = snapshot.records.filter(isLive), links = snapshot.links.filter((row) => !row.deleted);
     const journalEntries = [], placeVisits = [], inboxItems = [];
@@ -2299,7 +2769,7 @@
         id: as(row.id),
         content: row.kind === "note" ? row.data.text || "Attached file" : "name" in row.data && row.data.name ? row.data.name : row.kind,
         kind: row.kind,
-        ...optional2("owner", row.owner)
+        ...optional3("owner", row.owner)
       });
       if (!row.owner) continue;
       if (row.kind === "note") journalEntries.push({
@@ -2311,7 +2781,7 @@
         occurredAt: iso(row.data.sessions[0]?.first.milliseconds ?? row.createdAt.milliseconds),
         sessions: row.data.sessions,
         ...row.data.pinned ? { pinnedToToday: true } : {},
-        ...optional2("importantUntil", row.data.importantUntil),
+        ...optional3("importantUntil", row.data.importantUntil),
         mentions: links.filter((link2) => link2.from === row.id && link2.role === "mentions").map((link2) => link2.to)
       });
       if (row.kind === "moment") {
@@ -2321,9 +2791,9 @@
           id: as(row.id),
           tripId: as(row.owner),
           placeId: as(placeId),
-          ...optional2("occurredAt", row.data.occurred?.type === "instant" ? iso(row.data.occurred.at.milliseconds) : void 0),
-          ...optional2("context", row.data.name),
-          ...optional2("notes", row.data.notes)
+          ...optional3("occurredAt", row.data.occurred?.type === "instant" ? iso(row.data.occurred.at.milliseconds) : void 0),
+          ...optional3("context", row.data.name),
+          ...optional3("notes", row.data.notes)
         });
       }
     }
@@ -2360,7 +2830,7 @@
       const at = { milliseconds: old ? Date.now() : Date.parse(note.occurredAt), zone: Intl.DateTimeFormat().resolvedOptions().timeZone };
       const previous = old?.kind === "note" ? old.data : void 0;
       const sessions = writingSessions([...previous?.sessions ?? [], ...!previous || previous.text !== note.content ? [{ first: at, last: at }] : []]);
-      b.save(id2, "note", { type: note.type, text: note.content, pinned: !!note.pinnedToToday, ...optional2("importantUntil", note.importantUntil), sessions }, note.revision, owner);
+      b.save(id2, "note", { type: note.type, text: note.content, pinned: !!note.pinnedToToday, ...optional3("importantUntil", note.importantUntil), sessions }, note.revision, owner);
     } else {
       const visit = value;
       b.save(id2, "moment", {
@@ -2379,7 +2849,7 @@
   init_identity();
   var MONEY_COLLECTIONS = ["expenses", "payables", "categoryBudgets"];
   var as2 = (id2) => id2;
-  var optional3 = (key4, value) => value === void 0 ? {} : { [key4]: value };
+  var optional4 = (key4, value) => value === void 0 ? {} : { [key4]: value };
   function projectMoney(snapshot) {
     const records2 = snapshot.records.filter(isLive), links = snapshot.links.filter((link2) => !link2.deleted);
     const byId = new Map(records2.map((row) => [row.id, row]));
@@ -2389,7 +2859,7 @@
       if (!row.owner) continue;
       const base = { tripId: as2(row.owner), revision: row.revision, createdAt: new Date(row.createdAt.milliseconds).toISOString(), updatedAt: new Date(row.stamp.wall).toISOString() };
       const category = target(row.id, "in");
-      if (row.kind === "budget" && category) categoryBudgets.push({ ...base, id: as2(row.id), categoryId: as2(category), amount: Number(amountToDecimal(row.data.limit)), limit: row.data.limit, ...optional3("span", row.data.span) });
+      if (row.kind === "budget" && category) categoryBudgets.push({ ...base, id: as2(row.id), categoryId: as2(category), amount: Number(amountToDecimal(row.data.limit)), limit: row.data.limit, ...optional4("span", row.data.span) });
       if (row.kind !== "money") continue;
       const data = row.data, on = "on" in data ? data.on : void 0, due = "due" in data ? data.due : void 0, value = data.value, placeId = target(row.id, "at"), place = placeId && byId.get(recordId(placeId));
       const journey2 = byId.get(row.owner), forId = target(row.id, "for");
@@ -2397,12 +2867,12 @@
         ...base,
         direction: value.direction,
         currency: value.amount?.currency ?? (journey2?.kind === "journey" ? journey2.data.currency : "INR"),
-        ...optional3("forId", forId),
-        ...optional3("sum", value.amount),
-        ...optional3("homeAmount", data.homeAmount),
-        ...optional3("categoryId", category ? as2(category) : void 0),
-        ...optional3("place", place && place.kind === "place" ? place.data.name : void 0),
-        ...optional3("paymentMethod", data.method)
+        ...optional4("forId", forId),
+        ...optional4("sum", value.amount),
+        ...optional4("homeAmount", data.homeAmount),
+        ...optional4("categoryId", category ? as2(category) : void 0),
+        ...optional4("place", place && place.kind === "place" ? place.data.name : void 0),
+        ...optional4("paymentMethod", data.method)
       };
       if (value.state === "done") expenses.push({ ...facets, id: as2(row.id), sum: value.amount, amount: Number(amountToDecimal(value.amount)), occurredOn: as2(on), note: data.name });
       payables.push({
@@ -2411,11 +2881,11 @@
         title: data.name,
         paid: value.state === "done",
         ...value.amount ? { amount: Number(amountToDecimal(value.amount)) } : {},
-        ...optional3("occurredOn", on ? as2(on) : void 0),
-        ...optional3("dueDate", due ? as2(due) : void 0),
-        ...optional3("dueAt", data.dueAt),
-        ...optional3("reminder", data.reminder),
-        ...optional3("notes", data.notes)
+        ...optional4("occurredOn", on ? as2(on) : void 0),
+        ...optional4("dueDate", due ? as2(due) : void 0),
+        ...optional4("dueAt", data.dueAt),
+        ...optional4("reminder", data.reminder),
+        ...optional4("notes", data.notes)
       });
     }
     return { expenses, payables, categoryBudgets };
@@ -2436,7 +2906,7 @@
     if (journey2?.kind !== "journey") throw new ContractError("The journey no longer exists.");
     if (operation.storeName === "categoryBudgets") {
       const budget = row;
-      b.save(id2, "budget", { limit: budget.limit ?? amountFromDecimal(String(budget.amount), journey2.data.currency), ...optional3("span", budget.span) }, row.revision, owner);
+      b.save(id2, "budget", { limit: budget.limit ?? amountFromDecimal(String(budget.amount), journey2.data.currency), ...optional4("span", budget.span) }, row.revision, owner);
     } else {
       const paid = operation.storeName === "expenses", expense2 = row, payable = row;
       const state = paid || payable.paid ? "done" : "planned", old = previous?.kind === "money" ? previous.data : void 0;
@@ -2445,7 +2915,7 @@
       const data = {
         ...old,
         name: paid ? expense2.note || "Expense" : payable.title,
-        value: { state, direction: expense2.direction ?? "out", ...optional3("amount", sum) },
+        value: { state, direction: expense2.direction ?? "out", ...optional4("amount", sum) },
         on: state === "done" ? expense2.occurredOn : void 0,
         due: state === "planned" ? payable.dueDate : void 0,
         dueAt: state === "planned" ? payable.dueAt : void 0,
@@ -2482,7 +2952,7 @@
   var INTENT_COLLECTIONS = [LEGACY_STORES.workItems, LEGACY_STORES.habits, LEGACY_STORES.habitCheckIns, LEGACY_STORES.itineraryEvents, LEGACY_STORES.encounters];
   var as3 = (value) => value;
   var iso2 = (milliseconds) => new Date(milliseconds).toISOString();
-  var optional4 = (key4, value) => value === void 0 ? {} : { [key4]: value };
+  var optional5 = (key4, value) => value === void 0 ? {} : { [key4]: value };
   var calendar = (when3) => when3 && ["day", "days", "clock"].includes(when3.type);
   function intentZone(row, records2) {
     const owner = records2.find((value) => value.id === row.owner);
@@ -2527,8 +2997,8 @@
             personIds: targets(row.id, "with").map((id2) => as3(id2)),
             documentIds: links.filter((link2) => link2.to === row.id && link2.role === "for" && byId.get(recordId(link2.from))?.kind === "document").map((link2) => as3(link2.from)),
             expenseIds: links.filter((link2) => link2.to === row.id && link2.role === "for" && byId.get(recordId(link2.from))?.kind === "money").map((link2) => as3(link2.from)),
-            ...optional4("location", place?.kind === "place" ? place.data.name : void 0),
-            ...optional4("notes", data.notes),
+            ...optional5("location", place?.kind === "place" ? place.data.name : void 0),
+            ...optional5("notes", data.notes),
             ...when3.type !== "clock" ? { allDay: true } : {},
             ...when3.type === "days" ? { endDate: as3(when3.span.last) } : when3.type === "clock" && when3.end && clockAt(recordedInstant({ ...resolveClock(when3.end), zone: when3.start.zone })).day > when3.start.day ? { endDate: as3(clockAt(recordedInstant({ ...resolveClock(when3.end), zone: when3.start.zone })).day) } : {},
             ...data.reminder?.lead.unit === "minutes" ? { reminderMinutesBefore: data.reminder.lead.value } : {}
@@ -2543,7 +3013,7 @@
             kind: "task",
             ...when3?.type === "by-day" ? { dueOnDay: true } : {},
             priority: data.important ? "important" : "normal",
-            ...optional4("note", data.notes),
+            ...optional5("note", data.notes),
             ...arrivalPlace?.kind === "place" ? { arrivalPlace: arrivalPlace.data.name } : {},
             ...arrival ? { dueAt: iso2(arrival.milliseconds) } : when3 && intentStart(when3, zone) !== void 0 ? { dueAt: iso2(intentStart(when3, zone)) } : {}
           });
@@ -2554,7 +3024,7 @@
         const occurred2 = row.data.occurred;
         if (source2?.kind === "intent" && source2.data.repeat && occurred2) {
           const date = occurred2.type === "day" ? occurred2.day : clockAt({ ...occurred2.at, zone: timeZone(intentZone(source2, records2)) }).day;
-          habitCheckIns.push({ ...base, id: as3(row.id), tripId: as3(row.owner), habitId: as3(source2.id), date: as3(date), ...optional4("quantity", row.data.quantity), ...optional4("nominal", row.data.nominal) });
+          habitCheckIns.push({ ...base, id: as3(row.id), tripId: as3(row.owner), habitId: as3(source2.id), date: as3(date), ...optional5("quantity", row.data.quantity), ...optional5("nominal", row.data.nominal) });
         }
         const people = targets(row.id, "with"), placeId = targets(row.id, "at")[0], place = placeId ? byId.get(recordId(placeId)) : void 0;
         const followUp = records2.find((intent) => intent.kind === "intent" && links.some((link2) => link2.from === intent.id && link2.to === row.id && link2.role === "from"));
@@ -2564,11 +3034,11 @@
           tripId: as3(row.owner),
           personId: as3(person2),
           personIds: people.map((id2) => as3(id2)),
-          ...optional4("occurredAt", occurred2?.type === "instant" ? iso2(occurred2.at.milliseconds) : void 0),
-          ...optional4("place", place?.kind === "place" ? place.data.name : void 0),
-          ...optional4("context", row.data.name),
-          ...optional4("notes", row.data.notes),
-          ...optional4("followUpNote", followUp?.kind === "intent" ? followUp.data.name : void 0),
+          ...optional5("occurredAt", occurred2?.type === "instant" ? iso2(occurred2.at.milliseconds) : void 0),
+          ...optional5("place", place?.kind === "place" ? place.data.name : void 0),
+          ...optional5("context", row.data.name),
+          ...optional5("notes", row.data.notes),
+          ...optional5("followUpNote", followUp?.kind === "intent" ? followUp.data.name : void 0),
           ...source2?.kind === "intent" ? { fromPlanId: as3(source2.id) } : {}
         });
       }
@@ -2611,7 +3081,7 @@
       if (rule.type === "schedule") {
         if (!check.nominal || (check.quantity ?? 1) !== 1 || !occurrences(rule, anchor, { first: date, last: date }, journey2.data.dates).some((item2) => item2.key === occurrenceKey(check.nominal))) throw new ContractError("Choose an occurrence scheduled on this day.");
       } else if (check.nominal || !quotaSpan(rule, anchor, date, journey2.data.dates)) throw new ContractError("This keeping is outside its quota period.");
-      b.save(id2, "moment", { name: source2.data.name, occurred: { type: "day", day: check.date }, ...optional4("quantity", check.quantity), ...check.nominal ? { nominal: check.nominal, nominalIntent: source2.id } : {} }, check.revision, owner);
+      b.save(id2, "moment", { name: source2.data.name, occurred: { type: "day", day: check.date }, ...optional5("quantity", check.quantity), ...check.nominal ? { nominal: check.nominal, nominalIntent: source2.id } : {} }, check.revision, owner);
       b.relationship(id2, "from", [source2.id]);
       return true;
     }
@@ -2715,7 +3185,7 @@
   var isLibraryCollection = (name3) => LIBRARY_COLLECTIONS.includes(name3);
   var libraryName = (name3) => name3.trim().replace(/\s+/g, " ").toLocaleLowerCase();
   var idAs = (id2) => id2;
-  var optional5 = (key4, value) => value === void 0 ? {} : { [key4]: value };
+  var optional6 = (key4, value) => value === void 0 ? {} : { [key4]: value };
   var metadata = (record) => ({ createdAt: new Date(record.createdAt.milliseconds).toISOString(), updatedAt: new Date(record.stamp.wall).toISOString(), revision: record.revision });
   function overallBudget(records2, links, owner) {
     return records2.find((record) => record.kind === "budget" && record.owner === owner && record.data.span === void 0 && !links.some((link2) => !link2.deleted && link2.from === record.id && link2.role === "in"));
@@ -2730,10 +3200,10 @@
       const base = metadata(record);
       switch (record.kind) {
         case "journey": {
-          trips.push({ ...base, id: idAs(record.id), name: record.data.name, kind: record.data.stay === "long" ? "extended" : "short", ...record.data.dates ? { startDate: idAs(record.data.dates.first), endDate: idAs(record.data.dates.last) } : {}, timeZone: idAs(record.data.zone), ...optional5("parentId", target(record.id, "in")), ...optional5("landscape", record.data.landscape), rates: record.data.rates });
+          trips.push({ ...base, id: idAs(record.id), name: record.data.name, kind: record.data.stay === "long" ? "extended" : "short", ...record.data.dates ? { startDate: idAs(record.data.dates.first), endDate: idAs(record.data.dates.last) } : {}, timeZone: idAs(record.data.zone), ...optional6("parentId", target(record.id, "in")), ...optional6("landscape", record.data.landscape), rates: record.data.rates });
           const trails = records2.filter((row) => row.kind === "trail" && row.owner === record.id);
           const latest = trails.flatMap((row) => unpackTrail(row.data.day, row.data.points).slice(-1).map((point) => ({ point, zone: row.data.zone }))).sort((a, b) => b.point.milliseconds - a.point.milliseconds)[0];
-          if (latest || record.data.landscape) tripWhereabouts.push({ ...base, tripId: idAs(record.id), ...optional5("landscape", record.data.landscape), ...latest ? { latitude: latest.point.latitude, longitude: latest.point.longitude, accuracy: latest.point.accuracy, seenAt: new Date(latest.point.milliseconds).toISOString(), timeZone: idAs(latest.zone) } : {} });
+          if (latest || record.data.landscape) tripWhereabouts.push({ ...base, tripId: idAs(record.id), ...optional6("landscape", record.data.landscape), ...latest ? { latitude: latest.point.latitude, longitude: latest.point.longitude, accuracy: latest.point.accuracy, seenAt: new Date(latest.point.milliseconds).toISOString(), timeZone: idAs(latest.zone) } : {} });
           const budget = overallBudget(records2, links, record.id);
           tripMoneySettings.push({
             ...base,
@@ -2771,14 +3241,14 @@
             quantity: record.data.quantity,
             acquiredDuringTrip: record.data.acquired,
             ...record.data.condition.state === "lost" ? { previousState: state(record.data.condition.previous) } : {},
-            ...optional5("bagId", bagId),
+            ...optional6("bagId", bagId),
             ...thing2?.kind === "thing" ? { bag: thing2.data.name } : {},
-            ...optional5("placeId", target(record.id, "at")),
-            ...optional5("personId", target(record.id, "with")),
+            ...optional6("placeId", target(record.id, "at")),
+            ...optional6("personId", target(record.id, "with")),
             intentIds: links.filter((link2) => link2.from === record.id && link2.role === "for").map((link2) => link2.to),
-            ...optional5("location", record.data.spot),
-            ...optional5("notes", record.data.notes),
-            ...optional5("position", record.data.order),
+            ...optional6("location", record.data.spot),
+            ...optional6("notes", record.data.notes),
+            ...optional6("position", record.data.order),
             ...record.data.maybe ? { maybe: true } : {},
             ...record.data.toGet ? { toGet: true } : {}
           });
@@ -2786,7 +3256,7 @@
         }
         case "person": {
           const first = (kind) => record.data.contacts.find((contact2) => contact2.kind === kind)?.value;
-          people.push({ ...base, id: idAs(record.id), name: record.data.name, ...record.data.aliases.length ? { aliases: record.data.aliases } : {}, ...optional5("phone", first("phone")), ...optional5("email", first("email")), ...optional5("socialLink", first("link")), ...optional5("otherContact", first("other")), ...optional5("notes", record.data.notes) });
+          people.push({ ...base, id: idAs(record.id), name: record.data.name, ...record.data.aliases.length ? { aliases: record.data.aliases } : {}, ...optional6("phone", first("phone")), ...optional6("email", first("email")), ...optional6("socialLink", first("link")), ...optional6("otherContact", first("other")), ...optional6("notes", record.data.notes) });
           break;
         }
         case "place":
@@ -2796,7 +3266,7 @@
           expenseCategories.push({ ...base, id: idAs(record.id), name: record.data.name });
           break;
         case "document": {
-          const details = { ...base, id: idAs(record.id), title: record.data.name, kind: record.data.type, ...optional5("referenceNumber", record.data.number), ...optional5("externalUrl", record.data.url), ...optional5("notes", record.data.notes) };
+          const details = { ...base, id: idAs(record.id), title: record.data.name, kind: record.data.type, ...optional6("referenceNumber", record.data.number), ...optional6("externalUrl", record.data.url), ...optional6("notes", record.data.notes) };
           documents.push(record.owner ? { ...details, reusable: false, tripId: idAs(record.owner) } : { ...details, reusable: true });
           break;
         }
@@ -2892,7 +3362,7 @@
           const item = value, state = (value2) => value2 === "return-packed" ? "packed-for-home" : value2;
           const old = previous?.kind === "carried" ? previous : void 0;
           const condition = item.state === "lost" ? { state: "lost", previous: old?.data.condition.state === "lost" ? old.data.condition.previous : state(old?.data.condition.state ?? item.previousState ?? "need") } : { state: state(item.state) };
-          save(id2, "carried", { thing: item.itemId, condition, quantity: item.quantity, maybe: item.maybe === true, toGet: item.toGet === true, acquired: item.acquiredDuringTrip, ...optional5("spot", item.location), ...optional5("notes", item.notes), order: item.position ?? old?.data.order ?? orderFor(item.tripId) }, item.revision, recordId(item.tripId));
+          save(id2, "carried", { thing: item.itemId, condition, quantity: item.quantity, maybe: item.maybe === true, toGet: item.toGet === true, acquired: item.acquiredDuringTrip, ...optional6("spot", item.location), ...optional6("notes", item.notes), order: item.position ?? old?.data.order ?? orderFor(item.tripId) }, item.revision, recordId(item.tripId));
           if (old && JSON.stringify(old.data.condition) !== JSON.stringify(condition)) transitions.push(id2);
           const bag = bagFor(item);
           relationship(id2, "in", bag ? [bag] : []);
@@ -2925,7 +3395,7 @@
             } else if (at >= 0) contacts[at] = { ...contacts[at], kind, value: next };
             else contacts.push({ kind, value: next });
           }
-          save(id2, "person", { name: person2.name, aliases: old.aliases, contacts, ...optional5("notes", person2.notes) }, person2.revision);
+          save(id2, "person", { name: person2.name, aliases: old.aliases, contacts, ...optional6("notes", person2.notes) }, person2.revision);
           break;
         }
         case LEGACY_STORES.places:
@@ -2936,7 +3406,7 @@
           break;
         case LEGACY_STORES.documents: {
           const document2 = value, old = previous?.kind === "document" ? previous.data : void 0;
-          save(id2, "document", { name: document2.title, type: document2.kind, ...optional5("number", document2.referenceNumber), ...optional5("url", document2.externalUrl), ...optional5("notes", document2.notes), ...optional5("expires", old?.expires), ...optional5("reminderDays", old?.reminderDays) }, document2.revision, document2.reusable ? void 0 : recordId(document2.tripId));
+          save(id2, "document", { name: document2.title, type: document2.kind, ...optional6("number", document2.referenceNumber), ...optional6("url", document2.externalUrl), ...optional6("notes", document2.notes), ...optional6("expires", old?.expires), ...optional6("reminderDays", old?.reminderDays) }, document2.revision, document2.reusable ? void 0 : recordId(document2.tripId));
           if (document2.reusable && previous?.kind === "document" && previous.owner) {
             const journey2 = byId.get(previous.owner);
             expect.set(journey2.id, journey2.revision);
@@ -3566,6 +4036,10 @@
     /** Money, budgets, categories and journey rates from one indexed snapshot. */
     moneyDirectory() {
       return this.remembered("money:directory", (database) => readLibrary(database, ["money", "budget", "journey", "category", "place"], ["in", "at", "for"]));
+    }
+    /** Everyday reads intents, sums and their kept moments from one indexed snapshot. */
+    everydayDirectory() {
+      return this.remembered("everyday:directory", (database) => readLibrary(database, ["intent", "money", "moment", "category", "place"], ["from", "in", "at", "for"]));
     }
     /** Synchronous planning under the same lock and transaction as the graph and remaining features. */
     editFeatures(decide2) {
@@ -4201,6 +4675,9 @@
     async collection(name3) {
       return projectLibrary(this.state)[name3];
     }
+    async everydayDirectory() {
+      return { records: this.state.records.filter(isLive), links: this.state.links.filter((row) => !row.deleted) };
+    }
     async moneyDirectory() {
       return { records: this.state.records.filter(isLive), links: this.state.links.filter((row) => !row.deleted) };
     }
@@ -4388,7 +4865,7 @@
   // src/application/reading/execution.ts
   init_identity();
   init_codec();
-  var key = (name3) => name3.normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase();
+  var key2 = (name3) => name3.normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase();
   var CaptureLinkChoice = class extends ContractError {
     constructor(index, choices2) {
       super("Choose which record these words mean.");
@@ -4402,10 +4879,10 @@
       if (!link2.choices.some((choice) => choice.id === link2.id && choice.kind === link2.kind)) throw new ContractError("Choose one of the offered records.");
     }
     const named2 = (kind, name3) => {
-      const found = snapshot.records.filter(isLive).filter((row) => row.kind === kind && [row.data.name, ...row.data.aliases].some((value) => key(value) === key(name3)));
+      const found = snapshot.records.filter(isLive).filter((row) => row.kind === kind && [row.data.name, ...row.data.aliases].some((value) => key2(value) === key2(name3)));
       if (found.length > 1) throw new ContractError(`More than one ${kind} is called ${name3}. Give them distinct names or merge them before saving.`);
       const canonical = found[0] && "name" in found[0].data ? found[0].data.name : name3;
-      if (snapshot.records.filter(isLive).filter((row) => row.kind === kind && key(row.data.name) === key(canonical)).length > 1) throw new ContractError(`More than one ${kind} is called ${canonical}. Give them distinct names or merge them before saving.`);
+      if (snapshot.records.filter(isLive).filter((row) => row.kind === kind && key2(row.data.name) === key2(canonical)).length > 1) throw new ContractError(`More than one ${kind} is called ${canonical}. Give them distinct names or merge them before saving.`);
       return canonical;
     };
     const place = intent.place ?? (intent.visited ? intent.text : intent.kind === "event" ? /\bat\s+(.+)$/i.exec(intent.text)?.[1]?.trim() : void 0);
@@ -4414,7 +4891,7 @@
       ...place ? { place: named2("place", place) } : {},
       ...intent.names ? { names: [...new Map(intent.names.map((name3) => {
         const resolved = named2("person", name3);
-        return [key(resolved), resolved];
+        return [key2(resolved), resolved];
       })).values()] } : {},
       ...intent.kind === "person" && !intent.names?.length && !intent.visited ? { text: named2("person", intent.text) } : {},
       ...intent.kind === "thing" ? { text: named2("thing", intent.text), ...intent.items ? { items: intent.items.map((item) => ({ ...item, name: named2("thing", item.name) })) } : {} } : {}
@@ -4444,7 +4921,7 @@
       } else targets.push(row);
     }
     if (intent.place && subjects.some((row) => roleRule("at", row.kind, "place"))) {
-      let place = live.find((row) => row.kind === "place" && key(row.data.name) === key(intent.place));
+      let place = live.find((row) => row.kind === "place" && key2(row.data.name) === key2(intent.place));
       if (!place) {
         const { uuid7: uuid72 } = await Promise.resolve().then(() => (init_identity(), identity_exports));
         const id2 = uuid72();
@@ -4930,398 +5407,6 @@
       return found;
     }
   };
-
-  // src/application/foundation.ts
-  init_identity();
-  var StoragePersistenceService = class {
-    async request() {
-      const storage = navigator.storage;
-      if (!storage || typeof storage.persist !== "function")
-        return "unsupported";
-      try {
-        if (typeof storage.persisted === "function" && await storage.persisted()) {
-          return "granted";
-        }
-        return await storage.persist() ? "granted" : "not-granted";
-      } catch {
-        return "not-granted";
-      }
-    }
-  };
-  var StorageStatusService = class {
-    constructor(storageInfo, persistence) {
-      this.storageInfo = storageInfo;
-      this.persistence = persistence;
-    }
-    async check() {
-      const databaseOk = await this.storageInfo.healthCheck();
-      const persistenceStatus = await this.persistence.request();
-      return { databaseOk, persistenceStatus };
-    }
-  };
-  var Records = {};
-  {
-    let createId2 = function(_prefix) {
-      return uuid7();
-    }, patch2 = function(base, changes) {
-      const next = { ...base };
-      for (const [key4, value] of Object.entries(changes)) {
-        if (value === void 0)
-          delete next[key4];
-        else
-          next[key4] = value;
-      }
-      return next;
-    };
-    createId = createId2, patch = patch2;
-    Records.createId = createId2;
-    async function require2(value, message) {
-      const record = await value;
-      if (!record)
-        throw new Error(message);
-      return record;
-    }
-    Records.require = require2;
-    Records.patch = patch2;
-    Records.now = () => (/* @__PURE__ */ new Date()).toISOString();
-  }
-  var createId;
-  var patch;
-  var Text = {};
-  {
-    let required2 = function(value, maxLength, emptyMessage, longMessage, makeError, collapseWhitespace = true) {
-      const trimmed = value?.trim() ?? "";
-      const normalized = collapseWhitespace ? trimmed.replace(/\s+/g, " ") : trimmed.replace(/\r\n?/g, "\n");
-      if (!normalized)
-        throw makeError(emptyMessage);
-      if (normalized.length > maxLength)
-        throw makeError(longMessage);
-      return normalized;
-    }, optional8 = function(value, maxLength, longMessage, makeError, collapseWhitespace = true) {
-      const trimmed = value?.trim() ?? "";
-      const normalized = collapseWhitespace ? trimmed.replace(/\s+/g, " ") : trimmed.replace(/\r\n?/g, "\n");
-      if (normalized.length > maxLength)
-        throw makeError(longMessage);
-      return normalized || void 0;
-    }, key4 = function(value) {
-      return value.trim().replace(/\s+/g, " ").toLocaleLowerCase();
-    }, assignOptional2 = function(target, key5, value) {
-      if (value !== void 0)
-        target[key5] = value;
-    }, setOptional2 = function(target, key5, value) {
-      if (value === void 0)
-        delete target[key5];
-      else
-        target[key5] = value;
-    };
-    required = required2, optional6 = optional8, key2 = key4, assignOptional = assignOptional2, setOptional = setOptional2;
-    Text.required = required2;
-    Text.optional = optional8;
-    Text.key = key4;
-    const collator = new Intl.Collator(void 0, { sensitivity: "base" });
-    Text.compare = (a, b) => collator.compare(a, b);
-    Text.assignOptional = assignOptional2;
-    Text.setOptional = setOptional2;
-  }
-  var required;
-  var optional6;
-  var key2;
-  var assignOptional;
-  var setOptional;
-  var Reusable = {};
-  {
-    let indexByName2 = function(records2, nameOf) {
-      return new Map(records2.map((record) => [Text.key(nameOf(record)), record]));
-    };
-    indexByName = indexByName2;
-    Reusable.indexByName = indexByName2;
-    async function resolveByName(name3, index, create, save) {
-      const key4 = Text.key(name3);
-      const existing = index.get(key4);
-      if (existing)
-        return { record: existing, created: false };
-      const record = create();
-      await save(record);
-      index.set(key4, record);
-      return { record, created: true };
-    }
-    Reusable.resolveByName = resolveByName;
-  }
-  var indexByName;
-  var Completion = {};
-  {
-    let summarize3 = function(items) {
-      const total = items.length;
-      const completed = items.filter((item) => item.completed).length;
-      const outstanding = total - completed;
-      return {
-        total,
-        completed,
-        outstanding,
-        percent: total === 0 ? 0 : Math.round(completed / total * 100),
-        complete: total > 0 && outstanding === 0
-      };
-    };
-    summarize = summarize3;
-    Completion.summarize = summarize3;
-  }
-  var summarize;
-  var Dates = {};
-  {
-    let isIsoDate2 = function(value) {
-      if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value))
-        return false;
-      const [yearText, monthText, dayText] = value.split("-");
-      const year = Number(yearText);
-      const month = Number(monthText);
-      const day2 = Number(dayText);
-      const date = new Date(year, month - 1, day2);
-      return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day2;
-    }, localDateTimeToIso2 = function(value, timeZone2, emptyMessage, invalidMessage, makeError) {
-      const normalized = value.trim();
-      if (!normalized)
-        throw makeError(emptyMessage);
-      try {
-        return Temporal.localDateTimeToInstant(normalized, timeZone2);
-      } catch {
-        throw makeError(invalidMessage);
-      }
-    }, optionalLocalDateTimeToIso2 = function(value, timeZone2, invalidMessage, makeError) {
-      const normalized = value?.trim();
-      if (!normalized)
-        return void 0;
-      try {
-        return Temporal.localDateTimeToInstant(normalized, timeZone2);
-      } catch {
-        throw makeError(invalidMessage);
-      }
-    };
-    isIsoDate = isIsoDate2, localDateTimeToIso = localDateTimeToIso2, optionalLocalDateTimeToIso = optionalLocalDateTimeToIso2;
-    Dates.isIsoDate = isIsoDate2;
-    Dates.localDateTimeToIso = localDateTimeToIso2;
-    Dates.optionalLocalDateTimeToIso = optionalLocalDateTimeToIso2;
-  }
-  var isIsoDate;
-  var localDateTimeToIso;
-  var optionalLocalDateTimeToIso;
-  function normalizeCurrencyCode(value) {
-    const normalized = value?.trim().toUpperCase() ?? "";
-    return /^[A-Z]{3}$/.test(normalized) ? normalized : null;
-  }
-  function normalizeSupportedCurrencyCode(value) {
-    const normalized = normalizeCurrencyCode(value);
-    try {
-      return normalized ? currency(normalized) : null;
-    } catch {
-      return null;
-    }
-  }
-  function memo(limit) {
-    const kept2 = /* @__PURE__ */ new Map();
-    return (key4, make) => {
-      if (kept2.has(key4)) return kept2.get(key4);
-      const value = make();
-      if (kept2.size >= limit) kept2.clear();
-      kept2.set(key4, value);
-      return value;
-    };
-  }
-  var Temporal = {};
-  {
-    let localIsoDate2 = function(date = /* @__PURE__ */ new Date()) {
-      const year = date.getFullYear();
-      const month = String(date.getMonth() + 1).padStart(2, "0");
-      const day2 = String(date.getDate()).padStart(2, "0");
-      return `${year}-${month}-${day2}`;
-    }, classifyTrip2 = function(trip, today = localIsoDate2()) {
-      if (!trip.startDate || !trip.endDate) return "unscheduled";
-      if (trip.endDate < today)
-        return "past";
-      if (trip.startDate > today)
-        return "upcoming";
-      return "active";
-    }, dayDistance2 = function(start, end) {
-      const [sy, sm, sd] = start.split("-").map(Number);
-      const [ey, em, ed] = end.split("-").map(Number);
-      return Math.round((Date.UTC(ey ?? 0, (em ?? 1) - 1, ed ?? 1) - Date.UTC(sy ?? 0, (sm ?? 1) - 1, sd ?? 1)) / 864e5);
-    }, isoDateAtNoon2 = function(value) {
-      const [year, month, day2] = value.split("-").map(Number);
-      return new Date(year ?? 0, (month ?? 1) - 1, day2 ?? 1, 12);
-    }, addDays3 = function(value, days) {
-      const date = isoDateAtNoon2(value);
-      date.setDate(date.getDate() + days);
-      return localIsoDate2(date);
-    }, startOfIsoWeek2 = function(value) {
-      const date = isoDateAtNoon2(value);
-      const day2 = date.getDay() || 7;
-      date.setDate(date.getDate() - day2 + 1);
-      return localIsoDate2(date);
-    }, formatter2 = function(locale, options) {
-      return formatters(`${locale ?? ""}|${JSON.stringify(options)}`, () => new Intl.DateTimeFormat(locale, options));
-    }, systemTimeZone2 = function() {
-      const now2 = Date.now();
-      if (systemZone && now2 - systemZone.at < 6e4) return systemZone.zone;
-      let zone;
-      try {
-        zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-      } catch {
-        zone = "UTC";
-      }
-      systemZone = { zone, at: now2 };
-      return zone;
-    }, isValidTimeZone2 = function(value) {
-      if (!value || typeof value !== "string") return false;
-      if (validZones.has(value)) return true;
-      try {
-        formatter2("en-US", { timeZone: value }).format(0);
-        validZones.add(value);
-        return true;
-      } catch {
-        return false;
-      }
-    }, normalizeTimeZone2 = function(value, fallback = systemTimeZone2()) {
-      const normalized = value?.trim();
-      if (!normalized) return fallback;
-      if (!isValidTimeZone2(normalized)) throw new RangeError("Invalid IANA time zone.");
-      return normalized;
-    }, zonedParts2 = function(date, timeZone2) {
-      return recentParts(`${date.getTime()}|${timeZone2}`, () => {
-        const parts2 = Object.fromEntries(formatter2("en-CA", {
-          timeZone: normalizeTimeZone2(timeZone2),
-          year: "numeric",
-          month: "2-digit",
-          day: "2-digit",
-          hour: "2-digit",
-          minute: "2-digit",
-          second: "2-digit",
-          hourCycle: "h23"
-        }).formatToParts(date).filter((part) => part.type !== "literal").map((part) => [part.type, part.value]));
-        return { year: Number(parts2.year), month: Number(parts2.month), day: Number(parts2.day), hour: Number(parts2.hour), minute: Number(parts2.minute), second: Number(parts2.second) };
-      });
-    }, dateInTimeZone2 = function(date = /* @__PURE__ */ new Date(), timeZone2 = systemTimeZone2()) {
-      const parts2 = zonedParts2(date, timeZone2);
-      const pad2 = (value) => String(value).padStart(2, "0");
-      return `${parts2.year}-${pad2(parts2.month)}-${pad2(parts2.day)}`;
-    }, instantToTripLocal2 = function(instant, timeZone2 = systemTimeZone2()) {
-      if (!instant) return "";
-      const date = instant instanceof Date ? instant : new Date(instant);
-      if (Number.isNaN(date.getTime())) return "";
-      const parts2 = zonedParts2(date, timeZone2);
-      const pad2 = (value) => String(value).padStart(2, "0");
-      return `${parts2.year}-${pad2(parts2.month)}-${pad2(parts2.day)}T${pad2(parts2.hour)}:${pad2(parts2.minute)}`;
-    }, offsetMilliseconds2 = function(date, timeZone2) {
-      const parts2 = zonedParts2(date, timeZone2);
-      return Date.UTC(parts2.year, parts2.month - 1, parts2.day, parts2.hour, parts2.minute, parts2.second) - Math.floor(date.getTime() / 1e3) * 1e3;
-    }, parseLocalDateTime2 = function(value) {
-      const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(value);
-      if (!match) throw new RangeError("Invalid local date-time.");
-      const [year = 0, month = 1, day2 = 1, hour = 0, minute = 0] = match.slice(1, 6).map(Number);
-      const second = Number(match[6] ?? "0");
-      const check = new Date(Date.UTC(year, month - 1, day2, hour, minute, second));
-      if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day2 || check.getUTCHours() !== hour || check.getUTCMinutes() !== minute || check.getUTCSeconds() !== second)
-        throw new RangeError("Invalid local date-time.");
-      return { year, month, day: day2, hour, minute, second };
-    }, localDateTimeToInstant2 = function(value, timeZone2 = systemTimeZone2()) {
-      const zone = normalizeTimeZone2(timeZone2);
-      const target = parseLocalDateTime2(value);
-      const localUtc = Date.UTC(target.year, target.month - 1, target.day, target.hour, target.minute, target.second);
-      const probes = [-864e5, -432e5, 0, 432e5, 864e5].map((delta) => new Date(localUtc + delta));
-      const offsets = [...new Set(probes.map((probe) => offsetMilliseconds2(probe, zone)))];
-      const matches = offsets.map((offset) => new Date(localUtc - offset)).filter((candidate) => {
-        const parts2 = zonedParts2(candidate, zone);
-        return parts2.year === target.year && parts2.month === target.month && parts2.day === target.day && parts2.hour === target.hour && parts2.minute === target.minute && parts2.second === target.second;
-      }).sort((a, b) => a.getTime() - b.getTime());
-      if (!matches.length) throw new RangeError("This local time does not exist in the selected time zone.");
-      return matches[0].toISOString();
-    }, resolveEventTimeZone2 = function(event, trip) {
-      return normalizeTimeZone2(event?.timeZone, normalizeTimeZone2(trip?.timeZone));
-    }, formatTripDateTime2 = function(instant, timeZone2, options) {
-      return formatter2(void 0, { ...options, timeZone: normalizeTimeZone2(timeZone2) }).format(new Date(instant));
-    };
-    localIsoDate = localIsoDate2, classifyTrip = classifyTrip2, dayDistance = dayDistance2, isoDateAtNoon = isoDateAtNoon2, addDays2 = addDays3, startOfIsoWeek = startOfIsoWeek2, formatter = formatter2, systemTimeZone = systemTimeZone2, isValidTimeZone = isValidTimeZone2, normalizeTimeZone = normalizeTimeZone2, zonedParts = zonedParts2, dateInTimeZone = dateInTimeZone2, instantToTripLocal = instantToTripLocal2, offsetMilliseconds = offsetMilliseconds2, parseLocalDateTime = parseLocalDateTime2, localDateTimeToInstant = localDateTimeToInstant2, resolveEventTimeZone = resolveEventTimeZone2, formatTripDateTime = formatTripDateTime2;
-    Temporal.localIsoDate = localIsoDate2;
-    Temporal.classifyTrip = classifyTrip2;
-    Temporal.dayDistance = dayDistance2;
-    Temporal.isoDateAtNoon = isoDateAtNoon2;
-    Temporal.addDays = addDays3;
-    Temporal.startOfIsoWeek = startOfIsoWeek2;
-    const formatters = memo(200);
-    Temporal.formatter = formatter2;
-    let systemZone;
-    Temporal.systemTimeZone = systemTimeZone2;
-    const validZones = /* @__PURE__ */ new Set();
-    Temporal.isValidTimeZone = isValidTimeZone2;
-    Temporal.normalizeTimeZone = normalizeTimeZone2;
-    const recentParts = memo(256);
-    Temporal.zonedParts = zonedParts2;
-    Temporal.dateInTimeZone = dateInTimeZone2;
-    Temporal.instantToTripLocal = instantToTripLocal2;
-    Temporal.localDateTimeToInstant = localDateTimeToInstant2;
-    Temporal.resolveEventTimeZone = resolveEventTimeZone2;
-    Temporal.formatTripDateTime = formatTripDateTime2;
-  }
-  var localIsoDate;
-  var classifyTrip;
-  var dayDistance;
-  var isoDateAtNoon;
-  var addDays2;
-  var startOfIsoWeek;
-  var formatter;
-  var systemTimeZone;
-  var isValidTimeZone;
-  var normalizeTimeZone;
-  var zonedParts;
-  var dateInTimeZone;
-  var instantToTripLocal;
-  var offsetMilliseconds;
-  var parseLocalDateTime;
-  var localDateTimeToInstant;
-  var resolveEventTimeZone;
-  var formatTripDateTime;
-  var DEFAULT_ITEM_CATEGORIES = Object.freeze([
-    "Clothing",
-    "Footwear",
-    "Toiletries",
-    "Medicines",
-    "Electronics",
-    "Documents & money",
-    "Books & stationery",
-    "Food & snacks",
-    "Bedding & linen",
-    "Kitchen",
-    "Accessories",
-    "Bags & organisers",
-    "Outdoors & sport",
-    "Laundry & cleaning",
-    "Baby & kids",
-    "Gifts",
-    "Miscellaneous"
-  ]);
-  var ItemCategories = Object.freeze({
-    defaults: DEFAULT_ITEM_CATEGORIES,
-    value(item) {
-      const value = typeof item?.category === "string" ? item.category.trim().replace(/\s+/g, " ") : "";
-      return value || "Miscellaneous";
-    },
-    normalize(value, errorFactory) {
-      const normalized = String(value ?? "").trim().replace(/\s+/g, " ") || "Miscellaneous";
-      if (normalized.length > 80)
-        throw errorFactory("Keep the item category under 80 characters.");
-      return normalized;
-    },
-    list(items) {
-      const seen = /* @__PURE__ */ new Set();
-      const result = [];
-      for (const value of [...DEFAULT_ITEM_CATEGORIES, ...items.map((item) => ItemCategories.value(item))]) {
-        const key4 = value.toLocaleLowerCase();
-        if (seen.has(key4))
-          continue;
-        seen.add(key4);
-        result.push(value);
-      }
-      return result;
-    }
-  });
 
   // src/application/language/time.ts
   var WEEKDAY_WORDS = [...WEEKDAYS, ...SHORT_WEEKDAYS].map((word) => word === "sun" ? String.raw`sun(?!\s+(?:hat|cream|block|dress|lotion|glasses|shade|cap|screen))` : word).join("|");
@@ -9320,6 +9405,9 @@
     constructor(database) {
       this.database = database;
     }
+    defaultCurrency() {
+      return this.database.graph.getSetting("defaultCurrency");
+    }
     async catalog(tripId) {
       const graph = await this.database.graph.moneyDirectory(), views = projectLibrary(graph);
       const moneySettings = views.tripMoneySettings.find((row) => row.tripId === tripId), trip = views.trips.find((row) => row.id === tripId);
@@ -10390,9 +10478,10 @@
       });
       return await this.get(id2);
     }
-    async state(id2, state, now2 = /* @__PURE__ */ new Date()) {
+    async state(id2, state, now2 = /* @__PURE__ */ new Date(), expected) {
       await this.database.graph.editFeatures((snapshot) => {
         const row = requireIntent(snapshot, id2);
+        if (expected && JSON.stringify(expected) !== JSON.stringify(row.revision)) throw new ContractError("This intent changed. Open it again before editing.");
         if (row.data.status.state === state) return { writes: [] };
         const at = recordedInstant({ milliseconds: now2.getTime(), zone: timeZone(intentZone(row, snapshot.records.filter(isLive))) });
         const data = intentData({ ...row.data, status: state === "open" ? { state } : { state, at } });
@@ -13873,6 +13962,14 @@
       });
       return { ...TripSelectors.selectMoneySummary(snapshot, now2, snapshot.trip.timeZone), budgets };
     }
+    record(id2) {
+      return this.moneyRecord(id2);
+    }
+    async removeEntry(id2, revision2, owner) {
+      const row = await this.moneyRecord(id2);
+      if (row.owner !== owner || row.inbox) throw new ContractError("This sum belongs elsewhere. Open it again before editing.");
+      return this.repository.remove(id2, revision2);
+    }
     entry(id2) {
       return this.repository.payable(id2);
     }
@@ -13904,14 +14001,15 @@
       return void 0;
     }
     async saveEntry(tripId, input, id2) {
-      const snapshot = await this.repository.catalog(tripId), old = id2 ? await this.moneyRecord(id2) : void 0;
-      if (old && old.owner !== String(tripId)) throw new ContractError("This sum belongs to another journey.");
-      const home = snapshot.moneySettings.currency, currency2 = code(input.currency ?? home);
-      const data = input.state === "planned" ? this.planned(input, home, snapshot.trip.timeZone, old?.data) : RECORD_CODECS.money.decode({
+      const snapshot = tripId ? await this.repository.catalog(tripId) : void 0, old = id2 ? await this.moneyRecord(id2) : void 0;
+      if (old && (old.owner !== tripId || old.inbox)) throw new ContractError("This sum belongs elsewhere. Open it again before editing.");
+      const home = snapshot?.moneySettings.currency ?? old?.data.homeAmount?.currency ?? await this.repository.defaultCurrency(), currency2 = code(input.currency ?? home);
+      const zone = snapshot?.trip.timeZone ?? Temporal.systemTimeZone();
+      const data = input.state === "planned" ? this.planned(input, home, zone, old?.data) : RECORD_CODECS.money.decode({
         ...old?.data,
         name: name2(input.title),
         value: { state: "done", direction: input.direction ?? "out", amount: input.amount === void 0 ? void 0 : decimal(input.amount, currency2) },
-        on: input.occurredOn || Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), snapshot.trip.timeZone),
+        on: input.occurredOn || Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone),
         due: void 0,
         dueAt: void 0,
         reminder: void 0,
@@ -13919,7 +14017,7 @@
         notes: input.notes?.trim() || void 0,
         homeAmount: this.homeCost(input.homeCost, home)
       });
-      return this.repository.save("money", data, { ...optional7("id", id2), ...optional7("revision", input.revision ?? old?.revision), owner: tripId, links: this.links(input) });
+      return this.repository.save("money", data, { ...optional7("id", id2), ...optional7("revision", input.revision ?? old?.revision), ...optional7("owner", tripId), links: this.links(input) });
     }
     async createExpense(tripId, input) {
       const snapshot = await this.repository.catalog(tripId), currency2 = code(input.currency ?? snapshot.moneySettings.currency);
@@ -14592,7 +14690,13 @@
         this.inbox.list()
       ]);
       const unsettled = new Set(allTripItems.filter((entry) => UNSETTLED_STATES.has(entry.state)).map((entry) => entry.tripId));
-      const focusTrip = selectFocusTrip(catalog.items, now2, unsettled);
+      let focusTrip = selectFocusTrip(catalog.items, now2, unsettled);
+      const byId = new Map(catalog.items.map((trip) => [trip.id, trip]));
+      while (focusTrip?.parentId) {
+        const parent = byId.get(focusTrip.parentId);
+        if (!parent) break;
+        focusTrip = parent;
+      }
       const itemCounts = countBy(allTripItems, (entry) => entry.tripId);
       const focus = focusTrip ? await this.journeyFor(focusTrip, now2, allTripItems, catalog.items) : void 0;
       const others = catalog.items.filter((trip) => trip.id !== focusTrip?.id);
@@ -15277,6 +15381,7 @@
     "#/things": "things",
     "#/settings": "settings",
     "#/inbox": "inbox",
+    "#/everyday": "everyday",
     "#/people": "people",
     "#/documents": "documents",
     "#/guide": "guide"
@@ -15289,6 +15394,7 @@
     things: "#/things",
     settings: "#/settings",
     inbox: "#/inbox",
+    everyday: "#/everyday",
     trip: (id2) => `#/trip/${encodeURIComponent(id2)}`,
     tripSection: (id2, section) => `#/trip/${encodeURIComponent(id2)}/${section}`,
     people: "#/people",
@@ -15392,118 +15498,6 @@
   // src/application/services/intents.ts
   var IntentService = class extends IntentRepository {
   };
-
-  // src/presentation/kernel.ts
-  var DEFAULT_THEME_PREFERENCE = "system";
-  var THEME_STORAGE_KEY = STORAGE.local.theme;
-  var PresentationKernel = class {
-    constructor() {
-      this.mediaQuery = null;
-      this.preference = DEFAULT_THEME_PREFERENCE;
-      this.handleSystemThemeChange = () => {
-        if (this.preference === "system")
-          this.applyThemePreference("system");
-      };
-    }
-    start() {
-      this.preference = this.readThemePreference();
-      this.mediaQuery = window.matchMedia?.("(prefers-color-scheme: dark)") ?? null;
-      this.mediaQuery?.addEventListener("change", this.handleSystemThemeChange);
-      this.applyThemePreference(this.preference);
-    }
-    setThemePreference(preference2, persist = true) {
-      this.preference = this.normalizeThemePreference(preference2);
-      if (persist)
-        this.write(THEME_STORAGE_KEY, this.preference);
-      this.applyThemePreference(this.preference);
-      this.dispatchChange("themechange", { preference: this.preference, themeId: this.activeThemeId() });
-      return this.preference;
-    }
-    activeThemeId() {
-      return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
-    }
-    themePreference() {
-      return this.preference;
-    }
-    applyThemePreference(preference2) {
-      const dark = preference2 === "dark" || preference2 === "system" && this.systemPrefersDark();
-      const theme = dark ? "dark" : "light";
-      document.documentElement.dataset.theme = theme;
-      document.documentElement.style.colorScheme = dark ? "dark" : "light";
-      this.synchronizeMetadata();
-    }
-    synchronizeMetadata() {
-      const color = getComputedStyle(document.documentElement).getPropertyValue("--meta-theme").trim();
-      const themeColor = document.querySelector('meta[name="theme-color"]');
-      if (themeColor && color)
-        themeColor.content = color;
-    }
-    systemPrefersDark() {
-      return this.mediaQuery?.matches ?? window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false;
-    }
-    normalizeThemePreference(value) {
-      return value === "light" || value === "dark" || value === "system" ? value : DEFAULT_THEME_PREFERENCE;
-    }
-    readThemePreference() {
-      return this.normalizeThemePreference(this.read(THEME_STORAGE_KEY, DEFAULT_THEME_PREFERENCE));
-    }
-    read(key4, fallback) {
-      try {
-        return localStorage.getItem(key4) ?? fallback;
-      } catch {
-        return fallback;
-      }
-    }
-    write(key4, value) {
-      try {
-        localStorage.setItem(key4, value);
-      } catch {
-      }
-    }
-    dispatchChange(type, detail) {
-      try {
-        window.dispatchEvent(new CustomEvent(`ayana:${type}`, { detail }));
-      } catch {
-      }
-    }
-  };
-  var kernel = new PresentationKernel();
-
-  // src/presentation/preferences.ts
-  var PREFERENCES_EVENT = "ayana:preferences";
-  var current = DEFAULT_SETTINGS;
-  var settings;
-  var grouping;
-  var sequence = 0;
-  function preference(key4) {
-    return current[key4];
-  }
-  async function refresh() {
-    const request2 = ++sequence;
-    const next = await settings.preferences();
-    if (request2 !== sequence) return;
-    const changed2 = JSON.stringify(current) !== JSON.stringify(next);
-    current = next;
-    grouping.configure({ automatic: next.grouping === "on" });
-    kernel.setThemePreference(next.theme);
-    if (changed2) window.dispatchEvent(new CustomEvent(PREFERENCES_EVENT));
-  }
-  async function initializePreferences(service, things) {
-    settings = service;
-    grouping = things;
-    service.onChange(() => {
-      void refresh().catch(() => void 0);
-    });
-    try {
-      await refresh();
-    } catch {
-    }
-  }
-  async function writePreference(key4, value) {
-    if (!settings) throw new Error("Settings have not finished loading.");
-    await settings.setPreference(key4, value);
-    await refresh();
-  }
 
   // src/presentation/dom.ts
   var SafeHtml = class {
@@ -15718,6 +15712,815 @@
   }
   function errorMessage(error) {
     return error instanceof Error && error.message ? error.message : "Something went wrong. Please try again.";
+  }
+
+  // src/presentation/format.ts
+  var noon = (date) => Temporal.isoDateAtNoon(date);
+  var numberFormats = /* @__PURE__ */ new Map();
+  function numberFormat(options) {
+    const key4 = JSON.stringify(options);
+    let cached = numberFormats.get(key4);
+    if (!cached) {
+      cached = new Intl.NumberFormat(void 0, options);
+      numberFormats.set(key4, cached);
+    }
+    return cached;
+  }
+  function money(amount2, currency2) {
+    if (amount2 === void 0) return "Currencies separate";
+    const digits = minorDigits(currency2), whole = Number.isInteger(amount2);
+    return numberFormat({ style: "currency", currency: currency2, minimumFractionDigits: whole ? 0 : digits, maximumFractionDigits: digits }).format(amount2);
+  }
+  function moneyAmount(value) {
+    const digits = minorDigits(value.currency), units = String(Math.abs(value.minor)).padStart(digits + 1, "0");
+    const decimal2 = `${value.minor < 0 ? "-" : ""}${digits ? `${units.slice(0, -digits)}.${units.slice(-digits)}` : units}`;
+    return numberFormat({ style: "currency", currency: value.currency, minimumFractionDigits: value.minor % 10 ** digits ? digits : 0, maximumFractionDigits: digits }).format(decimal2);
+  }
+  function moneyTotal(total) {
+    if (!total.currencies.length && total.unknown) return `${total.unknown} amount${total.unknown === 1 ? "" : "s"} unknown`;
+    const text2 = total.home ? moneyAmount(total.home) : total.currencies.map(moneyAmount).join(" + ");
+    return `${text2 || "Amount unknown"}${total.converted ? " converted" : ""}${total.unknown ? ` · ${total.unknown} unknown` : ""}`;
+  }
+  function dateRange(start, end) {
+    if (!start || !end) return "Dates open";
+    const format = Temporal.formatter(void 0, { day: "numeric", month: "short", year: "numeric" });
+    try {
+      const ranged = format;
+      return start === end ? format.format(noon(start)) : ranged.formatRange(noon(start), noon(end));
+    } catch {
+      return `${format.format(noon(start))} – ${format.format(noon(end))}`;
+    }
+  }
+  function dayName(date, today) {
+    const distance = Temporal.dayDistance(today, date);
+    if (distance === 0) return "Today";
+    if (distance === 1) return "Tomorrow";
+    if (distance === -1) return "Yesterday";
+    const options = distance > 0 && distance < 7 ? { weekday: "long" } : { weekday: "short", day: "numeric", month: "short" };
+    return Temporal.formatter(void 0, options).format(noon(date));
+  }
+  function clock(instant, timeZone2) {
+    return Temporal.formatter(void 0, { hour: "numeric", minute: "2-digit", timeZone: timeZone2 }).format(new Date(instant));
+  }
+  function localClock(hour, minute) {
+    const date = new Date(2e3, 0, 1, hour, minute);
+    return Temporal.formatter(void 0, { hour: "numeric", minute: "2-digit" }).format(date);
+  }
+  function until(instant, now2 = /* @__PURE__ */ new Date()) {
+    const minutes = Math.round((new Date(instant).getTime() - now2.getTime()) / 6e4);
+    if (minutes < -1) return "now";
+    if (minutes < 1) return "now";
+    if (minutes < 60) return `in ${minutes} min`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) {
+      const rest = minutes % 60;
+      return rest && hours < 4 ? `in ${hours} h ${rest} min` : `in ${hours} h`;
+    }
+    return "";
+  }
+  function ago(instant, now2 = /* @__PURE__ */ new Date()) {
+    const minutes = Math.round((now2.getTime() - new Date(instant).getTime()) / 6e4);
+    if (minutes < 1) return "just now";
+    if (minutes < 60) return `${minutes} min ago`;
+    const hours = Math.round(minutes / 60);
+    if (hours < 24) return `${hours} h ago`;
+    const days = Math.round(hours / 24);
+    if (days === 1) return "yesterday";
+    if (days < 7) return `${days} days ago`;
+    return Temporal.formatter(void 0, { day: "numeric", month: "short" }).format(new Date(instant));
+  }
+  function plural2(count2, one, many = `${one}s`) {
+    return `${count2} ${count2 === 1 ? one : many}`;
+  }
+
+  // src/presentation/icons.ts
+  var PATHS = {
+    home: '<path d="M4 11.5 12 5l8 6.5"/><path d="M6.5 10v9h11v-9"/><path d="M10 19v-5h4v5"/>',
+    bag: '<path d="M5.5 8.5h13l-1 11h-11z"/><path d="M9 8.5V7a3 3 0 0 1 6 0v1.5"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    settings: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
+    back: '<path d="M14.5 5.5 8 12l6.5 6.5"/>',
+    more: '<circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/>',
+    check: '<path d="m5.5 12.5 4 4 9-9.5"/>',
+    star: '<path d="m12 4.5 2.3 4.8 5.2.7-3.8 3.6.9 5.2L12 16.3l-4.6 2.5.9-5.2L4.5 10l5.2-.7z"/>',
+    starFilled: '<path fill="currentColor" d="m12 4.5 2.3 4.8 5.2.7-3.8 3.6.9 5.2L12 16.3l-4.6 2.5.9-5.2L4.5 10l5.2-.7z"/>',
+    arrow: '<path d="M5 12h13M13 6.5l5.5 5.5-5.5 5.5"/>',
+    close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+    trash: '<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/>',
+    help: '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.7"/><path d="M12 16.9v.2"/>',
+    calendar: '<rect x="4.5" y="6" width="15" height="13.5" rx="2.5"/><path d="M4.5 10.5h15M9 4v4M15 4v4"/>',
+    wallet: '<path d="M5 7.5h12.5a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2H16"/><circle cx="16" cy="13.5" r="1"/>',
+    note: '<path d="M6.5 4.5h8l3 3v12h-11z"/><path d="M9.5 11h5M9.5 14.5h5"/>',
+    task: '<circle cx="12" cy="12" r="7.5"/><path d="m9 12 2 2 4-4"/>',
+    sparkle: '<path d="M12 4.5c.6 3.7 2.8 5.9 6.5 6.5-3.7.6-5.9 2.8-6.5 6.5-.6-3.7-2.8-5.9-6.5-6.5 3.7-.6 5.9-2.8 6.5-6.5z"/>',
+    undo: '<path d="M8 8.5H14a4.5 4.5 0 0 1 0 9h-4"/><path d="M10.5 5.5 7.5 8.5l3 3"/>',
+    download: '<path d="M12 4.5v10M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/>',
+    upload: '<path d="M12 15.5v-10M7.5 9.5 12 5l4.5 4.5M5 19.5h14"/>',
+    clock: '<circle cx="12" cy="12" r="7.5"/><path d="M12 8v4.5l3 2"/>',
+    pin: '<path d="M12 20s6-5.4 6-10a6 6 0 0 0-12 0c0 4.6 6 10 6 10z"/><circle cx="12" cy="10" r="2"/>',
+    inbox: '<path d="M4.5 13.5 7 6.5h10l2.5 7v5h-15z"/><path d="M4.5 13.5h4l1 2h5l1-2h4"/>',
+    route: '<circle cx="6" cy="17.5" r="2"/><circle cx="18" cy="6.5" r="2"/><path d="M8 17.5h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7"/>',
+    shield: '<path d="M12 4.5 18.5 7v4.5c0 4-2.8 7-6.5 8.5-3.7-1.5-6.5-4.5-6.5-8.5V7z"/>',
+    minus: '<path d="M6 12h12"/>',
+    edit: '<path d="M5 19l1-4L15.5 5.5l3 3L9 18z"/><path d="M13.5 7.5l3 3"/>',
+    leave: '<path d="M14 5.5h4.5v13H14"/><path d="M10.5 8.5 7 12l3.5 3.5M7 12h9"/>',
+    suitcase: '<rect x="4.5" y="7.5" width="15" height="11.5" rx="2"/><path d="M9.5 7.5V5.5h5v2M9 7.5v11.5M15 7.5v11.5"/>',
+    sun: '<circle cx="12" cy="12" r="3.5"/><path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6 18 18M6 18l1.4-1.4M16.6 7.4 18 6"/>',
+    plug: '<path d="M9 4.5v4M15 4.5v4M7 8.5h10v3a5 5 0 0 1-10 0z"/><path d="M12 16.5v3"/>',
+    shirt: '<path d="M9 4.5 4.5 7l1.8 3.6 2.2-1v9.9h7v-9.9l2.2 1L19.5 7 15 4.5a3 3 0 0 1-6 0z"/>',
+    drop: '<path d="M12 4.5s5.5 5.8 5.5 9.6a5.5 5.5 0 0 1-11 0c0-3.8 5.5-9.6 5.5-9.6z"/>',
+    pill: '<rect x="4" y="9" width="16" height="7" rx="3.5" transform="rotate(-35 12 12.5)"/><path d="m10.2 8.6 3.9 5.6"/>',
+    passport: '<rect x="6" y="4" width="12" height="16" rx="2"/><circle cx="12" cy="11" r="2.8"/><path d="M9.5 16.5h5"/>',
+    moon: '<path d="M18.5 14.5A7 7 0 0 1 9.5 5.5a7 7 0 1 0 9 9z"/>',
+    bowl: '<path d="M4 11h16a8 8 0 0 1-16 0z"/><path d="M9 7.5c0-1 1-1.5 1-2.5M13 7.5c0-1 1-1.5 1-2.5"/>',
+    bed: '<path d="M3.5 18.5V6.5M3.5 14h17v4.5M20.5 14v-2.5a2.5 2.5 0 0 0-2.5-2.5h-7.5V14"/><circle cx="7" cy="11" r="1.6"/>'
+  };
+  function icon(name3, className = "icon") {
+    return trusted(`<svg class="${className}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${PATHS[name3]}</svg>`);
+  }
+
+  // src/presentation/ui.ts
+  var toastHost = null;
+  function setToastHost(host) {
+    toastHost = host;
+  }
+  function toast(message, action, tone = "plain") {
+    if (!toastHost) return;
+    const element = document.createElement("div");
+    element.className = `toast toast--${tone}`;
+    element.setAttribute("role", tone === "bad" ? "alert" : "status");
+    const text2 = document.createElement("span");
+    text2.textContent = message;
+    element.append(text2);
+    let timer = 0;
+    const dismiss = () => {
+      window.clearTimeout(timer);
+      element.classList.add("is-leaving");
+      window.setTimeout(() => element.remove(), reducedMotion() ? 0 : 220);
+    };
+    if (action) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "toast__action";
+      button.textContent = action.label;
+      button.addEventListener("click", () => {
+        dismiss();
+        void action.run();
+      });
+      element.append(button);
+    }
+    toastHost.querySelectorAll(".toast").forEach((old) => old.remove());
+    toastHost.append(element);
+    timer = window.setTimeout(dismiss, action ? 5200 : 2800);
+  }
+  function openSheet(options) {
+    const dialog = document.createElement("dialog");
+    dialog.className = `sheet ${options.className ?? ""}`;
+    dialog.setAttribute("aria-label", options.title);
+    const frame2 = (body) => html`
+        <div class="sheet__grip" aria-hidden="true"></div>
+        <header class="sheet__head">
+            <h2 class="sheet__title">${options.title}</h2>
+            <button class="icon-btn" type="button" data-act="sheet-close" aria-label="Close">${icon("close")}</button>
+        </header>
+        <div class="sheet__body">${body}</div>`;
+    morph(dialog, frame2(options.body));
+    document.body.append(dialog);
+    let closed = false;
+    const handle = {
+      element: dialog,
+      update(body) {
+        morph(dialog, frame2(body));
+      },
+      close() {
+        if (closed) return;
+        closed = true;
+        dialog.inert = true;
+        dialog.classList.add("is-closing");
+        window.setTimeout(() => {
+          dialog.close();
+          dialog.remove();
+          options.onClose?.();
+        }, reducedMotion() ? 0 : 200);
+      }
+    };
+    dialog.addEventListener("click", async (event) => {
+      if (event.target === dialog) {
+        handle.close();
+        return;
+      }
+      const action = closestAction(event);
+      if (!action) return;
+      if (action.dataset.act === "sheet-close") {
+        handle.close();
+        return;
+      }
+      if (options.onAction && await options.onAction(action, handle) === true) handle.close();
+    });
+    dialog.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const form2 = event.target;
+      if (form2 instanceof HTMLFormElement && options.onSubmit && await options.onSubmit(form2, handle) === true) handle.close();
+    });
+    dialog.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      handle.close();
+    });
+    dialog.showModal();
+    const focusTarget = dialog.querySelector("[autofocus]");
+    focusTarget?.focus();
+    return handle;
+  }
+  function confirmSheet(title, message, confirmLabel, danger = false) {
+    return new Promise((resolve) => {
+      let answered = false;
+      openSheet({
+        title,
+        className: "sheet--compact",
+        body: html`
+                <p class="sheet__lead">${message}</p>
+                <div class="sheet__actions">
+                    <button class="btn btn--quiet" type="button" data-act="no">Keep it</button>
+                    <button class="btn ${danger ? "btn--danger" : "btn--primary"}" type="button" data-act="yes" autofocus>${confirmLabel}</button>
+                </div>`,
+        onAction(action) {
+          answered = true;
+          resolve(action.dataset.act === "yes");
+          return true;
+        },
+        onClose() {
+          if (!answered) resolve(false);
+        }
+      });
+    });
+  }
+  var TIP_PREFIX = STORAGE.local.tip;
+  function tipSeen(id2) {
+    try {
+      return localStorage.getItem(TIP_PREFIX + id2) === "seen";
+    } catch {
+      return false;
+    }
+  }
+  function dismissTip(id2) {
+    try {
+      localStorage.setItem(TIP_PREFIX + id2, "seen");
+    } catch {
+    }
+  }
+  function tip(id2, body) {
+    if (tipSeen(id2)) return html``;
+    return html`<aside class="tip" data-key="tip-${id2}" data-tip="${id2}">
+        ${icon("sparkle", "icon icon--sm")}<p>${body}</p>
+        <button class="icon-btn icon-btn--sm" type="button" data-act="tip-close" data-tip="${id2}" aria-label="Got it">${icon("close", "icon icon--sm")}</button>
+    </aside>`;
+  }
+  function emptyNote(title, body) {
+    return html`<div class="empty"><p class="empty__title">${title}</p><p class="empty__body">${body}</p></div>`;
+  }
+
+  // src/presentation/anticipate.ts
+  function flip(element, className, on) {
+    element.classList.toggle(className, on);
+  }
+  function press(button, on) {
+    button.setAttribute("aria-pressed", on ? "true" : "false");
+    if (button.dataset.done !== void 0) button.dataset.done = on ? "1" : "0";
+  }
+  function settlePouch(pouch2) {
+    const tokens = [...pouch2.querySelectorAll('.token[data-act="toggle"]:not(.is-maybe)')];
+    const done = tokens.filter((token2) => token2.classList.contains("is-done")).length;
+    const complete = tokens.length > 0 && done === tokens.length;
+    flip(pouch2, "is-complete", complete);
+    const tick = pouch2.querySelector(".pouch__tick");
+    if (tick) tick.setAttribute("aria-pressed", complete ? "true" : "false");
+    const arc = pouch2.querySelector(".pouch__arc");
+    const length = Number(arc?.getAttribute("stroke-dasharray"));
+    if (arc && length) arc.setAttribute("stroke-dashoffset", (length * (1 - (tokens.length ? done / tokens.length : 0))).toFixed(2));
+  }
+  function anticipate(button) {
+    if (button.classList.contains("token")) {
+      const on = !button.classList.contains("is-done");
+      flip(button, "is-done", on);
+      if (on) {
+        flip(button, "is-maybe", false);
+        flip(button, "is-get", false);
+        pop(button.querySelector(".token__mark"));
+      }
+      press(button, on);
+      const pouch2 = button.closest(".pouch");
+      if (pouch2) settlePouch(pouch2);
+      return;
+    }
+    if (button.classList.contains("pouch__tick")) {
+      const pouch2 = button.closest(".pouch");
+      if (!pouch2) return;
+      const on = button.getAttribute("aria-pressed") !== "true";
+      pouch2.querySelectorAll('.token[data-act="toggle"]:not(.is-maybe)').forEach((token2) => {
+        flip(token2, "is-done", on);
+        if (on) flip(token2, "is-get", false);
+        press(token2, on);
+      });
+      settlePouch(pouch2);
+      if (on) pop(button);
+      return;
+    }
+    if (button.classList.contains("moment__tick")) {
+      const row = button.closest(".moment, .beat, .habit-row");
+      if (!row) return;
+      const on = button.dataset.done !== "1";
+      flip(row, row.classList.contains("moment") ? "is-done" : "is-kept", on);
+      press(button, on);
+      if (on) pop(button.querySelector(".tick") ?? button);
+    }
+  }
+  function inTurn() {
+    let last = Promise.resolve();
+    return (work) => {
+      const next = last.then(work);
+      last = next.catch(() => void 0);
+      return next;
+    };
+  }
+
+  // src/presentation/views/intent-sheet.ts
+  var writeOccurrence = (value) => `${value.day}${value.time ? `T${value.time.slice(0, 5)}` : ""}`;
+  var readOccurrence = (value) => {
+    const [date, time] = value.trim().split("T");
+    return nominal({ day: date, ...time ? { time } : {} });
+  };
+  var lines = (value) => value.split(/[,\n]/).map((line) => line.trim()).filter(Boolean);
+  async function openIntentSheet(context2, id2, done) {
+    const row = await context2.deps.intents.get(id2);
+    if (!row) return;
+    const data = row.data, when3 = data.when, repeat2 = data.repeat;
+    const trip = row.owner ? await context2.deps.trips.get(row.owner) : void 0;
+    const zone = when3?.type === "clock" ? when3.start.zone : when3?.type === "by-clock" ? when3.at.zone : data.rhythmStart?.zone ?? data.zone ?? trip?.timeZone ?? Temporal.systemTimeZone();
+    const anchor = when3?.type === "clock" ? when3.start : when3?.type === "by-clock" ? when3.at : data.rhythmStart;
+    const date = anchor?.day ?? (when3?.type === "days" ? when3.span.first : when3?.type === "day" || when3?.type === "by-day" ? when3.day : "");
+    const mode = when3?.type ?? "anytime";
+    const last = when3?.type === "days" ? when3.span.last : when3?.type === "clock" ? when3.end?.day ?? "" : "";
+    const places = trip ? (await context2.deps.packing.relationshipChoices(trip.id)).places : (await context2.deps.everyday.catalog()).places.map((row2) => ({ id: row2.id, name: row2.data.name }));
+    const today = clockAt(recordedInstant({ milliseconds: Date.now(), zone })).day;
+    const kept2 = repeat2 ? await context2.deps.intents.kept(id2) : [];
+    const bounds = trip?.startDate && trip.endDate ? { first: day(trip.startDate), last: day(trip.endDate) } : void 0;
+    const due = repeat2?.type === "schedule" ? occurrences(repeat2, intentAnchor(data, timeZone(zone)), { first: today, last: today }, bounds) : [];
+    openSheet({ title: "Timing & rhythm", body: html`<form class="form">
+        <label class="field field--hero"><span class="field__label">What</span><input name="title" value="${data.name}" required maxlength="500"></label>
+        <div class="field-row"><label class="field"><span class="field__label">When</span><select name="when">${[["anytime", "Anytime"], ["day", "On a day"], ["days", "Over several days"], ["clock", "At a time"], ["by-day", "By a day"], ["by-clock", "By a time"], ["before-leaving", "Before leaving"], ["arrival", "On arriving"]].filter(([value]) => trip || value !== "before-leaving").map(([value, label2]) => html`<option value="${value}" ${mode === value ? "selected" : ""}>${label2}</option>`)}</select></label>
+        <label class="field"><span class="field__label">End</span><select name="end"><option value="action" ${data.end === "action" ? "selected" : ""}>Something to do</option><option value="state" ${data.end === "state" ? "selected" : ""}>An intention to reach</option></select></label></div>
+        <div class="field-row"><label class="field"><span class="field__label">First day / rhythm starts</span><input type="date" name="date" value="${date}"></label><label class="field"><span class="field__label">Time</span><input type="time" name="time" value="${anchor?.time?.slice(0, 5) ?? ""}"></label></div>
+        <label class="field"><span class="field__label">Time zone</span><input name="zone" value="${zone}" required></label>
+        <details class="fold" ${last || when3?.type === "clock" && when3.end ? "open" : ""}><summary>Until…</summary>
+            <div class="field-row"><label class="field"><span class="field__label">Last day (optional)</span><input type="date" name="last" value="${last}"></label><label class="field"><span class="field__label">End time (optional)</span><input type="time" name="end-time" value="${when3?.type === "clock" ? when3.end?.time.slice(0, 5) ?? "" : ""}"></label></div>
+            <label class="field"><span class="field__label">End time zone (optional)</span><input name="end-zone" value="${when3?.type === "clock" ? when3.end?.zone ?? "" : ""}"></label>
+        </details>
+        <label class="field"><span class="field__label">Place (including arrival)</span><select name="place"><option value="keep">Keep current place</option><option value="">No place</option>${places.map((place) => html`<option value="${place.id}">${place.name}</option>`)}</select></label>
+        <label class="field"><span class="field__label">Repeat</span><select name="repeat">${[["none", "Does not repeat"], ["day", "Daily schedule"], ["week", "Weekly schedule"], ["month", "Monthly schedule"], ["quota-day", "A daily target"], ["quota-week", "A weekly target"], ["quota-month", "A monthly target"]].map(([value, label2]) => html`<option value="${value}" ${(repeat2?.type === "schedule" ? repeat2.frequency : repeat2 ? `quota-${repeat2.unit}` : "none") === value ? "selected" : ""}>${label2}</option>`)}</select></label>
+        <div class="field-row"><label class="field"><span class="field__label">Every (schedule interval)</span><input type="number" min="1" max="1200" name="interval" value="${repeat2?.type === "schedule" ? repeat2.interval : 1}"></label><label class="field"><span class="field__label">Target (blank means when it fits)</span><input type="number" min="1" name="target" value="${repeat2?.type === "quota" ? repeat2.target ?? "" : ""}"></label></div>
+        <label class="field"><span class="field__label">Weekdays (Mon 1–Sun 7) / month dates</span><input name="days" placeholder="1, 3, 5" value="${repeat2?.type === "schedule" ? (repeat2.weekdays ?? repeat2.monthDays ?? []).join(", ") : ""}"></label>
+        <label class="field"><span class="field__label">Times each day (optional)</span><input name="times" placeholder="08:00, 20:00" value="${repeat2?.type === "schedule" ? (repeat2.times ?? []).map((time) => time.slice(0, 5)).join(", ") : ""}"></label>
+        <div class="field-row"><label class="field"><span class="field__label">Until (optional)</span><input type="date" name="until" value="${repeat2?.until ?? ""}"></label><label class="field"><span class="field__label">Number of occurrences (optional)</span><input type="number" min="1" name="count" value="${repeat2?.type === "schedule" ? repeat2.count ?? "" : ""}"></label></div>
+        <label class="field"><span class="field__label">Skip these occurrences</span><textarea name="except" placeholder="2026-10-18 or 2026-10-18T08:00">${repeat2?.type === "schedule" ? repeat2.except.map(writeOccurrence).join("\n") : ""}</textarea></label>
+        <label class="field"><span class="field__label">Extra occurrences</span><textarea name="also" placeholder="One date or date and time per line">${repeat2?.type === "schedule" ? repeat2.also.map(writeOccurrence).join("\n") : ""}</textarea></label>
+        <label class="field"><span class="field__label">Move occurrences (from → to)</span><textarea name="moves" placeholder="2026-10-18 → 2026-10-19">${repeat2?.type === "schedule" ? repeat2.moves.map((move) => `${writeOccurrence(move.from)} → ${writeOccurrence(move.to)}`).join("\n") : ""}</textarea></label>
+        ${trip ? html`<label class="toggle"><input type="checkbox" name="journey-only" ${repeat2?.scope === "journey" ? "checked" : ""}><span>Only during this journey</span></label>` : ""}
+        <label class="field"><span class="field__label">Remind me before (optional)</span><input type="number" min="0" name="reminder" value="${data.reminder?.lead.value ?? ""}"></label>
+        <label class="field"><span class="field__label">Reminder unit</span><select name="reminder-unit"><option value="minutes">Minutes</option><option value="days" ${data.reminder?.lead.unit === "days" ? "selected" : ""}>Calendar days</option></select></label>
+        <label class="field"><span class="field__label">Snooze until (optional)</span><input type="datetime-local" name="snooze" value="${data.reminder?.snoozedUntil ? (() => {
+      const clock2 = clockAt(data.reminder.snoozedUntil);
+      return `${clock2.day}T${clock2.time.slice(0, 5)}`;
+    })() : ""}"></label>
+        <label class="toggle"><input type="checkbox" name="important" ${data.important ? "checked" : ""}><span>Important</span></label>
+        <label class="field"><span class="field__label">Notes</span><textarea name="notes" rows="3">${data.notes ?? ""}</textarea></label>
+        ${repeat2 && data.status.state === "open" ? html`<fieldset class="choices"><legend class="field__label">Keep today</legend>
+            ${repeat2.type === "quota" ? html`<label class="field"><span class="field__label">How many</span><input type="number" name="quantity" min="1" max="1000000" value="1"></label><button type="button" class="btn btn--quiet" data-act="keep-quota">Keep this many</button>` : due.map((item, index) => html`<button type="button" class="btn btn--quiet" data-act="keep-occurrence" data-index="${index}">${kept2.some((moment2) => moment2.data.nominal && occurrenceKey(moment2.data.nominal) === item.key) ? "Unkeep" : "Keep"} ${item.actual.time?.slice(0, 5) ?? "today"}</button>`)}
+        </fieldset>` : ""}
+        <label class="toggle"><input type="checkbox" name="keep-moments" checked><span>Keep recorded moments if this is deleted</span></label>
+        <p class="form__error" role="alert"></p>
+        <div class="sheet__actions"><button type="button" class="btn btn--quiet" data-act="state">${data.status.state === "open" ? "Cancel this" : "Reopen"}</button><button type="button" class="btn btn--quiet btn--danger-text" data-act="delete">Delete</button><button type="submit" class="btn btn--primary">Save</button></div>
+    </form>`, onSubmit: async (form2, sheet) => {
+      try {
+        const mode2 = formValue(form2, "when"), zone2 = timeZone(formValue(form2, "zone")), start = formValue(form2, "date"), time = formValue(form2, "time"), last2 = formValue(form2, "last"), endTime = formValue(form2, "end-time");
+        const clock2 = () => clockTime({ day: start, time, zone: zone2, disambiguation: "compatible" });
+        const when4 = mode2 === "anytime" ? void 0 : mode2 === "clock" ? { type: mode2, start: clock2(), ...endTime ? { end: clockTime({ day: last2 || start, time: endTime, zone: formValue(form2, "end-zone") || zone2, disambiguation: "compatible" }) } : {} } : mode2 === "by-clock" ? { type: mode2, at: clock2() } : mode2 === "days" ? { type: mode2, span: { first: start, last: last2 } } : mode2 === "day" || mode2 === "by-day" ? { type: mode2, day: start } : { type: mode2 };
+        const frequency = formValue(form2, "repeat"), until2 = formValue(form2, "until"), count2 = formValue(form2, "count"), target = formValue(form2, "target");
+        const numbers = formValue(form2, "days").split(",").map((part) => part.trim()).filter(Boolean).map(Number), times = formValue(form2, "times").split(",").map((part) => part.trim()).filter(Boolean);
+        const base = { scope: formChecked(form2, "journey-only") ? "journey" : "independent", ...until2 ? { until: until2 } : {} };
+        const rule = frequency === "none" ? void 0 : frequency.startsWith("quota-") ? { type: "quota", ...base, unit: frequency.slice(6), ...target ? { target: Number(target) } : {} } : { type: "schedule", ...base, frequency, interval: Number(formValue(form2, "interval")), ...frequency === "week" ? { weekdays: numbers } : frequency === "month" ? { monthDays: numbers } : numbers.length ? { weekdays: numbers } : {}, ...times.length ? { times } : {}, ...count2 ? { count: Number(count2) } : {}, except: lines(formValue(form2, "except")).map(readOccurrence), also: lines(formValue(form2, "also")).map(readOccurrence), moves: lines(formValue(form2, "moves")).map((line) => {
+          const [from = "", to = ""] = line.split(/→|->/);
+          return { from: readOccurrence(from), to: readOccurrence(to) };
+        }) };
+        const lead = formValue(form2, "reminder"), snooze = formValue(form2, "snooze");
+        const updated = intentData({
+          name: formValue(form2, "title"),
+          end: formValue(form2, "end"),
+          status: data.status,
+          important: formChecked(form2, "important"),
+          when: when4,
+          repeat: rule,
+          ...rule && !when4 ? { rhythmStart: { day: start || day(clockAt(recordedInstant({ milliseconds: Date.now(), zone: zone2 })).day), zone: zone2, ...time ? { time } : {} } } : {},
+          ...rule && (mode2 === "day" || mode2 === "days") ? { zone: zone2 } : {},
+          notes: formValue(form2, "notes") || void 0,
+          ...lead !== "" ? { reminder: { lead: { unit: formValue(form2, "reminder-unit"), value: Number(lead) }, ...snooze ? { snoozedUntil: resolveClock(clockTime({ day: snooze.slice(0, 10), time: snooze.slice(11), zone: zone2, disambiguation: "compatible" })) } : {} } } : {}
+        });
+        const place = formValue(form2, "place");
+        await context2.deps.intents.save({ id: id2, ...row.owner ? { owner: row.owner } : {}, revision: row.revision, data: updated, ...place === "keep" ? {} : { place } });
+        context2.changed();
+        await done();
+        return true;
+      } catch (error) {
+        const message = sheet.element.querySelector(".form__error");
+        if (message) message.textContent = errorMessage(error);
+        return false;
+      }
+    }, onAction: async (action, sheet) => {
+      try {
+        if (action.dataset.act === "keep-quota") await context2.deps.intents.keep(id2, today, Number(sheet.element.querySelector("[name=quantity]")?.value));
+        else if (action.dataset.act === "keep-occurrence") {
+          const item = due[Number(action.dataset.index)];
+          if (!item) return false;
+          const moment2 = kept2.find((moment3) => moment3.data.nominal && occurrenceKey(moment3.data.nominal) === item.key);
+          if (moment2) await context2.deps.intents.unkeep(moment2.id);
+          else await context2.deps.intents.keep(id2, today, 1, item.nominal);
+        } else if (action.dataset.act === "state") await context2.deps.intents.state(id2, data.status.state === "open" ? "cancelled" : "open", /* @__PURE__ */ new Date(), row.revision);
+        else if (action.dataset.act === "delete") {
+          const keep2 = sheet.element.querySelector("[name=keep-moments]")?.checked !== false;
+          const remove = await confirmSheet("Delete this intent?", keep2 ? "Its recorded moments will stay as history." : "Its recorded moments will be deleted too.", "Delete", true);
+          if (!remove) return false;
+          await context2.deps.intents.remove(id2, keep2);
+        } else return false;
+        context2.changed();
+        await done();
+        return true;
+      } catch (error) {
+        const message = sheet.element.querySelector(".form__error");
+        if (message) message.textContent = errorMessage(error);
+        return false;
+      }
+    } });
+  }
+  function openIntentDeleteSheet(context2, id2, done) {
+    openSheet({ title: "Delete this intent?", body: html`<form class="form">
+        <label class="toggle"><input type="checkbox" name="keep-moments" checked><span>Keep its recorded moments as history</span></label>
+        <p class="form__error" role="alert"></p>
+        <div class="sheet__actions"><button class="btn btn--primary" type="submit">Delete</button></div>
+    </form>`, onSubmit: async (form2, sheet) => {
+      try {
+        await context2.deps.intents.remove(id2, formChecked(form2, "keep-moments"));
+        context2.changed();
+        await done();
+        return true;
+      } catch (error) {
+        const message = sheet.element.querySelector(".form__error");
+        if (message) message.textContent = errorMessage(error);
+        return false;
+      }
+    } });
+  }
+
+  // src/presentation/views/money-entry-sheet.ts
+  async function openMoneyEntrySheet(context2, trip, id2, done) {
+    const catalog = trip ? await context2.deps.money.catalog(trip.id) : void 0;
+    const everyday = trip ? void 0 : await context2.deps.everyday.catalog();
+    const sum = id2 ? await context2.deps.money.record(id2) : void 0;
+    if (sum && (sum.owner !== trip?.id || sum.inbox)) return;
+    const projected = id2 && trip ? await context2.deps.money.entry(id2) : void 0;
+    const entry = everyday?.money.find((row) => row.record.id === id2);
+    const categories = catalog?.categories ?? everyday.categories.map((row) => ({ id: row.id, name: row.data.name }));
+    const homeCurrency = catalog?.settings.currency ?? sum?.data.homeAmount?.currency ?? everyday.currency;
+    const zone = trip?.timeZone ?? Temporal.systemTimeZone();
+    const data = sum?.data, amount2 = data?.value.amount;
+    const category = categories.find((row) => row.id === projected?.categoryId)?.name ?? entry?.category;
+    const forId = projected?.forId ?? entry?.forId;
+    let state = data?.value.state ?? "done";
+    let values = {
+      title: data?.name ?? "",
+      amount: amount2 ? amountToDecimal(amount2) : "",
+      currency: amount2?.currency ?? homeCurrency,
+      direction: data?.value.direction ?? "out",
+      date: (data && "on" in data ? data.on : void 0) ?? Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone),
+      due: data && "due" in data ? data.due ?? "" : "",
+      clock: data?.dueAt ? `${data.dueAt.day}T${data.dueAt.time}` : "",
+      zone: data?.dueAt?.zone ?? zone,
+      remind: data?.reminder ? String(data.reminder.lead.value * (data.reminder.lead.unit === "days" ? 1440 : 1)) : "",
+      category: category ?? "",
+      home: data?.homeAmount ? amountToDecimal(data.homeAmount) : "",
+      method: data?.method ?? "",
+      place: projected?.place ?? entry?.place ?? "",
+      notes: data?.notes ?? "",
+      for: forId ?? ""
+    };
+    const related = trip && catalog ? [...(await context2.deps.itinerary.catalog(trip.id)).entries.map(({ event }) => ({ id: String(event.id), title: event.title })), ...catalog.payables.map(({ payable }) => ({ id: String(payable.id), title: payable.title })), ...catalog.expenses.map(({ expense: expense2 }) => ({ id: String(expense2.id), title: expense2.note ?? "Expense" }))].filter((row) => row.id !== id2) : [...everyday.intents, ...everyday.money].filter(({ record }) => record.id !== id2).map(({ record }) => ({ id: String(record.id), title: record.data.name }));
+    if (forId && !related.some((row) => row.id === forId)) related.push({ id: forId, title: "Linked record" });
+    const capture = (form2) => {
+      values = { ...values, ...Object.fromEntries([...new FormData(form2).entries()].map(([key4, value]) => [key4, String(value)])) };
+    };
+    const body = (message = "") => html`<form class="form">
+        <div class="choices" aria-label="Money state">${["done", "planned"].map((choice) => html`<button class="chip ${state === choice ? "is-on" : ""}" type="button" data-act="state" data-state="${choice}">${choice === "done" ? "Recorded" : "Planned"}</button>`)}</div>
+        <label class="field field--hero"><span class="field__label">What for</span><input name="title" required maxlength="500" value="${values["title"]}"></label>
+        <div class="field-row">
+            <label class="field"><span class="field__label">Amount</span><input name="amount" inputmode="decimal" ${state === "done" ? "required" : ""} placeholder="${state === "planned" ? "Not known yet" : "0"}" value="${values["amount"]}"></label>
+            <label class="field"><span class="field__label">Currency</span><input name="currency" maxlength="3" required autocapitalize="characters" value="${values["currency"]}"></label>
+        </div>
+        <label class="field"><span class="field__label">Direction</span><select name="direction"><option value="out" ${values["direction"] === "out" ? "selected" : ""}>Outgoing</option><option value="in" ${values["direction"] === "in" ? "selected" : ""}>Incoming · refund or receipt</option></select></label>
+        ${state === "done" ? html`<label class="field"><span class="field__label">Day</span><input name="date" type="date" required value="${values["date"]}"></label>` : html`
+            <label class="field"><span class="field__label">Due on a day</span><input name="due" type="date" value="${values["due"]}"></label>
+            <details class="fold" ${values["clock"] ? "open" : ""}><summary>Use a clock deadline instead</summary>
+                <label class="field"><span class="field__label">Due at · clear the day above</span><input name="clock" type="datetime-local" step="0.001" value="${values["clock"]}"></label>
+                <label class="field"><span class="field__label">Time zone</span><input name="zone" value="${values["zone"]}"></label>
+                <label class="field"><span class="field__label">Remind me before · minutes</span><input name="remind" type="number" min="0" placeholder="No reminder" value="${values["remind"]}"></label>
+            </details>`}
+        <label class="field"><span class="field__label">Category</span><input name="category" maxlength="80" list="sum-categories" value="${values["category"]}"></label>
+        <datalist id="sum-categories">${categories.map((row) => html`<option value="${row.name}"></option>`)}</datalist>
+        <details class="fold" ${values["home"] ? "open" : ""}><summary>Payment details</summary>
+            <label class="field"><span class="field__label">Actual cost in ${homeCurrency} · for foreign money</span><input name="home" inputmode="decimal" placeholder="${trip ? "Use the journey rate" : "Optional actual cost"}" value="${values["home"]}"></label>
+            <label class="field"><span class="field__label">Paid with</span><input name="method" maxlength="100" placeholder="Cash, card, UPI…" value="${values["method"]}"></label>
+            <label class="field"><span class="field__label">Where</span><input name="place" value="${values["place"]}"></label>
+            <label class="field"><span class="field__label">For a plan or another sum</span><select name="for"><option value="">None</option>
+                ${related.map((row) => html`<option value="${row.id}" ${values["for"] === row.id ? "selected" : ""}>${row.title}</option>`)}
+            </select></label>
+            <label class="field"><span class="field__label">Notes</span><textarea name="notes" rows="2">${values["notes"]}</textarea></label>
+        </details>
+        <p class="form__error" role="alert">${message}</p>
+        <div class="sheet__actions">${id2 ? html`<button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>` : ""}<button class="btn btn--primary" type="submit">Save</button></div>
+    </form>`;
+    openSheet({
+      title: id2 ? "Money" : "Add money",
+      body: body(),
+      async onSubmit(form2, sheet) {
+        capture(form2);
+        try {
+          const result = await context2.deps.money.saveEntry(trip?.id, {
+            state,
+            title: values["title"],
+            amount: values["amount"],
+            currency: values["currency"],
+            direction: values["direction"] === "in" ? "in" : "out",
+            occurredOn: values["date"],
+            dueDate: values["due"],
+            dueAtLocal: values["clock"],
+            timeZone: values["zone"],
+            reminderMinutesBefore: values["remind"] === "" ? null : Number(values["remind"]),
+            homeCost: values["home"] || null,
+            categoryName: values["category"],
+            paymentMethod: values["method"],
+            place: values["place"],
+            notes: values["notes"],
+            forId: values["for"] || null,
+            ...sum?.revision ? { revision: sum.revision } : {}
+          }, id2);
+          context2.changed();
+          await done();
+          toast("Money saved", result.eventId ? { label: "Undo", run: async () => {
+            await context2.deps.money.undo(result.eventId);
+            context2.changed();
+            await done();
+          } } : void 0, "good");
+          return true;
+        } catch (error) {
+          sheet.update(body(errorMessage(error)));
+          return false;
+        }
+      },
+      async onAction(action, sheet) {
+        if (action.dataset.act === "state") {
+          const form2 = sheet.element.querySelector("form");
+          if (form2) capture(form2);
+          state = action.dataset.state === "planned" ? "planned" : "done";
+          sheet.update(body());
+          return false;
+        }
+        if (action.dataset.act === "delete" && sum) {
+          if (!await confirmSheet("Delete this sum?", trip ? "It will be removed from this journey's money." : "It will be removed from Everyday.", "Delete", true)) return false;
+          try {
+            const removed = await context2.deps.money.removeEntry(sum.id, sum.revision, trip?.id);
+            context2.changed();
+            await done();
+            toast("Money deleted", removed ? { label: "Undo", run: async () => {
+              await context2.deps.money.undo(removed);
+              context2.changed();
+              await done();
+            } } : void 0);
+            return true;
+          } catch (error) {
+            sheet.update(body(errorMessage(error)));
+            return false;
+          }
+        }
+        return false;
+      }
+    });
+  }
+
+  // src/presentation/screens/everyday.ts
+  var EverydayScreen = class {
+    constructor(context2) {
+      this.context = context2;
+      this.pending = /* @__PURE__ */ new Set();
+    }
+    async mount(root) {
+      this.root = root;
+      this.context.setCaptureTarget(void 0);
+      root.addEventListener("click", (event) => {
+        void this.onClick(event);
+      });
+      root.addEventListener("submit", (event) => {
+        if (!(event.target instanceof HTMLFormElement)) return;
+        event.preventDefault();
+        void this.add(event.target);
+      });
+      await this.refresh();
+    }
+    async refresh() {
+      this.model = await this.context.deps.everyday.catalog();
+      this.paint();
+    }
+    paint() {
+      if (!this.root || !this.model) return;
+      const model = this.model, open2 = model.intents.filter(({ record }) => record.data.status.state === "open"), history = model.intents.filter(({ record }) => record.data.status.state !== "open");
+      morph(this.root, html`<div class="page everyday">
+            <nav class="topbar"><a class="topbar__back" href="#/">${icon("back")}<span>Home</span></a></nav>
+            <header class="page-head"><h1 class="page-head__title" tabindex="-1" data-focus-target>Everyday</h1><p class="page-head__lead">Plans, rhythms and money outside your journeys.</p></header>
+            <section class="card" aria-labelledby="everyday-plans"><h2 class="card__title" id="everyday-plans">Plans & rhythms</h2>
+                <form class="quick-line everyday__add"><label class="visually-hidden" for="everyday-new">A plan to add</label><input id="everyday-new" name="title" required maxlength="500" placeholder="Something to do or keep doing…" autocomplete="off"><button class="icon-btn" type="submit" aria-label="Add plan">${icon("plus")}</button></form>
+                <p class="form__error" role="alert" data-add-error></p>
+                ${open2.length ? html`<ul class="moments" role="list">${open2.map((entry) => this.intent(entry))}</ul>` : html`<p class="card__sub">No open plans. Add a line, then tap it for timing or a repeating rhythm.</p>`}
+                ${history.length ? html`<details class="fold" data-key="everyday-history"><summary>${plural2(history.length, "finished or cancelled plan")}</summary><ul class="moments" role="list">${history.map((entry) => this.intent(entry))}</ul></details>` : ""}
+            </section>
+            <section class="card" aria-labelledby="everyday-money"><div class="shelf__head"><h2 class="card__title" id="everyday-money">Money</h2><button class="btn btn--quiet btn--small" type="button" data-act="money">${icon("plus")} Add money</button></div>
+                ${model.money.length ? html`<p class="card__sub">Recorded net · ${moneyTotal(model.recorded)}${model.money.some(({ record }) => record.data.value.state === "planned") ? html`<br>Planned net · ${moneyTotal(model.planned)}` : ""}</p><ul class="ledger" role="list">${model.money.map(({ record, category, due }) => html`<li class="ledger__row" data-key="${record.id}"><button class="ledger__what" type="button" data-act="money" data-id="${record.id}">${record.data.name}<small>${[record.data.value.state === "planned" ? "Planned" : "Recorded", record.data.value.direction === "in" ? "Incoming" : "Outgoing", due ? "Due" : "due" in record.data ? record.data.due : "on" in record.data ? record.data.on : void 0, category].filter(Boolean).join(" · ")}</small></button><span class="ledger__amount">${record.data.value.amount ? moneyAmount(record.data.value.amount) : "Amount unknown"}</span></li>`)}</ul>` : html`<p class="card__sub">Everyday spending, receipts and payments to come. Each currency keeps its own balance.</p>`}
+            </section>
+        </div>`);
+    }
+    intent(entry) {
+      const { record, due, detail } = entry, state = record.data.status.state, repeat2 = record.data.repeat;
+      const finished = state !== "open", disabled = this.pending.has(record.id) || state === "cancelled" || Boolean(repeat2 && !entry.canKeep);
+      return html`<li class="moment ${finished ? "is-done" : ""}" data-key="${record.id}">
+            <button class="moment__tick" type="button" data-act="keep" data-id="${record.id}" data-done="${finished ? "1" : "0"}" aria-label="${repeat2 ? "Keep" : finished ? "Reopen" : "Complete"} ${record.data.name}" ${disabled ? "disabled" : ""} ${repeat2 ? html`` : html`aria-pressed="${finished ? "true" : "false"}"`}>${repeat2 ? icon("plus", "icon icon--sm") : html`<span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span>`}</button>
+            <button class="moment__body" type="button" data-act="intent" data-id="${record.id}"><span class="moment__title">${record.data.name}</span><small>${state === "cancelled" ? "Cancelled" : finished ? "Completed" : `${due ? "Due · " : ""}${detail}`}</small></button>
+        </li>`;
+    }
+    async add(form2) {
+      const input = form2.querySelector("[name=title]");
+      const button = form2.querySelector("button");
+      if (!button || button.disabled) return;
+      button.disabled = true;
+      try {
+        await this.context.deps.intents.save({ data: intentData({ name: formValue(form2, "title").trim(), end: "action", status: { state: "open" }, important: false }) });
+        if (input) input.value = "";
+        this.context.changed();
+        await this.refresh();
+        input?.focus();
+      } catch (error) {
+        const alert = this.root?.querySelector("[data-add-error]");
+        if (alert) alert.textContent = errorMessage(error);
+      } finally {
+        button.disabled = false;
+      }
+    }
+    async onClick(event) {
+      const action = closestAction(event), id2 = action?.dataset.id;
+      if (!action) return;
+      try {
+        if (action.dataset.act === "money") {
+          await openMoneyEntrySheet(this.context, void 0, id2, () => this.refresh());
+          return;
+        }
+        if (!id2) return;
+        if (action.dataset.act === "intent") {
+          await openIntentSheet(this.context, id2, () => this.refresh());
+          return;
+        }
+        const entry = this.model?.intents.find(({ record }) => record.id === id2);
+        if (action.dataset.act !== "keep" || !entry || this.pending.has(id2)) return;
+        this.pending.add(id2);
+        if (!entry.record.data.repeat) anticipate(action);
+        action.setAttribute("disabled", "");
+        try {
+          if (entry.record.data.repeat) await this.context.deps.intents.keep(id2, entry.today, 1, entry.next?.nominal);
+          else await this.context.deps.intents.state(id2, entry.record.data.status.state === "open" ? entry.record.data.end === "action" ? "done" : "reached" : "open", /* @__PURE__ */ new Date(), entry.record.revision);
+          this.context.changed();
+        } finally {
+          this.pending.delete(id2);
+          await this.refresh();
+        }
+      } catch (error) {
+        toast(errorMessage(error), void 0, "bad");
+      }
+    }
+  };
+
+  // src/presentation/kernel.ts
+  var DEFAULT_THEME_PREFERENCE = "system";
+  var THEME_STORAGE_KEY = STORAGE.local.theme;
+  var PresentationKernel = class {
+    constructor() {
+      this.mediaQuery = null;
+      this.preference = DEFAULT_THEME_PREFERENCE;
+      this.handleSystemThemeChange = () => {
+        if (this.preference === "system")
+          this.applyThemePreference("system");
+      };
+    }
+    start() {
+      this.preference = this.readThemePreference();
+      this.mediaQuery = window.matchMedia?.("(prefers-color-scheme: dark)") ?? null;
+      this.mediaQuery?.addEventListener("change", this.handleSystemThemeChange);
+      this.applyThemePreference(this.preference);
+    }
+    setThemePreference(preference2, persist = true) {
+      this.preference = this.normalizeThemePreference(preference2);
+      if (persist)
+        this.write(THEME_STORAGE_KEY, this.preference);
+      this.applyThemePreference(this.preference);
+      this.dispatchChange("themechange", { preference: this.preference, themeId: this.activeThemeId() });
+      return this.preference;
+    }
+    activeThemeId() {
+      return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+    }
+    themePreference() {
+      return this.preference;
+    }
+    applyThemePreference(preference2) {
+      const dark = preference2 === "dark" || preference2 === "system" && this.systemPrefersDark();
+      const theme = dark ? "dark" : "light";
+      document.documentElement.dataset.theme = theme;
+      document.documentElement.style.colorScheme = dark ? "dark" : "light";
+      this.synchronizeMetadata();
+    }
+    synchronizeMetadata() {
+      const color = getComputedStyle(document.documentElement).getPropertyValue("--meta-theme").trim();
+      const themeColor = document.querySelector('meta[name="theme-color"]');
+      if (themeColor && color)
+        themeColor.content = color;
+    }
+    systemPrefersDark() {
+      return this.mediaQuery?.matches ?? window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false;
+    }
+    normalizeThemePreference(value) {
+      return value === "light" || value === "dark" || value === "system" ? value : DEFAULT_THEME_PREFERENCE;
+    }
+    readThemePreference() {
+      return this.normalizeThemePreference(this.read(THEME_STORAGE_KEY, DEFAULT_THEME_PREFERENCE));
+    }
+    read(key4, fallback) {
+      try {
+        return localStorage.getItem(key4) ?? fallback;
+      } catch {
+        return fallback;
+      }
+    }
+    write(key4, value) {
+      try {
+        localStorage.setItem(key4, value);
+      } catch {
+      }
+    }
+    dispatchChange(type, detail) {
+      try {
+        window.dispatchEvent(new CustomEvent(`ayana:${type}`, { detail }));
+      } catch {
+      }
+    }
+  };
+  var kernel = new PresentationKernel();
+
+  // src/presentation/preferences.ts
+  var PREFERENCES_EVENT = "ayana:preferences";
+  var current = DEFAULT_SETTINGS;
+  var settings;
+  var grouping;
+  var sequence = 0;
+  function preference(key4) {
+    return current[key4];
+  }
+  async function refresh() {
+    const request2 = ++sequence;
+    const next = await settings.preferences();
+    if (request2 !== sequence) return;
+    const changed2 = JSON.stringify(current) !== JSON.stringify(next);
+    current = next;
+    grouping.configure({ automatic: next.grouping === "on" });
+    kernel.setThemePreference(next.theme);
+    if (changed2) window.dispatchEvent(new CustomEvent(PREFERENCES_EVENT));
+  }
+  async function initializePreferences(service, things) {
+    settings = service;
+    grouping = things;
+    service.onChange(() => {
+      void refresh().catch(() => void 0);
+    });
+    try {
+      await refresh();
+    } catch {
+    }
+  }
+  async function writePreference(key4, value) {
+    if (!settings) throw new Error("Settings have not finished loading.");
+    await settings.setPreference(key4, value);
+    await refresh();
   }
 
   // src/presentation/hero/colour.ts
@@ -16925,85 +17728,6 @@
     });
   }
 
-  // src/presentation/format.ts
-  var noon = (date) => Temporal.isoDateAtNoon(date);
-  var numberFormats = /* @__PURE__ */ new Map();
-  function numberFormat(options) {
-    const key4 = JSON.stringify(options);
-    let cached = numberFormats.get(key4);
-    if (!cached) {
-      cached = new Intl.NumberFormat(void 0, options);
-      numberFormats.set(key4, cached);
-    }
-    return cached;
-  }
-  function money(amount2, currency2) {
-    if (amount2 === void 0) return "Currencies separate";
-    const digits = minorDigits(currency2), whole = Number.isInteger(amount2);
-    return numberFormat({ style: "currency", currency: currency2, minimumFractionDigits: whole ? 0 : digits, maximumFractionDigits: digits }).format(amount2);
-  }
-  function moneyAmount(value) {
-    const digits = minorDigits(value.currency), units = String(Math.abs(value.minor)).padStart(digits + 1, "0");
-    const decimal2 = `${value.minor < 0 ? "-" : ""}${digits ? `${units.slice(0, -digits)}.${units.slice(-digits)}` : units}`;
-    return numberFormat({ style: "currency", currency: value.currency, minimumFractionDigits: value.minor % 10 ** digits ? digits : 0, maximumFractionDigits: digits }).format(decimal2);
-  }
-  function moneyTotal(total) {
-    if (!total.currencies.length && total.unknown) return `${total.unknown} amount${total.unknown === 1 ? "" : "s"} unknown`;
-    const text2 = total.home ? moneyAmount(total.home) : total.currencies.map(moneyAmount).join(" + ");
-    return `${text2 || "Amount unknown"}${total.converted ? " converted" : ""}${total.unknown ? ` · ${total.unknown} unknown` : ""}`;
-  }
-  function dateRange(start, end) {
-    if (!start || !end) return "Dates open";
-    const format = Temporal.formatter(void 0, { day: "numeric", month: "short", year: "numeric" });
-    try {
-      const ranged = format;
-      return start === end ? format.format(noon(start)) : ranged.formatRange(noon(start), noon(end));
-    } catch {
-      return `${format.format(noon(start))} – ${format.format(noon(end))}`;
-    }
-  }
-  function dayName(date, today) {
-    const distance = Temporal.dayDistance(today, date);
-    if (distance === 0) return "Today";
-    if (distance === 1) return "Tomorrow";
-    if (distance === -1) return "Yesterday";
-    const options = distance > 0 && distance < 7 ? { weekday: "long" } : { weekday: "short", day: "numeric", month: "short" };
-    return Temporal.formatter(void 0, options).format(noon(date));
-  }
-  function clock(instant, timeZone2) {
-    return Temporal.formatter(void 0, { hour: "numeric", minute: "2-digit", timeZone: timeZone2 }).format(new Date(instant));
-  }
-  function localClock(hour, minute) {
-    const date = new Date(2e3, 0, 1, hour, minute);
-    return Temporal.formatter(void 0, { hour: "numeric", minute: "2-digit" }).format(date);
-  }
-  function until(instant, now2 = /* @__PURE__ */ new Date()) {
-    const minutes = Math.round((new Date(instant).getTime() - now2.getTime()) / 6e4);
-    if (minutes < -1) return "now";
-    if (minutes < 1) return "now";
-    if (minutes < 60) return `in ${minutes} min`;
-    const hours = Math.floor(minutes / 60);
-    if (hours < 24) {
-      const rest = minutes % 60;
-      return rest && hours < 4 ? `in ${hours} h ${rest} min` : `in ${hours} h`;
-    }
-    return "";
-  }
-  function ago(instant, now2 = /* @__PURE__ */ new Date()) {
-    const minutes = Math.round((now2.getTime() - new Date(instant).getTime()) / 6e4);
-    if (minutes < 1) return "just now";
-    if (minutes < 60) return `${minutes} min ago`;
-    const hours = Math.round(minutes / 60);
-    if (hours < 24) return `${hours} h ago`;
-    const days = Math.round(hours / 24);
-    if (days === 1) return "yesterday";
-    if (days < 7) return `${days} days ago`;
-    return Temporal.formatter(void 0, { day: "numeric", month: "short" }).format(new Date(instant));
-  }
-  function plural2(count2, one, many = `${one}s`) {
-    return `${count2} ${count2 === 1 ? one : many}`;
-  }
-
   // src/presentation/hero/words.ts
   function eyebrow(journey2) {
     const place = journey2.sky.place.name;
@@ -17316,52 +18040,6 @@
       localStorage.setItem(HINT_KEY, "seen");
     } catch {
     }
-  }
-
-  // src/presentation/icons.ts
-  var PATHS = {
-    home: '<path d="M4 11.5 12 5l8 6.5"/><path d="M6.5 10v9h11v-9"/><path d="M10 19v-5h4v5"/>',
-    bag: '<path d="M5.5 8.5h13l-1 11h-11z"/><path d="M9 8.5V7a3 3 0 0 1 6 0v1.5"/>',
-    plus: '<path d="M12 5v14M5 12h14"/>',
-    settings: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
-    back: '<path d="M14.5 5.5 8 12l6.5 6.5"/>',
-    more: '<circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/>',
-    check: '<path d="m5.5 12.5 4 4 9-9.5"/>',
-    star: '<path d="m12 4.5 2.3 4.8 5.2.7-3.8 3.6.9 5.2L12 16.3l-4.6 2.5.9-5.2L4.5 10l5.2-.7z"/>',
-    starFilled: '<path fill="currentColor" d="m12 4.5 2.3 4.8 5.2.7-3.8 3.6.9 5.2L12 16.3l-4.6 2.5.9-5.2L4.5 10l5.2-.7z"/>',
-    arrow: '<path d="M5 12h13M13 6.5l5.5 5.5-5.5 5.5"/>',
-    close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
-    trash: '<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/>',
-    help: '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.7"/><path d="M12 16.9v.2"/>',
-    calendar: '<rect x="4.5" y="6" width="15" height="13.5" rx="2.5"/><path d="M4.5 10.5h15M9 4v4M15 4v4"/>',
-    wallet: '<path d="M5 7.5h12.5a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2H16"/><circle cx="16" cy="13.5" r="1"/>',
-    note: '<path d="M6.5 4.5h8l3 3v12h-11z"/><path d="M9.5 11h5M9.5 14.5h5"/>',
-    task: '<circle cx="12" cy="12" r="7.5"/><path d="m9 12 2 2 4-4"/>',
-    sparkle: '<path d="M12 4.5c.6 3.7 2.8 5.9 6.5 6.5-3.7.6-5.9 2.8-6.5 6.5-.6-3.7-2.8-5.9-6.5-6.5 3.7-.6 5.9-2.8 6.5-6.5z"/>',
-    undo: '<path d="M8 8.5H14a4.5 4.5 0 0 1 0 9h-4"/><path d="M10.5 5.5 7.5 8.5l3 3"/>',
-    download: '<path d="M12 4.5v10M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/>',
-    upload: '<path d="M12 15.5v-10M7.5 9.5 12 5l4.5 4.5M5 19.5h14"/>',
-    clock: '<circle cx="12" cy="12" r="7.5"/><path d="M12 8v4.5l3 2"/>',
-    pin: '<path d="M12 20s6-5.4 6-10a6 6 0 0 0-12 0c0 4.6 6 10 6 10z"/><circle cx="12" cy="10" r="2"/>',
-    inbox: '<path d="M4.5 13.5 7 6.5h10l2.5 7v5h-15z"/><path d="M4.5 13.5h4l1 2h5l1-2h4"/>',
-    route: '<circle cx="6" cy="17.5" r="2"/><circle cx="18" cy="6.5" r="2"/><path d="M8 17.5h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7"/>',
-    shield: '<path d="M12 4.5 18.5 7v4.5c0 4-2.8 7-6.5 8.5-3.7-1.5-6.5-4.5-6.5-8.5V7z"/>',
-    minus: '<path d="M6 12h12"/>',
-    edit: '<path d="M5 19l1-4L15.5 5.5l3 3L9 18z"/><path d="M13.5 7.5l3 3"/>',
-    leave: '<path d="M14 5.5h4.5v13H14"/><path d="M10.5 8.5 7 12l3.5 3.5M7 12h9"/>',
-    suitcase: '<rect x="4.5" y="7.5" width="15" height="11.5" rx="2"/><path d="M9.5 7.5V5.5h5v2M9 7.5v11.5M15 7.5v11.5"/>',
-    sun: '<circle cx="12" cy="12" r="3.5"/><path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6 18 18M6 18l1.4-1.4M16.6 7.4 18 6"/>',
-    plug: '<path d="M9 4.5v4M15 4.5v4M7 8.5h10v3a5 5 0 0 1-10 0z"/><path d="M12 16.5v3"/>',
-    shirt: '<path d="M9 4.5 4.5 7l1.8 3.6 2.2-1v9.9h7v-9.9l2.2 1L19.5 7 15 4.5a3 3 0 0 1-6 0z"/>',
-    drop: '<path d="M12 4.5s5.5 5.8 5.5 9.6a5.5 5.5 0 0 1-11 0c0-3.8 5.5-9.6 5.5-9.6z"/>',
-    pill: '<rect x="4" y="9" width="16" height="7" rx="3.5" transform="rotate(-35 12 12.5)"/><path d="m10.2 8.6 3.9 5.6"/>',
-    passport: '<rect x="6" y="4" width="12" height="16" rx="2"/><circle cx="12" cy="11" r="2.8"/><path d="M9.5 16.5h5"/>',
-    moon: '<path d="M18.5 14.5A7 7 0 0 1 9.5 5.5a7 7 0 1 0 9 9z"/>',
-    bowl: '<path d="M4 11h16a8 8 0 0 1-16 0z"/><path d="M9 7.5c0-1 1-1.5 1-2.5M13 7.5c0-1 1-1.5 1-2.5"/>',
-    bed: '<path d="M3.5 18.5V6.5M3.5 14h17v4.5M20.5 14v-2.5a2.5 2.5 0 0 0-2.5-2.5h-7.5V14"/><circle cx="7" cy="11" r="1.6"/>'
-  };
-  function icon(name3, className = "icon") {
-    return trusted(`<svg class="${className}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${PATHS[name3]}</svg>`);
   }
 
   // src/presentation/location.ts
@@ -18391,6 +19069,7 @@
         ${order2.map((chapter) => html`<button class="chapters__item" type="button" data-act="chapter" data-chapter="${chapter}" data-key="chapter-${chapter}">
             ${icon(CHAPTER_META[chapter].icon, "icon icon--sm")}<span>${CHAPTER_META[chapter].label}</span>${detail[chapter] ? html`<small>${detail[chapter]}</small>` : ""}
         </button>`)}
+        ${journey2.sideTrips?.length ? html`<button class="chapters__item" type="button" data-act="chapter" data-chapter="side-trips">${icon("pin", "icon icon--sm")}<span>Side trips</span><small>${journey2.sideTrips.length}</small></button>` : ""}
     </nav>`;
   }
   function chapterHead(chapter, title, sub, action) {
@@ -18734,146 +19413,6 @@
     journey: { label: "Journey", icon: "suitcase" },
     document: { label: "Document", icon: "passport" }
   };
-
-  // src/presentation/ui.ts
-  var toastHost = null;
-  function setToastHost(host) {
-    toastHost = host;
-  }
-  function toast(message, action, tone = "plain") {
-    if (!toastHost) return;
-    const element = document.createElement("div");
-    element.className = `toast toast--${tone}`;
-    element.setAttribute("role", tone === "bad" ? "alert" : "status");
-    const text2 = document.createElement("span");
-    text2.textContent = message;
-    element.append(text2);
-    let timer = 0;
-    const dismiss = () => {
-      window.clearTimeout(timer);
-      element.classList.add("is-leaving");
-      window.setTimeout(() => element.remove(), reducedMotion() ? 0 : 220);
-    };
-    if (action) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "toast__action";
-      button.textContent = action.label;
-      button.addEventListener("click", () => {
-        dismiss();
-        void action.run();
-      });
-      element.append(button);
-    }
-    toastHost.querySelectorAll(".toast").forEach((old) => old.remove());
-    toastHost.append(element);
-    timer = window.setTimeout(dismiss, action ? 5200 : 2800);
-  }
-  function openSheet(options) {
-    const dialog = document.createElement("dialog");
-    dialog.className = `sheet ${options.className ?? ""}`;
-    dialog.setAttribute("aria-label", options.title);
-    const frame2 = (body) => html`
-        <div class="sheet__grip" aria-hidden="true"></div>
-        <header class="sheet__head">
-            <h2 class="sheet__title">${options.title}</h2>
-            <button class="icon-btn" type="button" data-act="sheet-close" aria-label="Close">${icon("close")}</button>
-        </header>
-        <div class="sheet__body">${body}</div>`;
-    morph(dialog, frame2(options.body));
-    document.body.append(dialog);
-    let closed = false;
-    const handle = {
-      element: dialog,
-      update(body) {
-        morph(dialog, frame2(body));
-      },
-      close() {
-        if (closed) return;
-        closed = true;
-        dialog.inert = true;
-        dialog.classList.add("is-closing");
-        window.setTimeout(() => {
-          dialog.close();
-          dialog.remove();
-          options.onClose?.();
-        }, reducedMotion() ? 0 : 200);
-      }
-    };
-    dialog.addEventListener("click", async (event) => {
-      if (event.target === dialog) {
-        handle.close();
-        return;
-      }
-      const action = closestAction(event);
-      if (!action) return;
-      if (action.dataset.act === "sheet-close") {
-        handle.close();
-        return;
-      }
-      if (options.onAction && await options.onAction(action, handle) === true) handle.close();
-    });
-    dialog.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      const form2 = event.target;
-      if (form2 instanceof HTMLFormElement && options.onSubmit && await options.onSubmit(form2, handle) === true) handle.close();
-    });
-    dialog.addEventListener("cancel", (event) => {
-      event.preventDefault();
-      handle.close();
-    });
-    dialog.showModal();
-    const focusTarget = dialog.querySelector("[autofocus]");
-    focusTarget?.focus();
-    return handle;
-  }
-  function confirmSheet(title, message, confirmLabel, danger = false) {
-    return new Promise((resolve) => {
-      let answered = false;
-      openSheet({
-        title,
-        className: "sheet--compact",
-        body: html`
-                <p class="sheet__lead">${message}</p>
-                <div class="sheet__actions">
-                    <button class="btn btn--quiet" type="button" data-act="no">Keep it</button>
-                    <button class="btn ${danger ? "btn--danger" : "btn--primary"}" type="button" data-act="yes" autofocus>${confirmLabel}</button>
-                </div>`,
-        onAction(action) {
-          answered = true;
-          resolve(action.dataset.act === "yes");
-          return true;
-        },
-        onClose() {
-          if (!answered) resolve(false);
-        }
-      });
-    });
-  }
-  var TIP_PREFIX = STORAGE.local.tip;
-  function tipSeen(id2) {
-    try {
-      return localStorage.getItem(TIP_PREFIX + id2) === "seen";
-    } catch {
-      return false;
-    }
-  }
-  function dismissTip(id2) {
-    try {
-      localStorage.setItem(TIP_PREFIX + id2, "seen");
-    } catch {
-    }
-  }
-  function tip(id2, body) {
-    if (tipSeen(id2)) return html``;
-    return html`<aside class="tip" data-key="tip-${id2}" data-tip="${id2}">
-        ${icon("sparkle", "icon icon--sm")}<p>${body}</p>
-        <button class="icon-btn icon-btn--sm" type="button" data-act="tip-close" data-tip="${id2}" aria-label="Got it">${icon("close", "icon icon--sm")}</button>
-    </aside>`;
-  }
-  function emptyNote(title, body) {
-    return html`<div class="empty"><p class="empty__title">${title}</p><p class="empty__body">${body}</p></div>`;
-  }
 
   // src/presentation/capture-bar.ts
   var PAUSE_MS = MOTION.beat;
@@ -19493,6 +20032,7 @@
   var SHORTCUTS = [
     { choice: "things", label: "Things", icon: "bag", hint: "Pack, tick, leave nothing behind" },
     { choice: "people", label: "People & places", icon: "pin", hint: "Who you'll meet and who you met" },
+    { choice: "inbox", label: "Inbox", icon: "inbox", hint: "Words waiting to find their place" },
     { choice: "journal", label: "Journal & rhythm", icon: "note", hint: "Today's words and habits" }
   ];
   var SHORTCUT_EVENT = PREFERENCES_EVENT;
@@ -20188,6 +20728,62 @@
     }
   };
 
+  // src/presentation/views/side-trips.ts
+  function prepareSideTrips(journeys = []) {
+    return journeys.map((journey2) => {
+      const picture = drawHero(journey2, { width: 160, height: 160, compact: true, still: true });
+      return { journey: journey2, picture: html`<span class="side-trip__picture" aria-hidden="true"><span class="side-trip__canvas" style="background:${picture.backdrop}">${trusted(picture.svg)}</span></span>` };
+    });
+  }
+  function sideTripSquares(pictures) {
+    return pictures.length ? html`<nav class="side-trip-squares" aria-label="Side trips">${pictures.map(({ journey: journey2, picture }) => html`<a class="side-trip-thumb" data-key="side-${journey2.trip.id}" href="${Routes.trip(journey2.trip.id)}" aria-label="${journey2.trip.name}" title="${journey2.trip.name}">${picture}<span class="side-trip__name" aria-hidden="true">${journey2.trip.name}</span></a>`)}</nav>` : html``;
+  }
+  function sideTripSection(pictures) {
+    return pictures.length ? html`<section class="card chapter" id="chapter-side-trips" aria-label="Side trips" aria-labelledby="side-trips-title"><h2 class="card__title" id="side-trips-title">Side trips</h2><div class="side-trip-strips">${pictures.map(({ journey: journey2, picture }) => html`<a class="side-trip-strip" data-key="side-${journey2.trip.id}" href="${Routes.trip(journey2.trip.id)}">${picture}<span><strong>${journey2.trip.name}</strong><small>${dateRange(journey2.trip.startDate, journey2.trip.endDate)}</small></span></a>`)}</div></section>` : html``;
+  }
+  function listenForSideTripNames(root) {
+    let timer, pressed, held = false, x = 0, y = 0;
+    const cancel = () => {
+      window.clearTimeout(timer);
+      pressed = void 0;
+      held = false;
+    };
+    root.addEventListener("pointerdown", (event) => {
+      cancel();
+      pressed = event.target instanceof Element ? event.target.closest(".side-trip-thumb") ?? void 0 : void 0;
+      if (!pressed || event.button !== 0) return;
+      x = event.clientX;
+      y = event.clientY;
+      timer = window.setTimeout(() => {
+        if (pressed) {
+          held = true;
+          pressed.classList.add("is-named");
+        }
+      }, 500);
+    });
+    root.addEventListener("pointermove", (event) => {
+      if (Math.hypot(event.clientX - x, event.clientY - y) > 10) {
+        pressed?.classList.remove("is-named");
+        cancel();
+      }
+    });
+    root.addEventListener("pointerup", () => {
+      if (held) {
+        swallowNextClick();
+        const named2 = pressed;
+        window.setTimeout(() => named2?.classList.remove("is-named"), 1800);
+      }
+      cancel();
+    });
+    root.addEventListener("pointercancel", () => {
+      pressed?.classList.remove("is-named");
+      cancel();
+    });
+    root.addEventListener("contextmenu", (event) => {
+      if (held) event.preventDefault();
+    });
+  }
+
   // src/presentation/views/hero.ts
   function hero(journey2, options) {
     if (skyStyle() === "simple") {
@@ -20577,10 +21173,12 @@
   var HomeScreen = class {
     constructor(context2) {
       this.context = context2;
+      this.sidePictures = [];
       this.root = null;
     }
     async mount(root) {
       this.root = root;
+      listenForSideTripNames(root);
       root.addEventListener("click", (event) => {
         void this.onClick(event);
       });
@@ -20588,8 +21186,9 @@
       await this.refresh();
     }
     async refresh() {
-      this.model = await this.context.deps.journeys.home();
+      [this.model, this.everyday] = await Promise.all([this.context.deps.journeys.home(), this.context.deps.everyday.catalog()]);
       const focus = this.model.focus;
+      this.sidePictures = prepareSideTrips(focus?.sideTrips);
       this.context.setCaptureTarget(focus?.trip, focus ? marksFor(focus) : void 0);
       this.paint();
     }
@@ -20597,6 +21196,14 @@
       if (!this.root || !this.model) return;
       const model = this.model;
       const now2 = /* @__PURE__ */ new Date();
+      const family = /* @__PURE__ */ new Set();
+      const includeChildren = (journey2) => {
+        for (const child of journey2.sideTrips ?? []) {
+          family.add(child.trip.id);
+          includeChildren(child);
+        }
+      };
+      if (model.focus) includeChildren(model.focus);
       morph(this.root, html`
             <div class="page home">
                 <header class="masthead">
@@ -20610,7 +21217,8 @@
                 ${model.focus ? "" : tip("welcome", html`New here? <a href="#/guide">See how Ayana works</a>: every part, with examples to try.`)}
                 ${model.libraryCount === 0 ? this.libraryInvite() : ""}
                 ${model.inboxCount ? html`<a class="card card--link inbox-note" href="#/inbox">${icon("inbox")}<span>${plural2(model.inboxCount, "thing")} waiting in your inbox</span>${icon("arrow", "icon icon--sm")}</a>` : ""}
-                ${this.shelf(model.shelf, Boolean(model.focus))}
+                ${this.everyday?.openCount ? html`<a class="card card--link inbox-note" href="#/everyday">${icon("calendar")}<span>Everyday · ${this.everyday.openCount} open${this.everyday.dueCount ? ` · ${this.everyday.dueCount} due` : ""}</span>${icon("arrow", "icon icon--sm")}</a>` : ""}
+                ${this.shelf(model.shelf.filter((entry) => !family.has(entry.trip.id)), Boolean(model.focus))}
             </div>`);
     }
     welcome(now2) {
@@ -20628,7 +21236,7 @@
     focus(journey2) {
       return html`
             <h1 class="visually-hidden" tabindex="-1" data-focus-target>${journey2.trip.name}</h1>
-            ${hero(journey2, { size: "card", href: Routes.trip(journey2.trip.id) })}
+            ${this.sidePictures.length ? html`<div class="home-focus">${hero(journey2, { size: "card", href: Routes.trip(journey2.trip.id) })}${sideTripSquares(this.sidePictures)}</div>` : hero(journey2, { size: "card", href: Routes.trip(journey2.trip.id) })}
             ${locationAsk()}
             ${journey2.reminders.map((entry) => html`<a class="reminder" href="${Routes.trip(journey2.trip.id)}" data-key="reminder-${entry.id}">
                 <span class="reminder__pulse" aria-hidden="true"></span>
@@ -20703,70 +21311,6 @@
       }
     }
   };
-
-  // src/presentation/anticipate.ts
-  function flip(element, className, on) {
-    element.classList.toggle(className, on);
-  }
-  function press(button, on) {
-    button.setAttribute("aria-pressed", on ? "true" : "false");
-    if (button.dataset.done !== void 0) button.dataset.done = on ? "1" : "0";
-  }
-  function settlePouch(pouch2) {
-    const tokens = [...pouch2.querySelectorAll('.token[data-act="toggle"]:not(.is-maybe)')];
-    const done = tokens.filter((token2) => token2.classList.contains("is-done")).length;
-    const complete = tokens.length > 0 && done === tokens.length;
-    flip(pouch2, "is-complete", complete);
-    const tick = pouch2.querySelector(".pouch__tick");
-    if (tick) tick.setAttribute("aria-pressed", complete ? "true" : "false");
-    const arc = pouch2.querySelector(".pouch__arc");
-    const length = Number(arc?.getAttribute("stroke-dasharray"));
-    if (arc && length) arc.setAttribute("stroke-dashoffset", (length * (1 - (tokens.length ? done / tokens.length : 0))).toFixed(2));
-  }
-  function anticipate(button) {
-    if (button.classList.contains("token")) {
-      const on = !button.classList.contains("is-done");
-      flip(button, "is-done", on);
-      if (on) {
-        flip(button, "is-maybe", false);
-        flip(button, "is-get", false);
-        pop(button.querySelector(".token__mark"));
-      }
-      press(button, on);
-      const pouch2 = button.closest(".pouch");
-      if (pouch2) settlePouch(pouch2);
-      return;
-    }
-    if (button.classList.contains("pouch__tick")) {
-      const pouch2 = button.closest(".pouch");
-      if (!pouch2) return;
-      const on = button.getAttribute("aria-pressed") !== "true";
-      pouch2.querySelectorAll('.token[data-act="toggle"]:not(.is-maybe)').forEach((token2) => {
-        flip(token2, "is-done", on);
-        if (on) flip(token2, "is-get", false);
-        press(token2, on);
-      });
-      settlePouch(pouch2);
-      if (on) pop(button);
-      return;
-    }
-    if (button.classList.contains("moment__tick")) {
-      const row = button.closest(".moment, .beat, .habit-row");
-      if (!row) return;
-      const on = button.dataset.done !== "1";
-      flip(row, row.classList.contains("moment") ? "is-done" : "is-kept", on);
-      press(button, on);
-      if (on) pop(button.querySelector(".tick") ?? button);
-    }
-  }
-  function inTurn() {
-    let last = Promise.resolve();
-    return (work) => {
-      const next = last.then(work);
-      last = next.catch(() => void 0);
-      return next;
-    };
-  }
 
   // src/presentation/views/rhythm.ts
   var CADENCES = [
@@ -21144,266 +21688,6 @@
     }
   };
 
-  // src/presentation/views/money-entry-sheet.ts
-  async function openMoneyEntrySheet(context2, trip, id2, done) {
-    const [catalog, plans] = await Promise.all([context2.deps.money.catalog(trip.id), context2.deps.itinerary.catalog(trip.id)]);
-    const sum = id2 ? await context2.deps.money.entry(id2) : void 0;
-    if (id2 && !sum) return;
-    const category = catalog.categories.find((row) => row.id === sum?.categoryId);
-    let state = sum ? sum.paid ? "done" : "planned" : "done";
-    let values = {
-      title: sum?.title ?? "",
-      amount: sum?.sum ? amountToDecimal(sum.sum) : "",
-      currency: sum?.currency ?? catalog.settings.currency,
-      direction: sum?.direction ?? "out",
-      date: sum?.occurredOn ?? Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), trip.timeZone),
-      due: sum?.dueDate ?? "",
-      clock: sum?.dueAt ? `${sum.dueAt.day}T${sum.dueAt.time}` : "",
-      zone: sum?.dueAt?.zone ?? trip.timeZone,
-      remind: sum?.reminder ? String(sum.reminder.lead.value * (sum.reminder.lead.unit === "days" ? 1440 : 1)) : "",
-      category: category?.name ?? "",
-      home: sum?.homeAmount ? amountToDecimal(sum.homeAmount) : "",
-      method: sum?.paymentMethod ?? "",
-      place: sum?.place ?? "",
-      notes: sum?.notes ?? "",
-      for: sum?.forId ?? ""
-    };
-    const related = [...plans.entries.map(({ event }) => ({ id: String(event.id), title: event.title })), ...catalog.payables.map(({ payable }) => ({ id: String(payable.id), title: payable.title })), ...catalog.expenses.map(({ expense: expense2 }) => ({ id: String(expense2.id), title: expense2.note ?? "Expense" }))].filter((row) => row.id !== id2);
-    if (sum?.forId && !related.some((row) => row.id === sum.forId)) related.push({ id: sum.forId, title: "Linked record" });
-    const capture = (form2) => {
-      values = { ...values, ...Object.fromEntries([...new FormData(form2).entries()].map(([key4, value]) => [key4, String(value)])) };
-    };
-    const body = (message = "") => html`<form class="form">
-        <div class="choices" aria-label="Money state">${["done", "planned"].map((choice) => html`<button class="chip ${state === choice ? "is-on" : ""}" type="button" data-act="state" data-state="${choice}">${choice === "done" ? "Recorded" : "Planned"}</button>`)}</div>
-        <label class="field field--hero"><span class="field__label">What for</span><input name="title" required maxlength="500" value="${values["title"]}"></label>
-        <div class="field-row">
-            <label class="field"><span class="field__label">Amount</span><input name="amount" inputmode="decimal" ${state === "done" ? "required" : ""} placeholder="${state === "planned" ? "Not known yet" : "0"}" value="${values["amount"]}"></label>
-            <label class="field"><span class="field__label">Currency</span><input name="currency" maxlength="3" required autocapitalize="characters" value="${values["currency"]}"></label>
-        </div>
-        <label class="field"><span class="field__label">Direction</span><select name="direction"><option value="out" ${values["direction"] === "out" ? "selected" : ""}>Outgoing</option><option value="in" ${values["direction"] === "in" ? "selected" : ""}>Incoming · refund or receipt</option></select></label>
-        ${state === "done" ? html`<label class="field"><span class="field__label">Day</span><input name="date" type="date" required value="${values["date"]}"></label>` : html`
-            <label class="field"><span class="field__label">Due on a day</span><input name="due" type="date" value="${values["due"]}"></label>
-            <details class="fold" ${values["clock"] ? "open" : ""}><summary>Use a clock deadline instead</summary>
-                <label class="field"><span class="field__label">Due at · clear the day above</span><input name="clock" type="datetime-local" step="0.001" value="${values["clock"]}"></label>
-                <label class="field"><span class="field__label">Time zone</span><input name="zone" value="${values["zone"]}"></label>
-                <label class="field"><span class="field__label">Remind me before · minutes</span><input name="remind" type="number" min="0" placeholder="No reminder" value="${values["remind"]}"></label>
-            </details>`}
-        <label class="field"><span class="field__label">Category</span><input name="category" maxlength="80" list="sum-categories" value="${values["category"]}"></label>
-        <datalist id="sum-categories">${catalog.categories.map((row) => html`<option value="${row.name}"></option>`)}</datalist>
-        <details class="fold" ${values["home"] ? "open" : ""}><summary>Payment details</summary>
-            <label class="field"><span class="field__label">Actual cost in ${catalog.settings.currency} · for foreign money</span><input name="home" inputmode="decimal" placeholder="Use the journey rate" value="${values["home"]}"></label>
-            <label class="field"><span class="field__label">Paid with</span><input name="method" maxlength="100" placeholder="Cash, card, UPI…" value="${values["method"]}"></label>
-            <label class="field"><span class="field__label">Where</span><input name="place" value="${values["place"]}"></label>
-            <label class="field"><span class="field__label">For a plan or another sum</span><select name="for"><option value="">None</option>
-                ${related.map((row) => html`<option value="${row.id}" ${values["for"] === row.id ? "selected" : ""}>${row.title}</option>`)}
-            </select></label>
-            <label class="field"><span class="field__label">Notes</span><textarea name="notes" rows="2">${values["notes"]}</textarea></label>
-        </details>
-        <p class="form__error" role="alert">${message}</p>
-        <div class="sheet__actions">${id2 ? html`<button class="btn btn--quiet btn--danger-text" type="button" data-act="delete">Delete</button>` : ""}<button class="btn btn--primary" type="submit">Save</button></div>
-    </form>`;
-    openSheet({
-      title: id2 ? "Money" : "Add money",
-      body: body(),
-      async onSubmit(form2, sheet) {
-        capture(form2);
-        try {
-          const result = await context2.deps.money.saveEntry(trip.id, {
-            state,
-            title: values["title"],
-            amount: values["amount"],
-            currency: values["currency"],
-            direction: values["direction"] === "in" ? "in" : "out",
-            occurredOn: values["date"],
-            dueDate: values["due"],
-            dueAtLocal: values["clock"],
-            timeZone: values["zone"],
-            reminderMinutesBefore: values["remind"] === "" ? null : Number(values["remind"]),
-            homeCost: values["home"] || null,
-            categoryName: values["category"],
-            paymentMethod: values["method"],
-            place: values["place"],
-            notes: values["notes"],
-            forId: values["for"] || null,
-            ...sum?.revision ? { revision: sum.revision } : {}
-          }, id2);
-          context2.changed();
-          await done();
-          toast("Money saved", result.eventId ? { label: "Undo", run: async () => {
-            await context2.deps.money.undo(result.eventId);
-            context2.changed();
-            await done();
-          } } : void 0, "good");
-          return true;
-        } catch (error) {
-          sheet.update(body(errorMessage(error)));
-          return false;
-        }
-      },
-      async onAction(action, sheet) {
-        if (action.dataset.act === "state") {
-          const form2 = sheet.element.querySelector("form");
-          if (form2) capture(form2);
-          state = action.dataset.state === "planned" ? "planned" : "done";
-          sheet.update(body());
-          return false;
-        }
-        if (action.dataset.act === "delete" && sum) {
-          if (!await confirmSheet("Delete this sum?", "It will be removed from this journey's money.", "Delete", true)) return false;
-          try {
-            const removed = await context2.deps.money.deletePayable(sum.id, sum.revision);
-            context2.changed();
-            await done();
-            toast("Money deleted", removed ? { label: "Undo", run: async () => {
-              await context2.deps.money.restorePayable(removed);
-              context2.changed();
-              await done();
-            } } : void 0);
-            return true;
-          } catch (error) {
-            sheet.update(body(errorMessage(error)));
-            return false;
-          }
-        }
-        return false;
-      }
-    });
-  }
-
-  // src/presentation/views/intent-sheet.ts
-  var writeOccurrence = (value) => `${value.day}${value.time ? `T${value.time.slice(0, 5)}` : ""}`;
-  var readOccurrence = (value) => {
-    const [date, time] = value.trim().split("T");
-    return nominal({ day: date, ...time ? { time } : {} });
-  };
-  var lines = (value) => value.split(/[,\n]/).map((line) => line.trim()).filter(Boolean);
-  async function openIntentSheet(context2, id2, done) {
-    const row = await context2.deps.intents.get(id2);
-    if (!row) return;
-    const data = row.data, when3 = data.when, repeat2 = data.repeat;
-    const trip = row.owner ? await context2.deps.trips.get(row.owner) : void 0;
-    const zone = when3?.type === "clock" ? when3.start.zone : when3?.type === "by-clock" ? when3.at.zone : data.rhythmStart?.zone ?? data.zone ?? trip?.timeZone ?? "UTC";
-    const anchor = when3?.type === "clock" ? when3.start : when3?.type === "by-clock" ? when3.at : data.rhythmStart;
-    const date = anchor?.day ?? (when3?.type === "days" ? when3.span.first : when3?.type === "day" || when3?.type === "by-day" ? when3.day : "");
-    const mode = when3?.type ?? "anytime";
-    const last = when3?.type === "days" ? when3.span.last : when3?.type === "clock" ? when3.end?.day ?? "" : "";
-    const places = trip ? (await context2.deps.packing.relationshipChoices(trip.id)).places : [];
-    const today = clockAt(recordedInstant({ milliseconds: Date.now(), zone })).day;
-    const kept2 = repeat2 ? await context2.deps.intents.kept(id2) : [];
-    const bounds = trip?.startDate && trip.endDate ? { first: day(trip.startDate), last: day(trip.endDate) } : void 0;
-    const due = repeat2?.type === "schedule" ? occurrences(repeat2, intentAnchor(data, timeZone(zone)), { first: today, last: today }, bounds) : [];
-    openSheet({ title: "Timing & rhythm", body: html`<form class="form">
-        <label class="field field--hero"><span class="field__label">What</span><input name="title" value="${data.name}" required maxlength="500"></label>
-        <div class="field-row"><label class="field"><span class="field__label">When</span><select name="when">${[["anytime", "Anytime"], ["day", "On a day"], ["days", "Over several days"], ["clock", "At a time"], ["by-day", "By a day"], ["by-clock", "By a time"], ["before-leaving", "Before leaving"], ["arrival", "On arriving"]].map(([value, label2]) => html`<option value="${value}" ${mode === value ? "selected" : ""}>${label2}</option>`)}</select></label>
-        <label class="field"><span class="field__label">End</span><select name="end"><option value="action" ${data.end === "action" ? "selected" : ""}>Something to do</option><option value="state" ${data.end === "state" ? "selected" : ""}>An intention to reach</option></select></label></div>
-        <div class="field-row"><label class="field"><span class="field__label">First day / rhythm starts</span><input type="date" name="date" value="${date}"></label><label class="field"><span class="field__label">Time</span><input type="time" name="time" value="${anchor?.time?.slice(0, 5) ?? ""}"></label></div>
-        <div class="field-row"><label class="field"><span class="field__label">Last day (optional)</span><input type="date" name="last" value="${last}"></label><label class="field"><span class="field__label">End time (optional)</span><input type="time" name="end-time" value="${when3?.type === "clock" ? when3.end?.time.slice(0, 5) ?? "" : ""}"></label></div>
-        <label class="field"><span class="field__label">Time zone</span><input name="zone" value="${zone}" required></label>
-        <label class="field"><span class="field__label">End time zone (optional)</span><input name="end-zone" value="${when3?.type === "clock" ? when3.end?.zone ?? "" : ""}"></label>
-        <label class="field"><span class="field__label">Place (including arrival)</span><select name="place"><option value="keep">Keep current place</option><option value="">No place</option>${places.map((place) => html`<option value="${place.id}">${place.name}</option>`)}</select></label>
-        <label class="field"><span class="field__label">Repeat</span><select name="repeat">${[["none", "Does not repeat"], ["day", "Daily schedule"], ["week", "Weekly schedule"], ["month", "Monthly schedule"], ["quota-day", "A daily target"], ["quota-week", "A weekly target"], ["quota-month", "A monthly target"]].map(([value, label2]) => html`<option value="${value}" ${(repeat2?.type === "schedule" ? repeat2.frequency : repeat2 ? `quota-${repeat2.unit}` : "none") === value ? "selected" : ""}>${label2}</option>`)}</select></label>
-        <div class="field-row"><label class="field"><span class="field__label">Every (schedule interval)</span><input type="number" min="1" max="1200" name="interval" value="${repeat2?.type === "schedule" ? repeat2.interval : 1}"></label><label class="field"><span class="field__label">Target (blank means when it fits)</span><input type="number" min="1" name="target" value="${repeat2?.type === "quota" ? repeat2.target ?? "" : ""}"></label></div>
-        <label class="field"><span class="field__label">Weekdays (Mon 1–Sun 7) / month dates</span><input name="days" placeholder="1, 3, 5" value="${repeat2?.type === "schedule" ? (repeat2.weekdays ?? repeat2.monthDays ?? []).join(", ") : ""}"></label>
-        <label class="field"><span class="field__label">Times each day (optional)</span><input name="times" placeholder="08:00, 20:00" value="${repeat2?.type === "schedule" ? (repeat2.times ?? []).map((time) => time.slice(0, 5)).join(", ") : ""}"></label>
-        <div class="field-row"><label class="field"><span class="field__label">Until (optional)</span><input type="date" name="until" value="${repeat2?.until ?? ""}"></label><label class="field"><span class="field__label">Number of occurrences (optional)</span><input type="number" min="1" name="count" value="${repeat2?.type === "schedule" ? repeat2.count ?? "" : ""}"></label></div>
-        <label class="field"><span class="field__label">Skip these occurrences</span><textarea name="except" placeholder="2026-10-18 or 2026-10-18T08:00">${repeat2?.type === "schedule" ? repeat2.except.map(writeOccurrence).join("\n") : ""}</textarea></label>
-        <label class="field"><span class="field__label">Extra occurrences</span><textarea name="also" placeholder="One date or date and time per line">${repeat2?.type === "schedule" ? repeat2.also.map(writeOccurrence).join("\n") : ""}</textarea></label>
-        <label class="field"><span class="field__label">Move occurrences (from → to)</span><textarea name="moves" placeholder="2026-10-18 → 2026-10-19">${repeat2?.type === "schedule" ? repeat2.moves.map((move) => `${writeOccurrence(move.from)} → ${writeOccurrence(move.to)}`).join("\n") : ""}</textarea></label>
-        <label class="toggle"><input type="checkbox" name="journey-only" ${repeat2?.scope === "journey" ? "checked" : ""}><span>Only during this journey</span></label>
-        <label class="field"><span class="field__label">Remind me before (optional)</span><input type="number" min="0" name="reminder" value="${data.reminder?.lead.value ?? ""}"></label>
-        <label class="field"><span class="field__label">Reminder unit</span><select name="reminder-unit"><option value="minutes">Minutes</option><option value="days" ${data.reminder?.lead.unit === "days" ? "selected" : ""}>Calendar days</option></select></label>
-        <label class="field"><span class="field__label">Snooze until (optional)</span><input type="datetime-local" name="snooze" value="${data.reminder?.snoozedUntil ? (() => {
-      const clock2 = clockAt(data.reminder.snoozedUntil);
-      return `${clock2.day}T${clock2.time.slice(0, 5)}`;
-    })() : ""}"></label>
-        <label class="toggle"><input type="checkbox" name="important" ${data.important ? "checked" : ""}><span>Important</span></label>
-        <label class="field"><span class="field__label">Notes</span><textarea name="notes" rows="3">${data.notes ?? ""}</textarea></label>
-        ${repeat2 && data.status.state === "open" ? html`<fieldset class="choices"><legend class="field__label">Keep today</legend>
-            ${repeat2.type === "quota" ? html`<label class="field"><span class="field__label">How many</span><input type="number" name="quantity" min="1" max="1000000" value="1"></label><button type="button" class="btn btn--quiet" data-act="keep-quota">Keep this many</button>` : due.map((item, index) => html`<button type="button" class="btn btn--quiet" data-act="keep-occurrence" data-index="${index}">${kept2.some((moment2) => moment2.data.nominal && occurrenceKey(moment2.data.nominal) === item.key) ? "Unkeep" : "Keep"} ${item.actual.time?.slice(0, 5) ?? "today"}</button>`)}
-        </fieldset>` : ""}
-        <label class="toggle"><input type="checkbox" name="keep-moments" checked><span>Keep recorded moments if this is deleted</span></label>
-        <p class="form__error" role="alert"></p>
-        <div class="sheet__actions"><button type="button" class="btn btn--quiet" data-act="state">${data.status.state === "open" ? "Cancel this" : "Reopen"}</button><button type="button" class="btn btn--quiet btn--danger-text" data-act="delete">Delete</button><button type="submit" class="btn btn--primary">Save</button></div>
-    </form>`, onSubmit: async (form2, sheet) => {
-      try {
-        const mode2 = formValue(form2, "when"), zone2 = timeZone(formValue(form2, "zone")), start = formValue(form2, "date"), time = formValue(form2, "time"), last2 = formValue(form2, "last"), endTime = formValue(form2, "end-time");
-        const clock2 = () => clockTime({ day: start, time, zone: zone2, disambiguation: "compatible" });
-        const when4 = mode2 === "anytime" ? void 0 : mode2 === "clock" ? { type: mode2, start: clock2(), ...endTime ? { end: clockTime({ day: last2 || start, time: endTime, zone: formValue(form2, "end-zone") || zone2, disambiguation: "compatible" }) } : {} } : mode2 === "by-clock" ? { type: mode2, at: clock2() } : mode2 === "days" ? { type: mode2, span: { first: start, last: last2 } } : mode2 === "day" || mode2 === "by-day" ? { type: mode2, day: start } : { type: mode2 };
-        const frequency = formValue(form2, "repeat"), until2 = formValue(form2, "until"), count2 = formValue(form2, "count"), target = formValue(form2, "target");
-        const numbers = formValue(form2, "days").split(",").map((part) => part.trim()).filter(Boolean).map(Number), times = formValue(form2, "times").split(",").map((part) => part.trim()).filter(Boolean);
-        const base = { scope: formChecked(form2, "journey-only") ? "journey" : "independent", ...until2 ? { until: until2 } : {} };
-        const rule = frequency === "none" ? void 0 : frequency.startsWith("quota-") ? { type: "quota", ...base, unit: frequency.slice(6), ...target ? { target: Number(target) } : {} } : { type: "schedule", ...base, frequency, interval: Number(formValue(form2, "interval")), ...frequency === "week" ? { weekdays: numbers } : frequency === "month" ? { monthDays: numbers } : numbers.length ? { weekdays: numbers } : {}, ...times.length ? { times } : {}, ...count2 ? { count: Number(count2) } : {}, except: lines(formValue(form2, "except")).map(readOccurrence), also: lines(formValue(form2, "also")).map(readOccurrence), moves: lines(formValue(form2, "moves")).map((line) => {
-          const [from = "", to = ""] = line.split(/→|->/);
-          return { from: readOccurrence(from), to: readOccurrence(to) };
-        }) };
-        const lead = formValue(form2, "reminder"), snooze = formValue(form2, "snooze");
-        const updated = intentData({
-          name: formValue(form2, "title"),
-          end: formValue(form2, "end"),
-          status: data.status,
-          important: formChecked(form2, "important"),
-          when: when4,
-          repeat: rule,
-          ...rule && !when4 ? { rhythmStart: { day: start || day(clockAt(recordedInstant({ milliseconds: Date.now(), zone: zone2 })).day), zone: zone2, ...time ? { time } : {} } } : {},
-          ...rule && (mode2 === "day" || mode2 === "days") ? { zone: zone2 } : {},
-          notes: formValue(form2, "notes") || void 0,
-          ...lead !== "" ? { reminder: { lead: { unit: formValue(form2, "reminder-unit"), value: Number(lead) }, ...snooze ? { snoozedUntil: resolveClock(clockTime({ day: snooze.slice(0, 10), time: snooze.slice(11), zone: zone2, disambiguation: "compatible" })) } : {} } } : {}
-        });
-        const place = formValue(form2, "place");
-        await context2.deps.intents.save({ id: id2, ...row.owner ? { owner: row.owner } : {}, revision: row.revision, data: updated, ...place === "keep" ? {} : { place } });
-        context2.changed();
-        await done();
-        return true;
-      } catch (error) {
-        const message = sheet.element.querySelector(".form__error");
-        if (message) message.textContent = errorMessage(error);
-        return false;
-      }
-    }, onAction: async (action, sheet) => {
-      try {
-        if (action.dataset.act === "keep-quota") await context2.deps.intents.keep(id2, today, Number(sheet.element.querySelector("[name=quantity]")?.value));
-        else if (action.dataset.act === "keep-occurrence") {
-          const item = due[Number(action.dataset.index)];
-          if (!item) return false;
-          const moment2 = kept2.find((moment3) => moment3.data.nominal && occurrenceKey(moment3.data.nominal) === item.key);
-          if (moment2) await context2.deps.intents.unkeep(moment2.id);
-          else await context2.deps.intents.keep(id2, today, 1, item.nominal);
-        } else if (action.dataset.act === "state") await context2.deps.intents.state(id2, data.status.state === "open" ? "cancelled" : "open");
-        else if (action.dataset.act === "delete") {
-          const keep2 = sheet.element.querySelector("[name=keep-moments]")?.checked !== false;
-          const remove = await confirmSheet("Delete this intent?", keep2 ? "Its recorded moments will stay as history." : "Its recorded moments will be deleted too.", "Delete", true);
-          if (!remove) return false;
-          await context2.deps.intents.remove(id2, keep2);
-        } else return false;
-        context2.changed();
-        await done();
-        return true;
-      } catch (error) {
-        const message = sheet.element.querySelector(".form__error");
-        if (message) message.textContent = errorMessage(error);
-        return false;
-      }
-    } });
-  }
-  function openIntentDeleteSheet(context2, id2, done) {
-    openSheet({ title: "Delete this intent?", body: html`<form class="form">
-        <label class="toggle"><input type="checkbox" name="keep-moments" checked><span>Keep its recorded moments as history</span></label>
-        <p class="form__error" role="alert"></p>
-        <div class="sheet__actions"><button class="btn btn--primary" type="submit">Delete</button></div>
-    </form>`, onSubmit: async (form2, sheet) => {
-      try {
-        await context2.deps.intents.remove(id2, formChecked(form2, "keep-moments"));
-        context2.changed();
-        await done();
-        return true;
-      } catch (error) {
-        const message = sheet.element.querySelector(".form__error");
-        if (message) message.textContent = errorMessage(error);
-        return false;
-      }
-    } });
-  }
-
   // src/presentation/views/plan-sheets.ts
   var REMINDERS = [
     { value: "", label: "None" },
@@ -21520,7 +21804,7 @@
         </div>
         <div class="field-row plan-form__span">
             <label class="toggle"><input type="checkbox" name="allDay" ${event.allDay ? "checked" : ""}><span>All day</span></label>
-            <label class="field"><span class="field__label">Last day, if longer</span><input type="date" name="until" value="${event.endDate ?? ""}" min="${when3.date}"></label>
+            <details class="fold" ${event.endDate ? "open" : ""}><summary>Until…</summary><label class="field"><span class="field__label">Last day, if longer</span><input type="date" name="until" value="${event.endDate ?? ""}" min="${when3.date}"></label></details>
         </div>
         <label class="field"><span class="field__label">Where</span><input name="location" maxlength="180" placeholder="Optional" value="${event.location ?? ""}"></label>
         <fieldset class="choices choices--scroll plan-form__remind">
@@ -22376,7 +22660,7 @@
 
             <section class="card" aria-labelledby="shortcut-title">
                 <h2 class="card__title" id="shortcut-title">Shortcut in the bar</h2>
-                <p class="card__sub">The part you tend most, one tap away. It opens the journey in focus at the moment that fits.</p>
+                <p class="card__sub">The part you tend most, one tap away. Choose a part of the journey in focus, or your Inbox.</p>
                 <div class="shortcut-options" role="radiogroup" aria-labelledby="shortcut-title">
                     ${SHORTCUTS.map((option) => html`<button class="option ${chosen === option.choice ? "is-on" : ""}" type="button" role="radio" aria-checked="${chosen === option.choice ? "true" : "false"}" data-act="shortcut" data-choice="${option.choice}">
                         ${icon(option.icon)}<span><strong>${option.label}</strong><small>${option.hint}</small></span>
@@ -22446,6 +22730,7 @@
                 <a class="list-link" href="#/people">${icon("pin")}<span>People</span>${icon("arrow", "icon icon--sm")}</a>
                 <button class="btn btn--quiet" type="button" data-act="files">Photos, PDFs & audio</button>
                 <a class="list-link" href="#/documents">${icon("passport")}<span>Documents</span>${icon("arrow", "icon icon--sm")}</a>
+                <a class="list-link" href="#/everyday">${icon("calendar")}<span>Everyday</span>${icon("arrow", "icon icon--sm")}</a>
                 <a class="list-link" href="#/inbox">${icon("inbox")}<span>Inbox</span>${icon("arrow", "icon icon--sm")}</a>
                 <a class="list-link" href="#/journeys">${icon("route")}<span>All journeys</span>${icon("arrow", "icon icon--sm")}</a>
             </nav>
@@ -22649,8 +22934,10 @@
         html`Each tile is one part of the journey; tap it to open the journey right there.`,
         html`On a journey, the row under the sky jumps to any part. The parts always keep the same order (days, people and places, money, things, rhythm, journal), and one card leads when it matters most: things before you go and on the last day, the journal once home.`,
         html`The sky is the real one over the journey: tap the sun or the moon for its times. <strong>Allow location</strong> once, and on a journey under way it is the sky where you are, read on this phone while Ayana is open and never sent anywhere. Settings → Location turns it off, or forgets where journeys have been; the journey's edit sheet can change its landscape.`,
+        html`<a href="#/everyday">Everyday</a> keeps plans, repeating rhythms and money outside journeys. Settings always has its link; Home shows a card while something is open. Add a plan in one line, then tap its words for timing or repetition.`,
+        html`Side trips have a seventh part after the usual six. Their small pictures on Home open them too; hover, focus or hold for a name. Only the main sky moves. Each side trip keeps its own plans and money.`,
         html`Other journeys wait on the shelf. Ones happening at the same time come first, with their day and what's next.`,
-        html`The button at the right of the bar is your <strong>shortcut</strong>: Things, People & places, or Journal & rhythm. <strong>Hold it</strong> and the three rise above it: slide onto one and let go to switch, or let go and tap one. Settings has the same choice. It opens the journey in focus at the moment that fits; its thin ring shows how far things or today's habits have come, and a dot means someone is expected today.`
+        html`The button at the right of the bar is your <strong>shortcut</strong>: Things, People & places, Journal & rhythm, or Inbox. <strong>Hold it</strong> and the choices rise above it: slide onto one and let go to switch, or let go and tap one. Settings has the same choice. It opens the journey in focus at the moment that fits; its thin ring shows how far things or today's habits have come, and a dot means someone is expected today. Inbox always opens your Inbox.`
       ]
     },
     {
@@ -23118,7 +23405,7 @@
             </fieldset>
             <div class="field-row">
                 <label class="field"><span class="field__label">Bag or pocket</span><input name="bag" maxlength="100" autocomplete="off" placeholder="Cabin bag…" value="${current2.tripItem.bag ?? ""}"></label>
-                <label class="field"><span class="field__label">Exact spot</span><input name="location" maxlength="120" autocomplete="off" placeholder="Hotel desk…" value="${current2.tripItem.location ?? ""}"></label>
+                <details class="fold"><summary>Exact spot</summary><label class="field"><span class="field__label">Where you left it</span><input name="location" maxlength="120" autocomplete="off" placeholder="Hotel desk…" value="${current2.tripItem.location ?? ""}"></label></details>
             </div>
             <div class="field-row">${choose("placeId", "At", current2.tripItem.placeId, choices2.places)}${choose("personId", "With", current2.tripItem.personId, choices2.people)}</div>
             ${choices2.intents.length ? html`<fieldset><legend class="field__label">Needed for</legend>${choices2.intents.map((intent) => html`<label class="toggle"><input type="checkbox" name="intent" value="${intent.id}" ${current2.tripItem.intentIds?.includes(intent.id) ? "checked" : ""}><span>${intent.name}</span></label>`)}</fieldset>` : ""}
@@ -23411,7 +23698,7 @@
                             <div class="ledger-day" data-key="day-${day2}">
                                 <p class="ledger-day__label">${dayName(day2, today)}<span>${moneyTotal(totalMoney(entries.map((row) => row.expense), catalog.settings))}</span></p>
                                 <ul class="ledger">${entries.map((entry) => html`<li class="ledger__row" data-key="${entry.expense.id}">
-                                    <button class="ledger__what" type="button" data-act="expense" data-id="${entry.expense.id}">${entry.expense.note ?? entry.category?.name ?? "Expense"}<small>${entry.expense.direction === "in" ? "Incoming · " : ""}${[entry.category?.name, entry.expense.place, entry.expense.paymentMethod].filter(Boolean).join(" · ")}</small></button>
+                                    <button class="ledger__what" type="button" data-act="expense" data-id="${entry.expense.id}">${entry.expense.note ?? entry.category?.name ?? "Expense"}<small>${entry.expense.direction === "in" ? "Incoming · " : ""}${[entry.category?.name, entry.expense.place].filter(Boolean).join(" · ")}</small></button>
                                     <span class="ledger__amount">${entry.expense.sum ? moneyAmount(entry.expense.sum) : money(entry.expense.amount, entry.expense.currency ?? currency2)}</span>
                                 </li>`)}</ul>
                             </div>`)}
@@ -23864,6 +24151,7 @@
       this.context = context2;
       this.tripId = tripId;
       this.view = view3;
+      this.sidePictures = [];
       this.root = null;
       this.sources = [];
       this.missing = false;
@@ -24082,6 +24370,7 @@
     async load() {
       const journey2 = await this.context.deps.journeys.journey(this.tripId, /* @__PURE__ */ new Date(), this.view === "things" ? this.mode : void 0);
       this.journey = journey2;
+      this.sidePictures = this.view === "journey" ? prepareSideTrips(journey2?.sideTrips) : [];
       if (!journey2) {
         this.missing = true;
         this.context.setCaptureTarget(void 0);
@@ -24115,11 +24404,10 @@
                 ${journey2.trip.parentId ? html`<a class="list-link" href="${Routes.trip(journey2.trip.parentId)}">${icon("back")} Back to the longer journey</a>` : ""}
                 ${locationAsk()}
                 ${chapterIndex(journey2, CHAPTERS)}
-                ${journey2.sideTrips?.length ? html`<section aria-label="Side trips"><h2 class="section-label">Side trips</h2><div class="journey-grid">${journey2.sideTrips.map((child) => html`<a class="postcard" href="${Routes.trip(child.trip.id)}" style="--hue:${tripHue(child.trip.id)}"><strong class="postcard__name">${child.trip.name}</strong><span>${plural2(child.packing.entries.length, "thing")} · ${moneyTotal(child.money.summary.total)}</span></a>`)}</div></section>` : ""}
                 ${tip("journey", html`Every part of the journey has a card: a glance, a line to add, and an arrow to everything. The row above jumps to any part. <a href="#/guide" data-guide="home">How Ayana works</a>`)}
                 ${this.attention(journey2)}
                 ${this.leaving(journey2)}
-                <div class="chapter-flow">${order2.map((chapter) => this.chapter(chapter, journey2))}</div>
+                <div class="chapter-flow">${order2.map((chapter) => this.chapter(chapter, journey2))}${sideTripSection(this.sidePictures)}</div>
             </div>`);
       this.focusAddLine();
     }
@@ -24877,8 +25165,8 @@
       }
       const href = this.shortcutHref(choice, target);
       if (this.bag.getAttribute("href") !== href) this.bag.setAttribute("href", href);
-      const across = { things: "Your things", people: "Everyone you've met", journal: "Journeys" };
-      const opens = target ?? (choice === "journal" ? this.recent ?? void 0 : void 0);
+      const across = { things: "Your things", people: "Everyone you've met", journal: "Journeys", inbox: "Inbox" };
+      const opens = choice === "inbox" ? void 0 : target ?? (choice === "journal" ? this.recent ?? void 0 : void 0);
       this.bag.setAttribute("aria-label", opens ? `${meta.label} for ${opens.name}` : across[choice]);
       const marks2 = target ? this.marks.get(target.id) : void 0;
       const progress = choice === "things" ? marks2?.things : choice === "journal" ? marks2?.habits : void 0;
@@ -24890,6 +25178,7 @@
       this.markCurrent();
     }
     shortcutHref(choice, target) {
+      if (choice === "inbox") return Routes.inbox;
       if (choice === "things") return target ? Routes.tripSection(target.id, "things") : Routes.things;
       if (choice === "people") return target ? Routes.tripSection(target.id, "people") : Routes.people;
       const trip = target ?? this.recent ?? void 0;
@@ -24933,6 +25222,8 @@
           return new ThingsScreen(this.context);
         case "settings":
           return new SettingsScreen(this.context);
+        case "everyday":
+          return new EverydayScreen(this.context);
         case "inbox":
           return new InboxScreen(this.context);
         case "trip":
@@ -25149,6 +25440,7 @@
       identities: new IdentityService(database),
       files: new FileService(database, fileStorage, retainedSnapshots),
       intents: intentService,
+      everyday: new EverydayService(database),
       journeys: journeyService,
       capture: captureService,
       acts: actService,

@@ -6,19 +6,28 @@ import { errorMessage, html } from "../dom";
 import { confirmSheet, openSheet, toast } from "../ui";
 
 /** One editor follows a sum through planning, payment, receipt and correction. */
-export async function openMoneyEntrySheet(context: ScreenContext, trip: Trip, id: string | undefined, done: () => Promise<void>): Promise<void> {
-    const [catalog, plans] = await Promise.all([context.deps.money.catalog(trip.id), context.deps.itinerary.catalog(trip.id)]);
-    const sum = id ? await context.deps.money.entry(id) : undefined;
-    if (id && !sum) return;
-    const category = catalog.categories.find((row) => row.id === sum?.categoryId);
-    let state: "planned" | "done" = sum ? sum.paid ? "done" : "planned" : "done";
-    let values: Record<string, string> = { title: sum?.title ?? "", amount: sum?.sum ? amountToDecimal(sum.sum) : "", currency: sum?.currency ?? catalog.settings.currency,
-        direction: sum?.direction ?? "out", date: sum?.occurredOn ?? Temporal.dateInTimeZone(new Date(), trip.timeZone), due: sum?.dueDate ?? "",
-        clock: sum?.dueAt ? `${sum.dueAt.day}T${sum.dueAt.time}` : "", zone: sum?.dueAt?.zone ?? trip.timeZone,
-        remind: sum?.reminder ? String(sum.reminder.lead.value * (sum.reminder.lead.unit === "days" ? 1440 : 1)) : "",
-        category: category?.name ?? "", home: sum?.homeAmount ? amountToDecimal(sum.homeAmount) : "", method: sum?.paymentMethod ?? "", place: sum?.place ?? "", notes: sum?.notes ?? "", for: sum?.forId ?? "" };
-    const related = [...plans.entries.map(({ event }) => ({ id: String(event.id), title: event.title })), ...catalog.payables.map(({ payable }) => ({ id: String(payable.id), title: payable.title })), ...catalog.expenses.map(({ expense }) => ({ id: String(expense.id), title: expense.note ?? "Expense" }))].filter((row) => row.id !== id);
-    if (sum?.forId && !related.some((row) => row.id === sum.forId)) related.push({ id: sum.forId, title: "Linked record" });
+export async function openMoneyEntrySheet(context: ScreenContext, trip: Trip | undefined, id: string | undefined, done: () => Promise<void>): Promise<void> {
+    const catalog = trip ? await context.deps.money.catalog(trip.id) : undefined;
+    const everyday = trip ? undefined : await context.deps.everyday.catalog();
+    const sum = id ? await context.deps.money.record(id) : undefined;
+    if (sum && (sum.owner !== trip?.id || sum.inbox)) return;
+    const projected = id && trip ? await context.deps.money.entry(id) : undefined;
+    const entry = everyday?.money.find((row) => row.record.id === id);
+    const categories = catalog?.categories ?? everyday!.categories.map((row) => ({ id: row.id, name: row.data.name }));
+    const homeCurrency = catalog?.settings.currency ?? sum?.data.homeAmount?.currency ?? everyday!.currency;
+    const zone = trip?.timeZone ?? Temporal.systemTimeZone();
+    const data = sum?.data, amount = data?.value.amount;
+    const category = categories.find((row) => row.id === projected?.categoryId)?.name ?? entry?.category;
+    const forId = projected?.forId ?? entry?.forId;
+    let state: "planned" | "done" = data?.value.state ?? "done";
+    let values: Record<string, string> = { title: data?.name ?? "", amount: amount ? amountToDecimal(amount) : "", currency: amount?.currency ?? homeCurrency,
+        direction: data?.value.direction ?? "out", date: (data && "on" in data ? data.on : undefined) ?? Temporal.dateInTimeZone(new Date(), zone), due: data && "due" in data ? data.due ?? "" : "",
+        clock: data?.dueAt ? `${data.dueAt.day}T${data.dueAt.time}` : "", zone: data?.dueAt?.zone ?? zone,
+        remind: data?.reminder ? String(data.reminder.lead.value * (data.reminder.lead.unit === "days" ? 1440 : 1)) : "",
+        category: category ?? "", home: data?.homeAmount ? amountToDecimal(data.homeAmount) : "", method: data?.method ?? "", place: projected?.place ?? entry?.place ?? "", notes: data?.notes ?? "", for: forId ?? "" };
+    const related = trip && catalog ? [...(await context.deps.itinerary.catalog(trip.id)).entries.map(({ event }) => ({ id: String(event.id), title: event.title })), ...catalog.payables.map(({ payable }) => ({ id: String(payable.id), title: payable.title })), ...catalog.expenses.map(({ expense }) => ({ id: String(expense.id), title: expense.note ?? "Expense" }))].filter((row) => row.id !== id)
+        : [...everyday!.intents, ...everyday!.money].filter(({ record }) => record.id !== id).map(({ record }) => ({ id: String(record.id), title: record.data.name }));
+    if (forId && !related.some((row) => row.id === forId)) related.push({ id: forId, title: "Linked record" });
     const capture = (form: HTMLFormElement) => { values = { ...values, ...Object.fromEntries([...new FormData(form).entries()].map(([key, value]) => [key, String(value)])) }; };
     const body = (message = "") => html`<form class="form">
         <div class="choices" aria-label="Money state">${(["done", "planned"] as const).map((choice) => html`<button class="chip ${state === choice ? "is-on" : ""}" type="button" data-act="state" data-state="${choice}">${choice === "done" ? "Recorded" : "Planned"}</button>`)}</div>
@@ -36,9 +45,9 @@ export async function openMoneyEntrySheet(context: ScreenContext, trip: Trip, id
                 <label class="field"><span class="field__label">Remind me before · minutes</span><input name="remind" type="number" min="0" placeholder="No reminder" value="${values["remind"]}"></label>
             </details>`}
         <label class="field"><span class="field__label">Category</span><input name="category" maxlength="80" list="sum-categories" value="${values["category"]}"></label>
-        <datalist id="sum-categories">${catalog.categories.map((row) => html`<option value="${row.name}"></option>`)}</datalist>
+        <datalist id="sum-categories">${categories.map((row) => html`<option value="${row.name}"></option>`)}</datalist>
         <details class="fold" ${values["home"] ? "open" : ""}><summary>Payment details</summary>
-            <label class="field"><span class="field__label">Actual cost in ${catalog.settings.currency} · for foreign money</span><input name="home" inputmode="decimal" placeholder="Use the journey rate" value="${values["home"]}"></label>
+            <label class="field"><span class="field__label">Actual cost in ${homeCurrency} · for foreign money</span><input name="home" inputmode="decimal" placeholder="${trip ? "Use the journey rate" : "Optional actual cost"}" value="${values["home"]}"></label>
             <label class="field"><span class="field__label">Paid with</span><input name="method" maxlength="100" placeholder="Cash, card, UPI…" value="${values["method"]}"></label>
             <label class="field"><span class="field__label">Where</span><input name="place" value="${values["place"]}"></label>
             <label class="field"><span class="field__label">For a plan or another sum</span><select name="for"><option value="">None</option>
@@ -53,7 +62,7 @@ export async function openMoneyEntrySheet(context: ScreenContext, trip: Trip, id
         async onSubmit(form, sheet) {
             capture(form);
             try {
-                const result = await context.deps.money.saveEntry(trip.id, { state, title: values["title"]!, amount: values["amount"]!, currency: values["currency"]!, direction: values["direction"] === "in" ? "in" : "out",
+                const result = await context.deps.money.saveEntry(trip?.id, { state, title: values["title"]!, amount: values["amount"]!, currency: values["currency"]!, direction: values["direction"] === "in" ? "in" : "out",
                     occurredOn: values["date"]!, dueDate: values["due"]!, dueAtLocal: values["clock"]!, timeZone: values["zone"]!, reminderMinutesBefore: values["remind"] === "" ? null : Number(values["remind"]),
                     homeCost: values["home"] || null, categoryName: values["category"]!, paymentMethod: values["method"]!, place: values["place"]!, notes: values["notes"]!, forId: values["for"] || null, ...(sum?.revision ? { revision: sum.revision } : {}) }, id);
                 context.changed(); await done();
@@ -64,10 +73,10 @@ export async function openMoneyEntrySheet(context: ScreenContext, trip: Trip, id
         async onAction(action, sheet) {
             if (action.dataset.act === "state") { const form = sheet.element.querySelector("form"); if (form) capture(form); state = action.dataset.state === "planned" ? "planned" : "done"; sheet.update(body()); return false; }
             if (action.dataset.act === "delete" && sum) {
-                if (!(await confirmSheet("Delete this sum?", "It will be removed from this journey's money.", "Delete", true))) return false;
+                if (!(await confirmSheet("Delete this sum?", trip ? "It will be removed from this journey's money." : "It will be removed from Everyday.", "Delete", true))) return false;
                 try {
-                    const removed = await context.deps.money.deletePayable(sum.id, sum.revision); context.changed(); await done();
-                    toast("Money deleted", removed ? { label: "Undo", run: async () => { await context.deps.money.restorePayable(removed); context.changed(); await done(); } } : undefined);
+                    const removed = await context.deps.money.removeEntry(sum.id, sum.revision, trip?.id); context.changed(); await done();
+                    toast("Money deleted", removed ? { label: "Undo", run: async () => { await context.deps.money.undo(removed); context.changed(); await done(); } } : undefined);
                     return true;
                 } catch (error) { sheet.update(body(errorMessage(error))); return false; }
             }

@@ -132,11 +132,15 @@ Each sum keeps an exact positive amount in integer minor units, direction (`in`/
 
 `domain/graph/money.ts` accumulates with BigInt, applies rational rates in home minor units per foreign minor unit, and rounds each converted sum once, half-to-even. A sum's actual home cost takes precedence. Totals subtract incoming from outgoing and preserve native totals, missing-rate currencies and unknown counts. Home totals and budget balances are withheld if conversion is incomplete; converted figures are labelled. Writes and rate changes reject totals or balances outside the safe-integer range before they can make a view unreadable.
 
-Budgets filter by owner, optional category and inclusive day span, with one limit per owner/category/span/currency scope. An unowned budget requires a span; an overall journey budget uses its home currency. Progress uses done sums only, net of incoming money. Non-home budget scopes use their own native currency without inventing cross-rates. Library categories outlive their last use and cannot take another category's name. The shared editors retain exact decimal input, reject stale saves/deletes and provide checked undo. Everyday sums and budgets work in the action API; their broader surface remains phase 11.
+Budgets filter by owner, optional category and inclusive day span, with one limit per owner/category/span/currency scope. An unowned budget requires a span; an overall journey budget uses its home currency. Progress uses done sums only, net of incoming money. Non-home budget scopes use their own native currency without inventing cross-rates. Library categories outlive their last use and cannot take another category's name. The shared editors retain exact decimal input, reject stale saves/deletes and provide checked undo. Everyday sums use the same editor and commands as journey money, with explicit unowned scope and checked revisions. Unowned budgets remain available through the action API. Everyday totals keep native currency balances; changing the default currency cannot reinterpret an earlier actual home cost.
 
 ## 9. Inbox and documents
 
 Any supported record can be marked for sorting. Sorting to a task, carried thing, plan, sum, moment, note or document preserves that record's identity and creation metadata; sorting as a person/place creates or reuses the library identity and makes the original a linked moment. A review names incompatible relationships before removing them, and one atomic action changes the payload, owner, links and inbox flag. Undo restores the same identity; stale reviews/saves fail without partial changes. Documents are either reusable (global) or owned by a journey and deleted with it; documents refer to their plan through a `for` link.
+
+**Everyday (phase 11).** `EverydayService` reads intents, money, kept moments, categories and places from one remembered indexed directory, excluding journey-owned and inbox-marked records. Recurrence uses the same nominal occurrence and calendar-quota functions as journey views, in each intent's zone. A missing arrival signal stays unresolved; Everyday never borrows a journey's trail. Completion and keeping use the existing intent commands; stale completion and cancellation reject before writing any moment. Home's card depends on open/due records, while Settings always links to the page.
+
+**Side-trip surfaces.** Home selects the root of the focused journey family. Child pictures lead to direct children, with descendants reached through those children's pages; the family is omitted from the ordinary Home shelf. Each journey adds a seventh section only when it has children. `views/side-trips.ts` prepares still pictures before paint using the normal scene renderer, without registering a live hero. Hover, keyboard focus and touch hold reveal accessible names. Only the main hero has live motion.
 
 ## 10. Presentation
 
@@ -146,7 +150,7 @@ Plain TypeScript, no framework.
 - `anticipate.ts` — a tick shows in the frame of the tap (`anticipate`); saves run one at a time in tap order (`inTurn`), each acting on what was shown, and the screen settles to what was stored.
 - `shell.ts` — routing, screen changes (View Transitions where supported; the next screen is built and filled first), the shortcut, toasts, keyboard.
 - `capture-bar.ts` — the + bar: the line read as you type, its hint (the guess, the "or", the kinds, a question's answer, an act's records), and Enter, which does what the hint says.
-- `screens/` — home, a journey (`trip.ts`, with its Things page), journeys, the journal, rhythm and people pages, the people and documents directories, the inbox, settings and the guide.
+- `screens/` — home, a journey (`trip.ts`, with its Things page), journeys, the journal, rhythm and people pages, the people and documents directories, the inbox, Everyday, settings and the guide.
 - `views/` — the parts' cards (`chapters.ts`), the sky (`hero.ts`, `sky.ts`: time-of-day skies and each journey's hue, which tints the app while it is on screen), the spread, suitcase and page (`spread.ts`), the sweep, and sheets for a thing, plans, money, Your things and a journey.
 - `location.ts` — the phone's position (HERO.md §5): Ayana's own question before the browser's, the browser's answer (the Permissions API, followed as it changes), one recorder while Ayana is visible and a journey is under way, accepted readings kept on the innermost underway journey in the focused family (`WhereaboutsService.note`), and the state for Settings → Location and the sun and moon cards. The hero itself (`hero/`) is described in HERO.md §16.
 - `shortcut.ts`, `switcher.ts` — the shortcut in the bar (a portable preference), its marks, and holding it to switch.
@@ -171,6 +175,7 @@ Routes (`src/application/router.ts`); anything else falls back to home:
 #/people               everyone, across journeys
 #/documents            documents
 #/inbox                inbox
+#/everyday             plans, rhythms and money outside journeys
 #/settings             settings, backups, snapshots
 #/guide                how Ayana works
 ~~~

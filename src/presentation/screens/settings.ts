@@ -99,7 +99,7 @@ export class SettingsScreen implements Screen {
 
             <section class="card" aria-labelledby="shortcut-title">
                 <h2 class="card__title" id="shortcut-title">Shortcut in the bar</h2>
-                <p class="card__sub">The part you tend most, one tap away. It opens the journey in focus at the moment that fits.</p>
+                <p class="card__sub">The part you tend most, one tap away. Choose a part of the journey in focus, or your Inbox.</p>
                 <div class="shortcut-options" role="radiogroup" aria-labelledby="shortcut-title">
                     ${SHORTCUTS.map((option) => html`<button class="option ${chosen === option.choice ? "is-on" : ""}" type="button" role="radio" aria-checked="${chosen === option.choice ? "true" : "false"}" data-act="shortcut" data-choice="${option.choice}">
                         ${icon(option.icon)}<span><strong>${option.label}</strong><small>${option.hint}</small></span>
@@ -171,6 +171,7 @@ export class SettingsScreen implements Screen {
                 <a class="list-link" href="#/people">${icon("pin")}<span>People</span>${icon("arrow", "icon icon--sm")}</a>
                 <button class="btn btn--quiet" type="button" data-act="files">Photos, PDFs & audio</button>
                 <a class="list-link" href="#/documents">${icon("passport")}<span>Documents</span>${icon("arrow", "icon icon--sm")}</a>
+                <a class="list-link" href="#/everyday">${icon("calendar")}<span>Everyday</span>${icon("arrow", "icon icon--sm")}</a>
                 <a class="list-link" href="#/inbox">${icon("inbox")}<span>Inbox</span>${icon("arrow", "icon icon--sm")}</a>
                 <a class="list-link" href="#/journeys">${icon("route")}<span>All journeys</span>${icon("arrow", "icon icon--sm")}</a>
             </nav>

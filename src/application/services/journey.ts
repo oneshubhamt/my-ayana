@@ -74,7 +74,15 @@ export class JourneyService {
             this.inbox.list(),
         ]);
         const unsettled = new Set(allTripItems.filter((entry) => UNSETTLED_STATES.has(entry.state)).map((entry) => entry.tripId));
-        const focusTrip = selectFocusTrip(catalog.items, now, unsettled);
+        let focusTrip = selectFocusTrip(catalog.items, now, unsettled);
+        // Home opens the whole journey family. Its sky follows the active side trip;
+        // the small pictures are doors into each child's independent plans and money.
+        const byId = new Map(catalog.items.map((trip) => [trip.id, trip]));
+        while (focusTrip?.parentId) {
+            const parent = byId.get(focusTrip.parentId);
+            if (!parent) break;
+            focusTrip = parent;
+        }
         const itemCounts = countBy(allTripItems, (entry) => entry.tripId);
         const focus = focusTrip ? await this.journeyFor(focusTrip, now, allTripItems, catalog.items) : undefined;
         const others = catalog.items.filter((trip) => trip.id !== focusTrip?.id);

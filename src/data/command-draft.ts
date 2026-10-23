@@ -29,6 +29,7 @@ class DraftGraph extends GraphRepository {
     }
     override async snapshot() { return this.state; }
     override async collection<K extends LibraryCollection>(name: K): Promise<LibraryViews[K]> { return projectLibrary(this.state)[name]; }
+    override async everydayDirectory() { return { records: this.state.records.filter(isLive), links: this.state.links.filter((row) => !row.deleted) }; }
     override async moneyDirectory() { return { records: this.state.records.filter(isLive), links: this.state.links.filter((row) => !row.deleted) }; }
     override async byKind(kind: Kind) { return this.state.records.filter(isLive).filter((row) => row.kind === kind); }
     override async owned(owner: UUID, kind?: Kind) { return this.state.records.filter(isLive).filter((row) => row.owner === owner && (!kind || row.kind === kind)); }

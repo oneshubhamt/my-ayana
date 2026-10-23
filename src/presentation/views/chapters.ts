@@ -66,6 +66,7 @@ export function chapterIndex(journey: JourneyModel, order: readonly Chapter[]): 
         ${order.map((chapter) => html`<button class="chapters__item" type="button" data-act="chapter" data-chapter="${chapter}" data-key="chapter-${chapter}">
             ${icon(CHAPTER_META[chapter].icon, "icon icon--sm")}<span>${CHAPTER_META[chapter].label}</span>${detail[chapter] ? html`<small>${detail[chapter]}</small>` : ""}
         </button>`)}
+        ${journey.sideTrips?.length ? html`<button class="chapters__item" type="button" data-act="chapter" data-chapter="side-trips">${icon("pin", "icon icon--sm")}<span>Side trips</span><small>${journey.sideTrips.length}</small></button>` : ""}
     </nav>`;
 }
 

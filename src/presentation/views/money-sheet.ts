@@ -77,7 +77,7 @@ export function openMoneySheet(context: ScreenContext, trip: Trip, today: string
                             <div class="ledger-day" data-key="day-${day}">
                                 <p class="ledger-day__label">${dayName(day, today)}<span>${moneyTotal(totalMoney(entries.map((row) => row.expense), catalog.settings))}</span></p>
                                 <ul class="ledger">${entries.map((entry) => html`<li class="ledger__row" data-key="${entry.expense.id}">
-                                    <button class="ledger__what" type="button" data-act="expense" data-id="${entry.expense.id}">${entry.expense.note ?? entry.category?.name ?? "Expense"}<small>${entry.expense.direction === "in" ? "Incoming · " : ""}${[entry.category?.name, entry.expense.place, entry.expense.paymentMethod].filter(Boolean).join(" · ")}</small></button>
+                                    <button class="ledger__what" type="button" data-act="expense" data-id="${entry.expense.id}">${entry.expense.note ?? entry.category?.name ?? "Expense"}<small>${entry.expense.direction === "in" ? "Incoming · " : ""}${[entry.category?.name, entry.expense.place].filter(Boolean).join(" · ")}</small></button>
                                     <span class="ledger__amount">${entry.expense.sum ? moneyAmount(entry.expense.sum) : money(entry.expense.amount, entry.expense.currency ?? currency)}</span>
                                 </li>`)}</ul>
                             </div>`)}

@@ -1,3 +1,4 @@
+import { EverydayService } from "./application/services/everyday";
 import { FileService } from "./application/services/files";
 import { OpfsFileStorage, type FileStorage } from "./data/files";
 import { detachGraphAction, StaleGraphAction } from "./domain/graph/actions";
@@ -246,6 +247,7 @@ export function composeServices(database = new AppDatabase(), drafting = false, 
     identities: new IdentityService(database),
     files: new FileService(database, fileStorage, retainedSnapshots),
     intents: intentService,
+    everyday: new EverydayService(database),
     journeys: journeyService,
     capture: captureService,
     acts: actService,

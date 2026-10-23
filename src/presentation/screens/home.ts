@@ -1,3 +1,5 @@
+import { prepareSideTrips, sideTripSquares, listenForSideTripNames, type SideTripPicture } from "../views/side-trips";
+import type { EverydayModel } from "../../application/services/everyday";
 import { whenLayoutChanges } from "../device";
 import { marksFor } from "../shortcut";
 import { Routes, type HomeModel, type JourneyModel, type ShelfTrip, type ThingsMode } from "../../application";
@@ -21,21 +23,25 @@ function greeting(hour: number): string {
 }
 
 export class HomeScreen implements Screen {
+    private sidePictures: readonly SideTripPicture[] = [];
     private root: HTMLElement | null = null;
     private model: HomeModel | undefined;
+    private everyday: EverydayModel | undefined;
 
     constructor(private readonly context: ScreenContext) {}
 
     async mount(root: HTMLElement): Promise<void> {
         this.root = root;
+        listenForSideTripNames(root);
         root.addEventListener("click", (event) => { void this.onClick(event); });
         whenLayoutChanges(root, () => this.paint());
         await this.refresh();
     }
 
     async refresh(): Promise<void> {
-        this.model = await this.context.deps.journeys.home();
+        [this.model, this.everyday] = await Promise.all([this.context.deps.journeys.home(), this.context.deps.everyday.catalog()]);
         const focus = this.model.focus;
+        this.sidePictures = prepareSideTrips(focus?.sideTrips);
         this.context.setCaptureTarget(focus?.trip, focus ? marksFor(focus) : undefined);
         this.paint();
     }
@@ -44,6 +50,9 @@ export class HomeScreen implements Screen {
         if (!this.root || !this.model) return;
         const model = this.model;
         const now = new Date();
+        const family = new Set<string>();
+        const includeChildren = (journey: JourneyModel) => { for (const child of journey.sideTrips ?? []) { family.add(child.trip.id); includeChildren(child); } };
+        if (model.focus) includeChildren(model.focus);
         morph(this.root, html`
             <div class="page home">
                 <header class="masthead">
@@ -57,7 +66,8 @@ export class HomeScreen implements Screen {
                 ${model.focus ? "" : tip("welcome", html`New here? <a href="#/guide">See how Ayana works</a>: every part, with examples to try.`)}
                 ${model.libraryCount === 0 ? this.libraryInvite() : ""}
                 ${model.inboxCount ? html`<a class="card card--link inbox-note" href="#/inbox">${icon("inbox")}<span>${plural(model.inboxCount, "thing")} waiting in your inbox</span>${icon("arrow", "icon icon--sm")}</a>` : ""}
-                ${this.shelf(model.shelf, Boolean(model.focus))}
+                ${this.everyday?.openCount ? html`<a class="card card--link inbox-note" href="#/everyday">${icon("calendar")}<span>Everyday · ${this.everyday.openCount} open${this.everyday.dueCount ? ` · ${this.everyday.dueCount} due` : ""}</span>${icon("arrow", "icon icon--sm")}</a>` : ""}
+                ${this.shelf(model.shelf.filter((entry) => !family.has(entry.trip.id)), Boolean(model.focus))}
             </div>`);
     }
 
@@ -77,7 +87,7 @@ export class HomeScreen implements Screen {
     private focus(journey: JourneyModel): SafeHtml {
         return html`
             <h1 class="visually-hidden" tabindex="-1" data-focus-target>${journey.trip.name}</h1>
-            ${hero(journey, { size: "card", href: Routes.trip(journey.trip.id) })}
+            ${this.sidePictures.length ? html`<div class="home-focus">${hero(journey, { size: "card", href: Routes.trip(journey.trip.id) })}${sideTripSquares(this.sidePictures)}</div>` : hero(journey, { size: "card", href: Routes.trip(journey.trip.id) })}
             ${locationAsk()}
             ${journey.reminders.map((entry) => html`<a class="reminder" href="${Routes.trip(journey.trip.id)}" data-key="reminder-${entry.id}">
                 <span class="reminder__pulse" aria-hidden="true"></span>

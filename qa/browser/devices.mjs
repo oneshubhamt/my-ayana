@@ -127,7 +127,7 @@ describe("the shortcut in the bar", () => {
     const bag = await page.center("[data-bag]");
     await page.mouse("mouseMoved", bag);
     await page.mouse("mousePressed", bag);
-    await page.waitFor(`!document.querySelector(".switcher").hidden && document.querySelectorAll(".switcher__item").length === 3`, "Holding it raises its three choices.");
+    await page.waitFor(`!document.querySelector(".switcher").hidden && document.querySelectorAll(".switcher__item").length === 4`, "Holding it raises its four choices.");
     const journal = await page.center('[data-switch="journal"]');
     for (let step = 1; step <= 6; step += 1) await page.mouse("mouseMoved", { x: bag.x + (journal.x - bag.x) * step / 6, y: bag.y + (journal.y - bag.y) * step / 6 });
     await page.mouse("mouseReleased", journal);

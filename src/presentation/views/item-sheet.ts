@@ -53,7 +53,7 @@ function showItemSheet(context: ScreenContext, entry: PackingEntry, groups: read
             </fieldset>
             <div class="field-row">
                 <label class="field"><span class="field__label">Bag or pocket</span><input name="bag" maxlength="100" autocomplete="off" placeholder="Cabin bag…" value="${current.tripItem.bag ?? ""}"></label>
-                <label class="field"><span class="field__label">Exact spot</span><input name="location" maxlength="120" autocomplete="off" placeholder="Hotel desk…" value="${current.tripItem.location ?? ""}"></label>
+                <details class="fold"><summary>Exact spot</summary><label class="field"><span class="field__label">Where you left it</span><input name="location" maxlength="120" autocomplete="off" placeholder="Hotel desk…" value="${current.tripItem.location ?? ""}"></label></details>
             </div>
             <div class="field-row">${choose("placeId", "At", current.tripItem.placeId, choices.places)}${choose("personId", "With", current.tripItem.personId, choices.people)}</div>
             ${choices.intents.length ? html`<fieldset><legend class="field__label">Needed for</legend>${choices.intents.map((intent) => html`<label class="toggle"><input type="checkbox" name="intent" value="${intent.id}" ${current.tripItem.intentIds?.includes(intent.id) ? "checked" : ""}><span>${intent.name}</span></label>`)}</fieldset>` : ""}

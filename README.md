@@ -78,9 +78,15 @@ People, Your things and visited Places have a **Names & duplicates** sheet. Keep
 
 One line in the + bar now saves as one action, including the people, place and links it creates. A meeting with several people is one shared memory. A tied record reference asks which one; a stale preview or invalid relationship leaves the whole line unsaved. With learning on, its execution evidence is saved in that same transaction.
 
+### Everyday and side trips
+
+**Everyday** keeps plans, repeating rhythms and money that belong to no journey. Open it from Settings, or from its Home card while a plan or payment is open. Add a plan in one line and tap its words for timing, repetition or cancellation. Kept rhythms make ordinary moments; money keeps exact amounts and separate currency balances, including incoming sums and unknown planned amounts. The + bar outside a journey continues to use the Inbox when its hint says so.
+
+A longer journey offers its **side trips** as a seventh part after the usual six. Home opens the whole journey family and shows small still pictures for its direct side trips. Tap one to open it; hover, focus or hold to reveal its name. Each side trip keeps its own belongings, plans and money. Only the main hero moves.
+
 ### The shortcut
 
-The button at the right of the bar is the part you tend most: *Things* (the default), *People & places*, or *Journal & rhythm*. Hold it and the three rise above it; slide onto one and let go to switch. Settings has the same choice. With a journey in view it opens that part; a thin ring shows how far things or today's habits have come, and a dot that someone is expected today.
+The button at the right of the bar is the part you tend most: *Things* (the default), *People & places*, *Journal & rhythm*, or *Inbox*. Hold it and the choices rise above it; slide onto one and let go to switch. Settings has the same choice. With a journey in view it opens that part; a thin ring shows how far things or today's habits have come, and a dot that someone is expected today. The Inbox choice always opens the global Inbox.
 
 ### Phone, tablet and desktop
 

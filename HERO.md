@@ -1109,3 +1109,7 @@ Verify the build against this. Each line is a promise made in this page.
 ---
 
 **Note, to revisit:** the shore's foam now laps by brightening and settling back, every six seconds or so, instead of its dashes sliding along the shore as in the prototype; the sliding was the costliest motion in the hero (round 18). To be judged when seen in the app; the sliding can come back as its own layer if it looks better.
+
+### Phase 11 · Side-trip pictures
+
+Home and the seventh journey section use still pictures prepared from each child's normal scene before the screen is painted. They never register with the live hero controller, never start animation, and have no astronomical hit targets. Home keeps the family root as its main hero; its sky continues to follow the innermost active journey. Small squares disclose their names on hover, focus or hold; journey strips show the names alongside the pictures. Photos remain an optional future alternative to these hero pictures.

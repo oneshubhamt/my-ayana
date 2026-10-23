@@ -1,3 +1,4 @@
+import { prepareSideTrips, sideTripSection, type SideTripPicture } from "../views/side-trips";
 import { moneyTotal } from "../format";
 import { STORAGE } from "../../domain/storage";
 import {
@@ -65,6 +66,7 @@ function rememberHint(): void {
 }
 
 export class TripScreen implements Screen {
+    private sidePictures: readonly SideTripPicture[] = [];
     private root: HTMLElement | null = null;
     private journey: JourneyModel | undefined;
     private mode: ThingsMode | undefined;
@@ -273,6 +275,7 @@ export class TripScreen implements Screen {
     private async load(): Promise<void> {
         const journey = await this.context.deps.journeys.journey(this.tripId, new Date(), this.view === "things" ? this.mode : undefined);
         this.journey = journey;
+        this.sidePictures = this.view === "journey" ? prepareSideTrips(journey?.sideTrips) : [];
         if (!journey) {
             this.missing = true;
             this.context.setCaptureTarget(undefined);
@@ -309,11 +312,10 @@ export class TripScreen implements Screen {
                 ${journey.trip.parentId ? html`<a class="list-link" href="${Routes.trip(journey.trip.parentId)}">${icon("back")} Back to the longer journey</a>` : ""}
                 ${locationAsk()}
                 ${chapterIndex(journey, CHAPTERS)}
-                ${journey.sideTrips?.length ? html`<section aria-label="Side trips"><h2 class="section-label">Side trips</h2><div class="journey-grid">${journey.sideTrips.map((child) => html`<a class="postcard" href="${Routes.trip(child.trip.id)}" style="--hue:${tripHue(child.trip.id)}"><strong class="postcard__name">${child.trip.name}</strong><span>${plural(child.packing.entries.length, "thing")} · ${moneyTotal(child.money.summary.total)}</span></a>`)}</div></section>` : ""}
                 ${tip("journey", html`Every part of the journey has a card: a glance, a line to add, and an arrow to everything. The row above jumps to any part. <a href="#/guide" data-guide="home">How Ayana works</a>`)}
                 ${this.attention(journey)}
                 ${this.leaving(journey)}
-                <div class="chapter-flow">${order.map((chapter) => this.chapter(chapter, journey))}</div>
+                <div class="chapter-flow">${order.map((chapter) => this.chapter(chapter, journey))}${sideTripSection(this.sidePictures)}</div>
             </div>`);
         this.focusAddLine();
     }

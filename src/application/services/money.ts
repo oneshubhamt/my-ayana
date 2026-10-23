@@ -40,6 +40,12 @@ export class MoneyService {
         });
         return { ...TripSelectors.selectMoneySummary(snapshot, now, snapshot.trip.timeZone), budgets };
     }
+    record(id: string) { return this.moneyRecord(id); }
+    async removeEntry(id: string, revision: Revision, owner?: TripId) {
+        const row = await this.moneyRecord(id);
+        if (row.owner !== owner || row.inbox) throw new ContractError("This sum belongs elsewhere. Open it again before editing.");
+        return this.repository.remove(id, revision);
+    }
     entry(id: string) { return this.repository.payable(id); }
     async saveSettings(tripId: TripId, input: MoneySettingsInput) {
         const currency = code(input.currency ?? (await this.repository.catalog(tripId)).moneySettings.currency);
@@ -64,16 +70,17 @@ export class MoneyService {
         return (await this.repository.catalog(tripId)).categoryBudgets.find((row) => String(row.id) === saved.id)!;
     }
     async deleteCategoryBudget(id: CategoryBudgetId | string, revision?: Revision) { const record = await this.repository.get(id); if (record?.kind === "budget") return this.repository.remove(id, revision ?? record.revision); return undefined; }
-    async saveEntry(tripId: TripId, input: MoneyEntryInput, id?: string) {
-        const snapshot = await this.repository.catalog(tripId), old = id ? await this.moneyRecord(id) : undefined;
-        if (old && old.owner !== String(tripId)) throw new ContractError("This sum belongs to another journey.");
-        const home = snapshot.moneySettings.currency, currency = code(input.currency ?? home);
-        const data = input.state === "planned" ? this.planned(input, home, snapshot.trip.timeZone, old?.data) : RECORD_CODECS.money.decode({
+    async saveEntry(tripId: TripId | undefined, input: MoneyEntryInput, id?: string) {
+        const snapshot = tripId ? await this.repository.catalog(tripId) : undefined, old = id ? await this.moneyRecord(id) : undefined;
+        if (old && (old.owner !== tripId || old.inbox)) throw new ContractError("This sum belongs elsewhere. Open it again before editing.");
+        const home = snapshot?.moneySettings.currency ?? old?.data.homeAmount?.currency ?? await this.repository.defaultCurrency(), currency = code(input.currency ?? home);
+        const zone = snapshot?.trip.timeZone ?? Temporal.systemTimeZone();
+        const data = input.state === "planned" ? this.planned(input, home, zone, old?.data) : RECORD_CODECS.money.decode({
             ...old?.data, name: name(input.title), value: { state: "done", direction: input.direction ?? "out", amount: input.amount === undefined ? undefined : decimal(input.amount, currency) },
-            on: input.occurredOn || Temporal.dateInTimeZone(new Date(), snapshot.trip.timeZone), due: undefined, dueAt: undefined, reminder: undefined,
+            on: input.occurredOn || Temporal.dateInTimeZone(new Date(), zone), due: undefined, dueAt: undefined, reminder: undefined,
             method: input.paymentMethod?.trim() || undefined, notes: input.notes?.trim() || undefined, homeAmount: this.homeCost(input.homeCost, home),
         });
-        return this.repository.save("money", data, { ...optional("id", id), ...optional("revision", input.revision ?? old?.revision), owner: tripId, links: this.links(input) });
+        return this.repository.save("money", data, { ...optional("id", id), ...optional("revision", input.revision ?? old?.revision), ...optional("owner", tripId), links: this.links(input) });
     }
     async createExpense(tripId: TripId, input: ExpenseInput): Promise<Expense> {
         const snapshot = await this.repository.catalog(tripId), currency = code(input.currency ?? snapshot.moneySettings.currency);

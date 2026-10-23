@@ -106,7 +106,7 @@ Either can have **for how long** (from a day, until a day, or a number of times,
 
 **Phase 6 implementation:** the Timing & rhythm sheet edits the timing forms, independently zoned interval ends, schedule intervals/selected days/times, count or until, skips/additions/moves, quotas, importance, cancellation and reminders. It records a quota quantity or an individual scheduled occurrence; the main Rhythm tick satisfies the current day/period in one atomic action. A repeated plan shares its nominal kept identities with Days. Explicit moves remain visible outside journey dates. Undated journey calendars show today through thirty days ahead plus explicit moves; recurrence enumeration retains §4.1's bounds.
 
-Arrival uses the linked Place's saved position and a later point in the intent's own journey trail. Both uncertainty circles must fit within 250 metres; this is a conservative point-place test, not a guessed city boundary. The first qualifying observation makes it due, even after leaving. Forgetting those trail facts removes that derived signal. A new arrival needs a Place; unlinking it leaves an unresolved trigger. Places without coordinates remain unresolved until known explicitly or through the future atlas. Reminders work while the app is open; background delivery and the Everyday surface remain later programmes/phases.
+Arrival uses the linked Place's saved position and a later point in the intent's own journey trail. Both uncertainty circles must fit within 250 metres; this is a conservative point-place test, not a guessed city boundary. The first qualifying observation makes it due, even after leaving. Forgetting those trail facts removes that derived signal. A new arrival needs a Place; unlinking it leaves an unresolved trigger. Places without coordinates remain unresolved until known explicitly or through the future atlas. Reminders work while the app is open; background delivery remains a separate programme. Everyday is available in phase 11.
 
 ### 2.4 Moments
 
@@ -126,7 +126,7 @@ A moment is something that happened, as an intent is something you mean to do. E
 
 Budget scopes are unique by owner, category, inclusive span and currency; a whole-journey uncategorized budget uses its home currency. An unowned budget requires a span. Progress includes only done sums in that scope, net of incoming money. A budget in another currency needs native amounts in that currency; no cross-rate is invented. Categories outlive their final use. Removing a category unlinks records and must not create conflicting budget scopes.
 
-The shared money editor handles planned/done state, direction, native amount, actual home cost, day/clock deadlines, reminders, category, payment method, place, notes and a related plan/sum. Paying keeps identity, creation provenance and links, and removes deadlines/reminders. Money snapshots read rates, limits and sums coherently; summary cards, charts, questions and departure use the same totals. Money and budget actions have checked undo. Unowned sums and budgets are supported by the action API; Everyday's interface remains phase 11.
+The shared money editor handles planned/done state, direction, native amount, actual home cost, day/clock deadlines, reminders, category, payment method, place, notes and a related plan/sum. Paying keeps identity, creation provenance and links, and removes deadlines/reminders. Money snapshots read rates, limits and sums coherently; summary cards, charts, questions and departure use the same totals. Money and budget actions have checked undo. Unowned sums use Everyday in phase 11; unowned budgets remain supported by the action API.
 
 ### 2.6 Notes and the inbox
 
@@ -474,7 +474,7 @@ Thirteen milestones, split into smaller implementation passes where useful. **A 
 | 8 | **Moments, notes, the inbox, observations — implemented** | Shared meeting/visit moments and follow-ups; long notes with observed writing sessions and memory-sky appearances; indexed inbox marking and identity-preserving reviewed sorting/undo; unowned memory commands; consent-gated immutable observations and permanent forgetting. Schema 24 retires the last four feature stores; backup format 7 is graph-only. Phase 9 completes capture execution metadata and link writing. |
 | 9 | **The + bar writes links — implemented** | Whole-line graph actions and checked Undo; reader provenance and atomic execution evidence; named places/records as typed links; alias lookup/editing; reviewed identity merges with durable redirects. See §4.3 for bounded contracts. |
 | 10 | **Files and complete recovery — implemented** | Verified OPFS images, PDFs and audio (§2.7); image worker and thumbnails; immutable file identities and shows links; file-only notes; retention-aware sweep; format-8 complete archives and recovery snapshots. Browser file tests run on `localhost`. |
-| 11 | **The new surfaces** | §9 |
+| 11 | **The new surfaces — implemented** | Everyday intents/rhythms and sums, Home/Settings access, still side-trip pictures and seventh section, Inbox shortcut, optional detail disclosures (§9). |
 | 12 | **Close-out** | Old stores gone, four remain; ARCHITECTURE.md, README.md, HERO.md, PLACES.md brought up to date; speed budgets held; full `npm run qa`; §12 signed off |
 
 Phases 6 and 9 are the largest.

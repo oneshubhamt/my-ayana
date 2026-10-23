@@ -117,6 +117,8 @@ export class GraphRepository {
     }
     /** Money, budgets, categories and journey rates from one indexed snapshot. */
     moneyDirectory() { return this.remembered("money:directory", (database) => readLibrary(database, ["money", "budget", "journey", "category", "place"], ["in", "at", "for"])); }
+    /** Everyday reads intents, sums and their kept moments from one indexed snapshot. */
+    everydayDirectory() { return this.remembered("everyday:directory", (database) => readLibrary(database, ["intent", "money", "moment", "category", "place"], ["from", "in", "at", "for"])); }
     /** Synchronous planning under the same lock and transaction as the graph and remaining features. */
     editFeatures(decide: (snapshot: GraphSnapshot, rows: Readonly<Record<string, readonly unknown[]>>) => { readonly action?: unknown; readonly observation?: ReadingEvidence; readonly observationLease?: import("./observations").ObservationLease; readonly undo?: UUID; readonly undos?: readonly UUID[]; readonly writes: readonly AtomicWrite[] }): Promise<ActionResult> {
         let writes: readonly AtomicWrite[] = [], observation: ReadingEvidence | undefined;

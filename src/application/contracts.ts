@@ -98,6 +98,7 @@ export type ResolvedRoute =
   | { readonly name: "journeys"; readonly hash: string }
   | { readonly name: "things"; readonly hash: string }
   | { readonly name: "settings"; readonly hash: string }
+  | { readonly name: "everyday"; readonly hash: string }
   | { readonly name: "inbox"; readonly hash: string }
   | { readonly name: "people"; readonly hash: string }
   | { readonly name: "documents"; readonly hash: string }

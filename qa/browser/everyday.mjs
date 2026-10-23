@@ -1,0 +1,94 @@
+import assert from "node:assert/strict";
+import { before, after, afterEach, test } from "node:test";
+import { browserFor } from "../support/browser.mjs";
+import { nestedJourneys, day } from "../support/seed.mjs";
+const pages = browserFor({ before, after, afterEach });
+const closed = (page) => page.waitFor('!document.querySelector("dialog.sheet[open]:not(.is-closing)")', "The sheet closes after saving.");
+const live = async (page, kind) => (await page.rawStored()).records.filter((row) => !row.deleted && row.kind === kind);
+
+test("Everyday plans become rhythms, keep moments, cancel visibly, and control their Home card", async () => {
+    const page = await pages.open();
+    await page.go("#/everyday", "everyday");
+    await page.submitForm(".everyday__add", { title: "Read a little" });
+    await page.until(async () => (await live(page, "intent")).length === 1, "The plan is kept.");
+    let [row] = await live(page, "intent"); assert.equal(row.owner, undefined); assert.equal(row.inbox, false);
+    await page.go("#/", "home"); assert.equal(await page.count('a[href="#/everyday"]'), 1);
+    await page.go("#/everyday", "everyday"); await page.click('[data-act=intent]'); await page.sheetOpen();
+    assert.equal(await page.evaluate('document.querySelector("[name=end-time]").closest("details").open'), false);
+    assert.equal(await page.count('[name=journey-only]'), 0);
+    await page.submitForm(`${page.sheet} form`, { repeat: "quota-week", date: day(0), target: "2", zone: "Asia/Kolkata" }); await closed(page);
+    await page.click('[data-act=keep]');
+    await page.waitFor('document.querySelector(".everyday").textContent.includes("1 of 2")', "One keeping appears.");
+    await page.click('[data-act=keep]');
+    await page.waitFor('document.querySelector(".everyday").textContent.includes("2 of 2")', "The target is kept.");
+    assert.equal((await live(page, "moment")).length, 2);
+    await page.click('[data-act=intent]'); await page.sheetOpen(); await page.click(`${page.sheet} [data-act=state]`); await closed(page);
+    await page.evaluate('document.querySelector("[data-key=everyday-history]").open = true');
+    assert.equal(await page.evaluate('getComputedStyle(document.querySelector(".moment__title")).textDecorationLine'), "line-through");
+    assert.match(await page.text(".everyday"), /Cancelled/);
+    await page.go("#/", "home"); assert.equal(await page.count('a[href="#/everyday"]'), 0);
+    await page.go("#/settings", "settings"); await page.click('a[href="#/everyday"]');
+    await page.waitFor('document.querySelector("[data-screen=everyday]")', "Settings always offers Everyday.");
+    await page.evaluate('document.querySelector("[data-key=everyday-history]").open = true');
+    await page.click('[data-act=intent]'); await page.sheetOpen(); await page.click(`${page.sheet} [data-act=state]`); await closed(page);
+    await page.reload(); assert.match(await page.text(".everyday"), /2 of 2/);
+    await page.fits("Everyday on a phone");
+});
+
+test("Everyday money pays one unknown sum, keeps exact incoming amounts and details, and supports deletion undo", async () => {
+    const page = await pages.open(); await page.go("#/everyday", "everyday");
+    await page.click('[data-act=money]'); await page.sheetOpen();
+    await page.click(`${page.sheet} [data-act=state][data-state=planned]`);
+    await page.submitForm(`${page.sheet} form`, { title: "Deposit refund", due: day(0) }); await closed(page);
+    const [initial] = await live(page, "money"); assert.equal(initial.owner, undefined);
+    assert.match(await page.text(".everyday"), /Amount unknown/);
+    await page.click(`[data-act=money][data-id="${initial.id}"]`); await page.sheetOpen();
+    assert.equal(await page.evaluate('document.querySelector("[name=method]").closest("details").open'), false);
+    await page.click(`${page.sheet} [data-act=state][data-state=done]`);
+    await page.submitForm(`${page.sheet} form`, { amount: "1.234", currency: "KWD", direction: "in", method: "Bank transfer" }); await closed(page);
+    const [paid] = await live(page, "money");
+    assert.equal(paid.id, initial.id); assert.deepEqual(paid.data.value.amount, { minor: 1234, currency: "KWD" }); assert.equal(paid.data.value.direction, "in"); assert.equal(paid.data.due, undefined);
+    assert.equal((await page.text(".everyday")).includes("Bank transfer"), false);
+    await page.reload(); await page.click(`[data-act=money][data-id="${initial.id}"]`); await page.sheetOpen();
+    assert.equal(await page.evaluate('document.querySelector("[name=method]").value'), "Bank transfer");
+    await page.click(`${page.sheet} [data-act=delete]`); await page.waitFor('document.querySelectorAll("dialog.sheet[open]:not(.is-closing)").length === 2', "Delete asks for confirmation.");
+    await page.click(`${page.sheet} [data-act=yes]`);
+    await page.until(async () => (await live(page, "money")).length === 0, "Deleted.");
+    await page.waitFor('document.querySelector(".toast")?.textContent.includes("Money deleted")', "Deletion offers its own undo.");
+    await page.click(".toast button"); await page.until(async () => (await live(page, "money")).length === 1, "Undo restores the sum.");
+    await page.fits("Everyday foreign money on a phone");
+});
+
+test("side trips follow the six parts, Home pictures stay still and reveal their accessible names on hold", async () => {
+    const page = await pages.open(), { data, parent, child } = await nestedJourneys();
+    await page.seed(data, `#/trip/${parent.id}`, "trip");
+    assert.equal(await page.evaluate('document.querySelector(".chapter-flow").lastElementChild.id'), "chapter-side-trips");
+    assert.equal(await page.count(".chapter-flow > .chapter"), 7);
+    assert.equal(await page.count("#chapter-side-trips .side-trip__picture"), 1);
+    await page.click('[data-act=chapter][data-chapter=side-trips]');
+    await page.click(`#chapter-side-trips a[href="#/trip/${child.id}"]`);
+    await page.waitFor(`location.hash === "#/trip/${child.id}"`, "A strip opens the side trip.");
+    await page.go("#/", "home");
+    await page.waitFor('document.querySelector(".side-trip-thumb")', "Home offers side-trip pictures.");
+    assert.equal(await page.evaluate('document.querySelector(".side-trip-thumb").getAttribute("aria-label").length > 0'), true);
+    assert.equal(await page.evaluate('getComputedStyle(document.querySelector(".side-trip__name")).display'), "none");
+    assert.equal(await page.evaluate('[...document.querySelectorAll(".side-trip__picture")].flatMap((node) => node.getAnimations({ subtree: true })).length'), 0);
+    assert.equal(await page.count(".side-trip__picture [data-hero]"), 0);
+    assert.equal(await page.evaluate('getComputedStyle(document.querySelector(".side-trip__picture .hero__layer--land")).display'), "block", "The still picture actually draws its land.");
+    await page.evaluate('document.querySelector(".side-trip-thumb").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "touch" }))');
+    await page.waitFor('document.querySelector(".side-trip-thumb").classList.contains("is-named")', "A hold reveals the name.");
+    await page.evaluate('document.querySelector(".side-trip-thumb").dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerType: "touch" }))');
+    await page.fits("Side trips on Home");
+});
+
+test("Inbox shortcut persists and opens Inbox even while a journey is in focus", async () => {
+    const page = await pages.open(), { data, parent } = await nestedJourneys();
+    await page.seed(data, "#/settings", "settings");
+    await page.click('[data-act=shortcut][data-choice=inbox]');
+    await page.waitFor('document.querySelector("[data-act=shortcut][data-choice=inbox]").getAttribute("aria-checked") === "true"', "Inbox is selected.");
+    await page.go(`#/trip/${parent.id}`, "trip");
+    await page.waitFor('document.querySelector("[data-bag]").getAttribute("href") === "#/inbox"', "It remains global.");
+    assert.equal(await page.evaluate('document.querySelector("[data-bag]").getAttribute("aria-label")'), "Inbox");
+    await page.click("[data-bag]"); await page.waitFor('document.querySelector("[data-screen=inbox]")', "The shortcut opens Inbox.");
+    await page.reload(); assert.equal(await page.evaluate('document.querySelector("[data-bag]").getAttribute("href")'), "#/inbox");
+});

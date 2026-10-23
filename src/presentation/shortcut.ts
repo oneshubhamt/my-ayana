@@ -7,7 +7,7 @@ import type { IconName } from "./icons";
  * Each opens the journey in focus at the moment that fits, shows a truthful mark without
  * opening anything, and keeps a door to its view across journeys.
  */
-export type ShortcutChoice = "things" | "people" | "journal";
+export type ShortcutChoice = "things" | "people" | "journal" | "inbox";
 
 export const SHORTCUTS: ReadonlyArray<{
     readonly choice: ShortcutChoice;
@@ -17,6 +17,7 @@ export const SHORTCUTS: ReadonlyArray<{
 }> = [
     { choice: "things", label: "Things", icon: "bag", hint: "Pack, tick, leave nothing behind" },
     { choice: "people", label: "People & places", icon: "pin", hint: "Who you'll meet and who you met" },
+    { choice: "inbox", label: "Inbox", icon: "inbox", hint: "Words waiting to find their place" },
     { choice: "journal", label: "Journal & rhythm", icon: "note", hint: "Today's words and habits" },
 ];
 

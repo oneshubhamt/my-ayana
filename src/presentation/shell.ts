@@ -1,3 +1,4 @@
+import { EverydayScreen } from "./screens/everyday";
 import { initializePreferences, PREFERENCES_EVENT } from "./preferences";
 import { Routes, type ResolvedRoute } from "../application";
 import { startHeroes } from "./hero/live";
@@ -282,8 +283,8 @@ export class AppShell {
         }
         const href = this.shortcutHref(choice, target);
         if (this.bag.getAttribute("href") !== href) this.bag.setAttribute("href", href);
-        const across: Record<ShortcutChoice, string> = { things: "Your things", people: "Everyone you've met", journal: "Journeys" };
-        const opens = target ?? (choice === "journal" ? this.recent ?? undefined : undefined);
+        const across: Record<ShortcutChoice, string> = { things: "Your things", people: "Everyone you've met", journal: "Journeys", inbox: "Inbox" };
+        const opens = choice === "inbox" ? undefined : target ?? (choice === "journal" ? this.recent ?? undefined : undefined);
         this.bag.setAttribute("aria-label", opens ? `${meta.label} for ${opens.name}` : across[choice]);
         const marks = target ? this.marks.get(target.id) : undefined;
         const progress = choice === "things" ? marks?.things : choice === "journal" ? marks?.habits : undefined;
@@ -298,6 +299,7 @@ export class AppShell {
     }
 
     private shortcutHref(choice: ShortcutChoice, target: CaptureTarget | undefined): string {
+        if (choice === "inbox") return Routes.inbox;
         if (choice === "things") return target ? Routes.tripSection(target.id, "things") : Routes.things;
         if (choice === "people") return target ? Routes.tripSection(target.id, "people") : Routes.people;
         const trip = target ?? this.recent ?? undefined;
@@ -342,6 +344,7 @@ export class AppShell {
             case "journeys": return new JourneysScreen(this.context);
             case "things": return new ThingsScreen(this.context);
             case "settings": return new SettingsScreen(this.context);
+            case "everyday": return new EverydayScreen(this.context);
             case "inbox": return new InboxScreen(this.context);
             case "trip": return new TripScreen(this.context, route.tripId);
             case "trip-section":

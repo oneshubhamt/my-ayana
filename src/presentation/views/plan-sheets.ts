@@ -134,7 +134,7 @@ export async function openEventSheet(context: ScreenContext, trip: Trip, id: Iti
         </div>
         <div class="field-row plan-form__span">
             <label class="toggle"><input type="checkbox" name="allDay" ${event.allDay ? "checked" : ""}><span>All day</span></label>
-            <label class="field"><span class="field__label">Last day, if longer</span><input type="date" name="until" value="${event.endDate ?? ""}" min="${when.date}"></label>
+            <details class="fold" ${event.endDate ? "open" : ""}><summary>Until…</summary><label class="field"><span class="field__label">Last day, if longer</span><input type="date" name="until" value="${event.endDate ?? ""}" min="${when.date}"></label></details>
         </div>
         <label class="field"><span class="field__label">Where</span><input name="location" maxlength="180" placeholder="Optional" value="${event.location ?? ""}"></label>
         <fieldset class="choices choices--scroll plan-form__remind">
