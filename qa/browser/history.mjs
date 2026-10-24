@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import { before, after, afterEach, test } from 'node:test';
+import { browserFor } from '../support/browser.mjs';
+import { runtime } from '../support/app.mjs';
+const {Graph:G}=runtime,pages=browserFor({before,after,afterEach});
+test('Settings compacts older history, retains the live record, and remains tidy after reload',async()=>{
+ const page=await pages.open(),device=G.uuid7(),id=G.uuid7(),wall=Date.parse('2024-01-01');
+ const context={id:G.uuid7(),stamp:{wall,counter:0,device},actor:{source:'user',device},at:{milliseconds:wall,zone:'UTC'}};
+ const graph=G.planGraphAction(G.graphSnapshot({records:[],links:[],settings:[],events:[]}),{expect:[{id,revision:null}],put:[{id,kind:'person',data:{name:'Older friend',aliases:[],contacts:[]},inbox:false}]},context).snapshot;
+ await page.seed({...graph,settings:[{key:'@installation',device,generation:1,clock:context.stamp}]},'#/settings','settings');
+ await page.evaluate('document.querySelector("[data-key=older-history]").open=true');
+ assert.match(await page.text('[data-key=older-history]'),/kept for a year/);
+ await page.click('[data-act=compact-history]');
+ await page.until(async()=> (await page.rawStored()).events.some(row=>row.type==='history'),'Older changes become a summary.');
+ let stored=await page.rawStored();assert.equal(stored.events.filter(row=>!row.type).length,0);assert.equal(stored.records.find(row=>row.id===id).data.name,'Older friend');
+ await page.reload();await page.evaluate('document.querySelector("[data-key=older-history]").open=true');
+ await page.click('[data-act=compact-history]');await page.waitFor('document.querySelector(".toast")?.textContent.includes("Older history is tidy")','A second cleanup is a no-op.');
+ stored=await page.rawStored();assert.equal(stored.events.filter(row=>row.type==='history').length,1);
+ await page.fits('History cleanup on a phone');
+});

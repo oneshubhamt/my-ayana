@@ -29,6 +29,7 @@ export function retainedFiles(snapshot: GraphSnapshot): readonly RecordOf<"file"
         files.set(row.id, row);
     };
     for (const event of snapshot.events) if (isChange(event)) for (const delta of event.records) { add(delta.before); add(delta.after); }
+    for (const event of snapshot.events) if ("type" in event && event.type === "history") for (const row of event.records) { add(row.first); add(row.latest); }
     snapshot.records.forEach(add);
     return [...files.values()].sort((a, b) => a.id.localeCompare(b.id));
 }

@@ -250,9 +250,13 @@ export function cascade(cards: readonly Element[]): void {
 
 /** Runs a DOM update inside a view transition when the browser supports it. */
 export function transition(update: () => Promise<void> | void): Promise<void> {
-    const start = (document as Document & { startViewTransition?: (callback: () => Promise<void> | void) => { finished: Promise<void> } }).startViewTransition;
+    const start = (document as Document & { startViewTransition?: (callback: () => Promise<void> | void) => { ready: Promise<void>; finished: Promise<void> } }).startViewTransition;
     if (!start || reducedMotion()) return Promise.resolve(update());
-    return start.call(document, update).finished.catch(() => undefined);
+    const animation = start.call(document, update);
+    // Starting a newer navigation can skip this animation while still applying its update.
+    // `ready` rejects independently of `finished`, so both promises need a handler.
+    void animation.ready.catch(() => undefined);
+    return animation.finished.catch(() => undefined);
 }
 
 export function closestAction(event: Event, attribute = "data-act"): HTMLElement | null {

@@ -42,6 +42,8 @@ function compareKeys(a, b) {
 }
 
 const validKey = (key) => {
+  // Sparse indexes normally omit these values; do not allocate an exception per miss.
+  if (key === undefined || key === null) return false;
   try { compareKeys(key, key); return true; }
   catch { return false; }
 };

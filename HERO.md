@@ -2,6 +2,8 @@
 
 The design of the card that opens a journey, and why it is the way it is. It was agreed in conversation, round by round, and is being built in stages (§18). As each part lands, this page is updated to describe the app as it is.
 
+**DATA phase 12:** journey screens read one coherent indexed graph directory. History cleanup preserves current trail facts and every note-writing session, so last-position skies and memory stars retain their source data. Side-trip pictures and Everyday surfaces landed in phase 11. The world atlas and other unbuilt hero stages below remain separate work.
+
 **This page is the final spec** (settled in round 17, §17). §1–§16 describe the hero to build. §17 keeps the conversation round by round: every detail agreed, and every proposal changed or dropped. §18 is the order of work, and §19 the checklist to verify the build against. Nobody should need the conversation to build it.
 
 **The prototype is the reference** ([`prototypes/hero.html`](prototypes/hero.html), with screenshots at fixed instants in [`prototypes/reference/`](prototypes/reference/)). Where this page and the prototype agree, the prototype's code is what the app follows. Where a later round changed something the prototype doesn't show (round 14 onward: the Home card, dense cities, access, readable words everywhere, rain and snow by season, the world file), this page wins.

@@ -1,3 +1,7 @@
+import { deepFreeze } from "./immutable";
+import { compactHistory as planHistory } from "../domain/graph/history";
+import { withRecoveryLock } from "./recovery-lock";
+import { checkedState, planIncrementalAction, type IncrementalResult } from "../domain/graph/incremental";
 import { observationEvent, readingEvidence, type ReadingEvidence } from "../domain/graph/observations";
 import { retainedFiles, fileContent } from "../domain/graph/files";
 import { verifiedPublication, type VerifiedFile } from "./files";
@@ -12,8 +16,8 @@ import { STORAGE } from "../domain/storage";
 import { ContractError, integer, member, object } from "../domain/graph/codec";
 import { advanceRevision, changeStamp, compareStamps, tickClock, type ChangeStamp } from "../domain/graph/clocks";
 import { deviceId, recordId, uuid7, type UUID } from "../domain/graph/identity";
-import { changeEvent, graphSetting, graphSnapshot, isLive, SETTING_KEYS, type CheckedGraphSnapshot, type GraphSnapshot, type SettingKey } from "../domain/graph/persistence";
-import { detachGraphAction, planGraphDraft, planGraphBatch, planCheckedGraphAction, planGraphUndo, type ActionContext, type ActionResult } from "../domain/graph/actions";
+import { changeEvent, graphSetting, graphSnapshot, isLive, isObservation, SETTING_KEYS, type CheckedGraphSnapshot, type GraphSnapshot, type SettingKey } from "../domain/graph/persistence";
+import { detachGraphAction, planGraphDraft, planGraphBatch, planGraphUndo, type ActionContext, type ActionResult } from "../domain/graph/actions";
 import { DEFAULT_SETTINGS, type PortableSettings } from "../domain/graph/settings";
 import { dependency } from "../domain/graph/changes";
 import type { Kind, Role } from "../domain/graph/schema";
@@ -76,9 +80,11 @@ export function latestStamp(snapshot: GraphSnapshot): ChangeStamp | undefined {
 }
 
 export class GraphRepository {
+    private stateCache: { generation: number; device: UUID; snapshot: GraphSnapshot } | undefined;
     private readonly reads = new Map<string, { promise: Promise<unknown>; dependencies?: ReadonlySet<string> }>();
     constructor(private readonly database: AppDatabase) {
         database.onChange((stores, changed) => {
+            if (stores === "all") this.stateCache = undefined;
             if (stores !== "all" && !stores.some((store) => GRAPH_STORE_NAMES.includes(store as typeof GRAPH_STORE_NAMES[number]))) return;
             for (const [key, entry] of this.reads) {
                 // A pending read has not discovered its full dependency closure yet.
@@ -128,19 +134,25 @@ export class GraphRepository {
                 const local = installationFromRows(rows), lease = decision.observationLease;
                 if (local?.device !== lease.device || (local.erasure ?? 0) !== lease.erasure || JSON.stringify(snapshot.settings.find((row) => row.key === "learning")?.revision) !== JSON.stringify(lease.consent)) observation = undefined;
             }
-            return decision.undos ? planGraphBatch(snapshot, decision.undos, decision.action, context) : decision.undo ? planGraphUndo(snapshot, decision.undo, context) : planCheckedGraphAction(snapshot, decision.action ?? {}, context);
+            return decision.undos ? planGraphBatch(snapshot, decision.undos, decision.action, context) : decision.undo ? planGraphUndo(snapshot, decision.undo, context) : planIncrementalAction(snapshot, decision.action ?? {}, context);
         }, () => writes, () => observation);
     }
-    async commitDraft(base: GraphSnapshot, draft: GraphSnapshot, reader: { engine: string; version: string }, prepared?: { evidence: ReadingEvidence; lease: import("./observations").ObservationLease }): Promise<ActionResult> {
+    async commitDraft(base: GraphSnapshot, draft: GraphSnapshot, reader: { engine: string; version: string }, prepared?: { evidence: ReadingEvidence; lease: import("./observations").ObservationLease }, reads?: import("../domain/graph/read-set").GraphReadSet): Promise<ActionResult> {
         let evidence: ReadingEvidence | undefined;
         return this.write((snapshot, context, rows) => {
             const local = installationFromRows(rows), consent = snapshot.settings.find((row) => row.key === "learning");
             if (prepared && local?.device === prepared.lease.device && (local.erasure ?? 0) === prepared.lease.erasure && consent?.value === "on" && JSON.stringify(consent.revision) === JSON.stringify(prepared.lease.consent)) evidence = prepared.evidence;
-            return planGraphDraft(snapshot, base, draft, { ...context, actor: { source: "reader", device: context.actor.device, ...reader } });
+            return planGraphDraft(snapshot, base, draft, { ...context, actor: { source: "reader", device: context.actor.device, ...reader } }, reads);
         }, () => [], () => evidence);
     }
     /** Graph-only coherent snapshots; the feature cutover consumes these in later phases. */
     journey(id: UUID) { return this.remembered(`journey:${id}`, (database) => readJourney(database, id)); }
+    journeyDirectory(id: UUID) {
+        return this.remembered(`journey-directory:${id}`, async (database) => {
+            const result = await readJourney(database, id, ["thing", "group", "person", "place", "document", "category"]);
+            return { value: deepFreeze({ views: projectLibrary(result.value), defaultCurrency: result.value.defaultCurrency! }), dependencies: result.dependencies };
+        });
+    }
     byKind(kind: Kind) { return this.remembered(`kind:${kind}`, (database) => readRecords(database, { kind })); }
     owned(owner: UUID, kind?: Kind) { return this.remembered(`owned:${owner}:${kind ?? "*"}`, (database) => readRecords(database, { owner, ...(kind ? { kind } : {}) })); }
     related(id: UUID, role?: Role) { return this.remembered(`related:${id}:${role ?? "*"}`, (database) => readRelated(database, id, role)); }
@@ -193,7 +205,7 @@ export class GraphRepository {
         return count;
     }
     async setSetting(key: SettingKey, value: string): Promise<void> {
-        await this.write((snapshot, context) => planCheckedGraphAction(snapshot, { settings: [{ key, value, expected: snapshot.settings.find((item) => item.key === key)?.revision ?? null }] }, context));
+        await this.write((snapshot, context) => planIncrementalAction(snapshot, { settings: [{ key, value, expected: snapshot.settings.find((item) => item.key === key)?.revision ?? null }] }, context));
     }
     async commit(action: unknown, file?: VerifiedFile): Promise<ActionResult> {
         // Detach before the lock wait so callers cannot mutate an in-flight command.
@@ -204,23 +216,68 @@ export class GraphRepository {
             if (draft["kind"] === "moment") await checkMomentIdentity({ id: draft["id"], data: draft["data"] });
             if (draft["kind"] === "trail") await checkTrailIdentity({ id: recordId(draft["id"]), owner: recordId(draft["owner"]), data: draft["data"] });
         }
-        return this.write((snapshot, context) => planCheckedGraphAction(snapshot, detached, context), undefined, undefined, file);
+        return this.write((snapshot, context) => planIncrementalAction(snapshot, detached, context), undefined, undefined, file);
     }
     undo(eventId: UUID): Promise<ActionResult> {
         let observation: ReadingEvidence | undefined;
         return this.write((snapshot, context) => {
-            const original = snapshot.events.find((event) => "type" in event && event.evidence.context && typeof event.evidence.context === "object" && "changeEvent" in event.evidence.context && event.evidence.context.changeEvent === eventId);
-            if (original && "type" in original) observation = { ...original.evidence, action: "undo", sampling: "explicit-feedback-v1", observation: original.id, observedAt: context.at };
+            const original = snapshot.events.find((event) => isObservation(event) && event.evidence.context && typeof event.evidence.context === "object" && "changeEvent" in event.evidence.context && event.evidence.context.changeEvent === eventId);
+            if (original && isObservation(original)) observation = { ...original.evidence, action: "undo", sampling: "explicit-feedback-v1", observation: original.id, observedAt: context.at };
             return planGraphUndo(snapshot, eventId, context);
         }, () => [], () => observation);
     }
-    private async write(plan: (snapshot: CheckedGraphSnapshot, context: ActionContext, rows: Readonly<Record<string, readonly unknown[]>>) => ActionResult, features: () => readonly AtomicWrite[] = () => [], observed: () => ReadingEvidence | undefined = () => undefined, file?: VerifiedFile): Promise<ActionResult> {
+    /** Recovery lifetime precedes the write lock, as for file publication and sweeping. */
+    compactHistory(now = Date.now()): Promise<{ removed: number }> {
+        return withRecoveryLock(() => withGraphLock(async () => {
+            const result = await snapshotTransaction(await this.database.open(), GRAPH_STORE_NAMES, "readwrite", (rows, transaction) => {
+                const before = snapshotFromRows(rows), local = installationFromRows(rows);
+                if (!local) return { removed: 0 };
+                const stamp = tickClock(local.device, now, local.clock, latestStamp(before));
+                const compacted = planHistory(before, now, uuid7(), stamp);
+                if (!compacted.summary) return { removed: 0 };
+                for (const id of compacted.removed) transaction.objectStore(GRAPH_STORES.events).delete(id);
+                transaction.objectStore(GRAPH_STORES.events).add(compacted.summary);
+                transaction.objectStore(GRAPH_STORES.settings).put(installation({ ...local, clock: stamp, generation: local.generation + 1 }));
+                return { removed: compacted.removed.length };
+            });
+            if (result.removed) this.database.graphCommitted();
+            return result;
+        }));
+    }
+    private writeState(database: IDBDatabase, decide: (rows: Readonly<Record<string, readonly unknown[]>>, transaction: IDBTransaction, before: CheckedGraphSnapshot) => IncrementalResult): Promise<IncrementalResult> {
+        return new Promise((resolve, reject) => {
+            const transaction = database.transaction([...GRAPH_STORE_NAMES, ...USER_STORES], "readwrite"), rows: Record<string, readonly unknown[]> = {};
+            let result: IncrementalResult, failure: unknown, nextCache: typeof this.stateCache;
+            const abort = (error: unknown) => { failure = error; try { transaction.abort(); } catch { reject(error); } };
+            transaction.onabort = () => reject(failure ?? transaction.error ?? new Error("The graph write was aborted."));
+            transaction.oncomplete = () => { this.stateCache = nextCache; resolve(result); };
+            const run = (before: GraphSnapshot) => {
+                try {
+                    result = decide(rows, transaction, checkedState(before));
+                    // Read our installation write in the same transaction, after all writes.
+                    const request = transaction.objectStore(GRAPH_STORES.settings).get(STORAGE.installation);
+                    request.onsuccess = () => { try { if (request.result) { const local = installation(request.result); nextCache = { generation: local.generation, device: local.device, snapshot: result.snapshot }; } } catch (error) { abort(error); } };
+                } catch (error) { abort(error); }
+            };
+            const settings = transaction.objectStore(GRAPH_STORES.settings).getAll();
+            settings.onsuccess = () => {
+                try {
+                    rows[GRAPH_STORES.settings] = settings.result;
+                    const local = installationFromRows(rows), cache = this.stateCache;
+                    if (cache && local?.generation === cache.generation && local.device === cache.device) { run(cache.snapshot); return; }
+                    const names = [...GRAPH_STORE_NAMES.filter((name) => name !== GRAPH_STORES.settings), ...USER_STORES]; let remaining = names.length;
+                    for (const name of names) { const request = transaction.objectStore(name).getAll(); request.onsuccess = () => { rows[name] = request.result; if (--remaining === 0) { try { run(snapshotFromRows(rows)); } catch (error) { abort(error); } } }; }
+                } catch (error) { abort(error); }
+            };
+        });
+    }
+    private async write(plan: (snapshot: CheckedGraphSnapshot, context: ActionContext, rows: Readonly<Record<string, readonly unknown[]>>) => IncrementalResult, features: () => readonly AtomicWrite[] = () => [], observed: () => ReadingEvidence | undefined = () => undefined, file?: VerifiedFile): Promise<ActionResult> {
         const id = uuid7(), freshDevice = uuid7();
         let observationChanged = false;
         return withGraphLock(async () => {
             const database = await this.database.open();
-            const result = await snapshotTransaction(database, [...GRAPH_STORE_NAMES, ...USER_STORES], "readwrite", (rows, transaction) => {
-                const before = snapshotFromRows(rows), local = installationFromRows(rows) ?? installation({ key: STORAGE.installation, device: freshDevice, generation: 0 });
+            const result = await this.writeState(database, (rows, transaction, before) => {
+                const local = installationFromRows(rows) ?? installation({ key: STORAGE.installation, device: freshDevice, generation: 0 });
                 const now = Date.now(), stamp = tickClock(local.device, now, local.clock, latestStamp(before));
                 const context: ActionContext = { id, stamp, at: recordedInstant({ milliseconds: now, zone: Intl.DateTimeFormat().resolvedOptions().timeZone }), actor: { source: "user", device: local.device } };
                 let next = plan(before, context, rows);
@@ -233,7 +290,7 @@ export class GraphRepository {
                     }
                 }
                 const writes = features();
-                validateLibraryReferences(featureResult(rows, writes), next.snapshot, before);
+                validateLibraryReferences(featureResult(rows, writes), next.validation ?? next.snapshot, before);
                 for (const write of writes) {
                     const store = transaction.objectStore(write.storeName);
                     if (write.kind === "put") store.put(write.record); else store.delete(write.key);
@@ -258,7 +315,10 @@ export class GraphRepository {
                 const trails = new Set<string>(before.records.filter((row) => isLive(row) && row.kind === "trail").map((row) => row.id));
                 change.records.forEach((delta) => { if (isLive(delta.after) && delta.after.kind === "trail") trails.add(delta.after.id); });
                 const links = change.links.filter((delta) => !trails.has(delta.after.from) && !trails.has(delta.after.to) && !(delta.before && (trails.has(delta.before.from) || trails.has(delta.before.to))));
-                if (records.length || links.length || change.settings.length) transaction.objectStore(GRAPH_STORES.events).add({ ...change, records, links });
+                const persisted = records.length || links.length || change.settings.length ? changeEvent({ ...change, records, links }) : undefined;
+                if (persisted) transaction.objectStore(GRAPH_STORES.events).add(persisted);
+                // The cached proof must describe exactly the committed journal, including trail erasure.
+                if (records.length !== change.records.length || links.length !== change.links.length) next = { ...next, snapshot: graphSnapshot({ ...next.snapshot, events: next.snapshot.events.filter((event) => event.id !== change.id).concat(persisted ? [persisted] : []) }) };
                 transaction.objectStore(GRAPH_STORES.settings).put(installation({ ...local, clock: stamp, generation: local.generation + 1 }));
                 return next;
             });

@@ -1,3 +1,4 @@
+import type { GraphReadSet } from "./read-set";
 import { isChange } from "./persistence";
 import { fileContent } from "./files";
 import { unpackTrail } from "./trail";
@@ -224,23 +225,30 @@ export function planGraphBatch(input: GraphSnapshot, undos: readonly UUID[], act
 /** Commit a privately planned command only against the exact facts it read, including query ranges.
  * Intermediate service events never become history. One stamp, revision advance and undo cover the line.
  */
-export function planGraphDraft(before: GraphSnapshot, base: GraphSnapshot, draft: GraphSnapshot, context: ActionContext): ActionResult {
-    for (const key of ["records", "links", "settings"] as const) if (!same(before[key], base[key])) throw new StaleGraphAction();
+export function planGraphDraft(before: GraphSnapshot, base: GraphSnapshot, draft: GraphSnapshot, context: ActionContext, reads?: GraphReadSet): ActionResult {
+    if (reads) reads.assert(before);
+    else for (const key of ["records", "links", "settings"] as const) if (!same(before[key], base[key])) throw new StaleGraphAction();
     const oldRecords = new Map(base.records.map((row) => [row.id, row]));
-    const records = draft.records.map((row) => {
+    const records = new Map(before.records.map((row) => [row.id, row]));
+    for (const row of draft.records) {
         const old = oldRecords.get(row.id);
-        if (same(old, row)) return row;
-        return recordState({ ...row, ...(!old && isLive(row) ? { provenance: context.actor } : {}), stamp: context.stamp, revision: advanceRevision(old?.revision ?? [], context.actor.device) });
-    });
+        if (same(old, row)) continue;
+        if (!same(before.records.find((current) => current.id === row.id), old)) throw new StaleGraphAction();
+        records.set(row.id, recordState({ ...row, ...(!old && isLive(row) ? { provenance: context.actor } : {}), stamp: context.stamp, revision: advanceRevision(old?.revision ?? [], context.actor.device) }));
+    }
     const oldLinks = new Map(base.links.map((row) => [row.key, row]));
-    const links = draft.links.map((row) => {
-        const old = oldLinks.get(row.key);
-        return same(old, row) ? row : storedLink({ ...row, provenance: context.actor, stamp: context.stamp, revision: advanceRevision(old?.revision ?? [], context.actor.device) });
-    });
+    const links = new Map(before.links.map((row) => [row.key, row]));
+    for (const row of draft.links) {
+        const old = oldLinks.get(row.key); if (same(old, row)) continue;
+        if (!same(before.links.find((current) => current.key === row.key), old)) throw new StaleGraphAction();
+        links.set(row.key, storedLink({ ...row, provenance: context.actor, stamp: context.stamp, revision: advanceRevision(old?.revision ?? [], context.actor.device) }));
+    }
     const oldSettings = new Map(base.settings.map((row) => [row.key, row]));
-    const settings = draft.settings.map((row) => {
-        const old = oldSettings.get(row.key);
-        return same(old, row) ? row : graphSetting({ ...row, stamp: context.stamp, revision: advanceRevision(old?.revision ?? [], context.actor.device) });
-    });
-    return finish(before, records, links, settings, context);
+    const settings = new Map(before.settings.map((row) => [row.key, row]));
+    for (const row of draft.settings) {
+        const old = oldSettings.get(row.key); if (same(old, row)) continue;
+        if (!same(before.settings.find((current) => current.key === row.key), old)) throw new StaleGraphAction();
+        settings.set(row.key, graphSetting({ ...row, stamp: context.stamp, revision: advanceRevision(old?.revision ?? [], context.actor.device) }));
+    }
+    return finish(before, [...records.values()], [...links.values()], [...settings.values()], context);
 }

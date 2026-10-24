@@ -1,3 +1,4 @@
+import { MaintenanceService } from "./application/services/maintenance";
 import { EverydayService } from "./application/services/everyday";
 import { FileService } from "./application/services/files";
 import { OpfsFileStorage, type FileStorage } from "./data/files";
@@ -101,23 +102,7 @@ export function composeServices(database = new AppDatabase(), drafting = false, 
   const appSettingsRepository = new AppSettingsRepository(database);
 
   const moneyRepository = new MoneyRepository(database);
-  const snapshotLoader = new TripSnapshotLoader({
-    workItems: workItemRepository,
-    items: itemRepository,
-    tripItems: tripItemRepository,
-    itinerary: itineraryRepository,
-    habits: habitRepository,
-    habitCheckIns: habitCheckInRepository,
-    journal: journalRepository,
-    encounters: encounterRepository,
-    people: personRepository,
-    placeVisits: placeVisitRepository,
-    places: placeRepository,
-    documents: documentRepository,
-    money: moneyRepository,
-    whereabouts: whereaboutsRepository,
-    appSettings: appSettingsRepository,
-  });
+  const snapshotLoader = new TripSnapshotLoader((id) => database.graph.journeyDirectory(id as unknown as import("./domain/graph/identity").UUID));
 
   const preparationService = new PreparationService(preparationRepository);
   const taskService = new TaskService(taskRepository, tripRepository);
@@ -209,7 +194,7 @@ export function composeServices(database = new AppDatabase(), drafting = false, 
   if (!drafting) {
     actService.reviewWith(async (act, tripId, now, targets) => {
       const base = await database.graph.snapshot();
-      const found = await composeServices(new CommandDraft(base), true, grouping).acts.candidates(act, tripId, now, targets);
+      const found = await composeServices(new CommandDraft(base, false), true, grouping).acts.candidates(act, tripId, now, targets);
       return found.map((candidate) => {
         const row = base.records.find((row) => row.id === candidate.id);
         const ids = new Set([candidate.id, tripId, ...(row && isLive(row) && row.kind === "carried" ? [row.data.thing] : [])]);
@@ -221,31 +206,33 @@ export function composeServices(database = new AppDatabase(), drafting = false, 
       const base = await database.graph.snapshot(), draft = new CommandDraft(base);
       const command = composeServices(draft, true, grouping);
       command.remember.observeWritingWith(() => rememberService.writingObservation());
-      const resolved = resolveCaptureNames(base, intent);
+      const resolved = resolveCaptureNames(draft.readSet.snapshot(base), intent);
       const outcome = await command.capture.save(resolved, tripId, original, now);
-      await finishCapture(draft, base, resolved);
-      const planned = await draft.graph.snapshot();
+      await finishCapture(draft, draft.readSet.snapshot(base), resolved);
+      const planned = draft.finish();
       const prepared = execution.prepared ? { ...execution.prepared, evidence: executionEvidence(execution.prepared.evidence, base, planned) } : undefined;
-      const result = await database.graph.commitDraft(base, planned, { engine: execution.engine ?? prepared?.evidence.engine ?? "capture", version: execution.version ?? READER_EVIDENCE_VERSION }, prepared);
+      const result = await database.graph.commitDraft(base, planned, { engine: execution.engine ?? prepared?.evidence.engine ?? "capture", version: execution.version ?? READER_EVIDENCE_VERSION }, prepared, draft.readSet);
       return { ...outcome, ...(result.event ? { undo: async () => { await database.graph.undo(result.event!.id); } } : {}) };
     });
     actService.executeWith(async (candidate, tripId, now, execution) => {
       candidate = detachGraphAction(candidate) as typeof candidate;
       const base = await database.graph.snapshot(), draft = new CommandDraft(base);
       const command = composeServices(draft, true, grouping);
-      for (const expected of candidate.revisions ?? []) if (JSON.stringify(base.records.find((row) => row.id === expected.id)?.revision) !== JSON.stringify(expected.revision)) throw new StaleGraphAction();
+      for (const expected of candidate.revisions ?? []) if (JSON.stringify(draft.readSet.snapshot(base).records.find((row) => row.id === expected.id)?.revision) !== JSON.stringify(expected.revision)) throw new StaleGraphAction();
       const outcome = await command.acts.apply(candidate, tripId, now);
-      const planned = await draft.graph.snapshot();
+      const planned = draft.finish();
       const prepared = execution.prepared ? { ...execution.prepared, evidence: executionEvidence(execution.prepared.evidence, base, planned) } : undefined;
-      const result = await database.graph.commitDraft(base, planned, { engine: execution.engine ?? prepared?.evidence.engine ?? "capture", version: execution.version ?? READER_EVIDENCE_VERSION }, prepared);
+      const result = await database.graph.commitDraft(base, planned, { engine: execution.engine ?? prepared?.evidence.engine ?? "capture", version: execution.version ?? READER_EVIDENCE_VERSION }, prepared, draft.readSet);
       return { label: outcome.label, undo: async () => { if (result.event) await database.graph.undo(result.event.id); } };
     });
   }
 
+  const fileService = new FileService(database, fileStorage, retainedSnapshots);
   return {
     database,
     identities: new IdentityService(database),
-    files: new FileService(database, fileStorage, retainedSnapshots),
+    files: fileService,
+    maintenance: new MaintenanceService(database.graph, fileService),
     intents: intentService,
     everyday: new EverydayService(database),
     journeys: journeyService,

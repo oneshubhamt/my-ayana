@@ -29,3 +29,7 @@ export * from "./observations";
 export * from "./merge";
 
 export * from "./files";
+
+export * from "./incremental";
+export * from "./history";
+export * from "./read-set";

@@ -1,4 +1,3 @@
-import type { MoneyRepository } from "../data/money";
 import type {
   CategoryBudget,
   Document,
@@ -22,22 +21,7 @@ import type {
   TripMoneySettings,
   TripWhereabouts,
 } from "../domain";
-import type {
-  AppSettingsRepository,
-  DocumentRepository,
-  EncounterRepository,
-  HabitCheckInRepository,
-  HabitRepository,
-  ItemRepository,
-  ItineraryRepository,
-  JournalRepository,
-  PersonRepository,
-  PlaceRepository,
-  PlaceVisitRepository,
-  TripItemRepository,
-  TripWhereaboutsRepository,
-  WorkItemRepository,
-} from "../data";
+
 
 export type TripSnapshotProfile = "itinerary" | "travel" | "journey";
 
@@ -74,23 +58,6 @@ export interface TripSnapshot {
 
 export type TripSnapshotField = Exclude<keyof TripSnapshot, "tripId">;
 
-export interface TripSnapshotRepositories {
-  money: Pick<MoneyRepository, "catalog">;
-  workItems: Pick<WorkItemRepository, "listForTrip">;
-  items: Pick<ItemRepository, "list">;
-  tripItems: Pick<TripItemRepository, "listForTrip">;
-  itinerary: Pick<ItineraryRepository, "listForTrip">;
-  habits: Pick<HabitRepository, "listForTrip">;
-  habitCheckIns: Pick<HabitCheckInRepository, "listForTrip">;
-  journal: Pick<JournalRepository, "listForTrip">;
-  encounters: Pick<EncounterRepository, "listForTrip">;
-  people: Pick<PersonRepository, "list">;
-  placeVisits: Pick<PlaceVisitRepository, "listForTrip">;
-  places: Pick<PlaceRepository, "list">;
-  documents: Pick<DocumentRepository, "list">;
-  whereabouts: Pick<TripWhereaboutsRepository, "get">;
-  appSettings: Pick<AppSettingsRepository, "getDefaultCurrency">;
-}
 
 /** Screens of the app. Trip pages are one scrolling journey; money and belongings live inside them. */
 export type ResolvedRoute =

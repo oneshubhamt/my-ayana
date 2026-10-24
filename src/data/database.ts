@@ -1,3 +1,4 @@
+import { deepFreeze } from "./immutable";
 import { checkMomentIdentity } from "../domain/graph/moments";
 import { GraphRepository } from "./graph-store";
 import { isLibraryCollection, libraryAction, type LibraryWrite } from "./library-model";
@@ -62,13 +63,6 @@ async function abortTransactionAndDrain(
 }
 
 /** Freezes a record read from storage, so shared cached copies can never be changed in place. */
-function deepFreeze<T>(value: T): T {
-  if (value && typeof value === "object" && !Object.isFrozen(value)) {
-    Object.freeze(value);
-    for (const inner of Object.values(value as Record<string, unknown>)) deepFreeze(inner);
-  }
-  return value;
-}
 
 const CACHE_CHANNEL = STORAGE.channel;
 

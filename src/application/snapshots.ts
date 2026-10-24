@@ -3,7 +3,6 @@ import type {
   TripSnapshot,
   TripSnapshotField,
   TripSnapshotProfile,
-  TripSnapshotRepositories,
 } from "./contracts";
 
 const TRIP_SNAPSHOT_PROFILES: Readonly<Record<TripSnapshotProfile, readonly TripSnapshotField[]>> = Object.freeze({
@@ -11,17 +10,21 @@ const TRIP_SNAPSHOT_PROFILES: Readonly<Record<TripSnapshotProfile, readonly Trip
     travel: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "journalEntries", "moneySettings", "whereabouts", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
     journey: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "journalEntries", "encounters", "placeVisits", "places", "moneySettings", "whereabouts", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
 });
-const TRIP_SNAPSHOT_SHARED_FIELDS = new Set<TripSnapshotField>(["items", "people", "places", "documents", "defaultCurrency"]);
 export class TripSnapshotLoader {
-    declare private readonly repositories: TripSnapshotRepositories;
-
-    constructor(repositories: TripSnapshotRepositories) {
-        this.repositories = repositories;
-    }
+    constructor(private readonly read: (id: Trip["id"]) => Promise<{ readonly views: import("../data/library-model").LibraryViews; readonly defaultCurrency: string }>) {}
     async load(tripId: Trip["id"], profile: TripSnapshotProfile): Promise<TripSnapshot> {
-        const fields = this.fields(profile);
-        const shared = await this.loadShared(fields);
-        return this.loadTrip(tripId, fields, shared);
+        const fields = this.fields(profile), { views, defaultCurrency } = await this.read(tripId);
+        const snapshot = this.empty(tripId);
+        for (const field of fields) {
+            if (field === "defaultCurrency") snapshot.defaultCurrency = defaultCurrency;
+            else if (field === "preparationTasks" || field === "tasks" || field === "goals") {
+                const kind = field === "preparationTasks" ? "preparation" : field === "tasks" ? "task" : "goal";
+                Object.assign(snapshot, { [field]: views.workItems.filter((row) => row.tripId === tripId && row.kind === kind).map(({ kind: _kind, ...row }) => row) });
+            } else if (field === "moneySettings") snapshot.moneySettings = views.tripMoneySettings.find((row) => row.tripId === tripId);
+            else if (field === "whereabouts") snapshot.whereabouts = views.tripWhereabouts.find((row) => row.tripId === tripId);
+            else Object.assign(snapshot, { [field]: views[field].filter((row) => ["items", "people", "places", "documents", "expenseCategories"].includes(field) || ("tripId" in row && row.tripId === tripId)) });
+        }
+        return snapshot;
     }
     fields(profile: TripSnapshotProfile): Set<TripSnapshotField> {
         const configured = TRIP_SNAPSHOT_PROFILES[profile];
@@ -54,52 +57,5 @@ export class TripSnapshotLoader {
             payables: [],
             defaultCurrency: "INR"
         };
-    }
-    async loadShared(fields: ReadonlySet<TripSnapshotField>): Promise<Partial<TripSnapshot>> {
-        const shared: Partial<TripSnapshot> = {};
-        const jobs: Promise<void>[] = [];
-        const load = <F extends TripSnapshotField>(field: F, job: () => Promise<TripSnapshot[F]>) => {
-            if (fields.has(field))
-                jobs.push(job().then((value) => { shared[field] = value; }));
-        };
-        load("items", () => this.repositories.items.list());
-        load("people", () => this.repositories.people.list());
-        load("places", () => this.repositories.places.list());
-        load("documents", () => this.repositories.documents.list());
-        load("defaultCurrency", () => this.repositories.appSettings.getDefaultCurrency());
-        await Promise.all(jobs);
-        return shared;
-    }
-    async loadTrip(tripId: Trip["id"], fields: ReadonlySet<TripSnapshotField>, shared: Partial<TripSnapshot>): Promise<TripSnapshot> {
-        const snapshot: TripSnapshot = { ...this.empty(tripId), ...shared };
-        const jobs: Promise<void>[] = [];
-        const load = <F extends TripSnapshotField>(field: F, job: () => Promise<TripSnapshot[F]>) => {
-            if (fields.has(field) && !TRIP_SNAPSHOT_SHARED_FIELDS.has(field))
-                jobs.push(job().then((value) => { snapshot[field] = value; }));
-        };
-        if (fields.has("preparationTasks") || fields.has("tasks") || fields.has("goals")) {
-            jobs.push(this.repositories.workItems.listForTrip(tripId).then((workItems) => {
-                for (const workItem of workItems) {
-                    const { kind, ...item } = workItem;
-                    if (kind === "preparation" && fields.has("preparationTasks")) snapshot.preparationTasks.push(item);
-                    else if (kind === "task" && fields.has("tasks")) snapshot.tasks.push(item);
-                    else if (kind === "goal" && fields.has("goals")) snapshot.goals.push(item);
-                }
-            }));
-        }
-        load("tripItems", () => this.repositories.tripItems.listForTrip(tripId));
-        load("itineraryEvents", () => this.repositories.itinerary.listForTrip(tripId));
-        load("habits", () => this.repositories.habits.listForTrip(tripId));
-        load("habitCheckIns", () => this.repositories.habitCheckIns.listForTrip(tripId));
-        load("journalEntries", () => this.repositories.journal.listForTrip(tripId));
-        load("encounters", () => this.repositories.encounters.listForTrip(tripId));
-        load("placeVisits", () => this.repositories.placeVisits.listForTrip(tripId));
-        load("whereabouts", () => this.repositories.whereabouts.get(tripId));
-        const moneyFields = ["moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables"] as const;
-        if (moneyFields.some((field) => fields.has(field))) jobs.push(this.repositories.money.catalog(tripId).then((money) => {
-            for (const field of moneyFields) if (fields.has(field)) Object.assign(snapshot, { [field]: money[field] });
-        }));
-        await Promise.all(jobs);
-        return snapshot;
     }
 }

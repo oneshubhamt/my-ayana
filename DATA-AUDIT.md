@@ -1,5 +1,7 @@
 # DATA and Ω alignment audit — 19 October 2026
 
+The table below records the original phase-7 baseline; the resolution sections track later changes through phase 12.
+
 Baseline: `efefa04` on `funny-shannon-2` (phases 0–7). This is a code-and-test audit, not a proof of the entire future programme.
 
 | Contract | Evidence in the implementation | Assessment / remaining work |
@@ -51,3 +53,16 @@ Validation is recorded in the phase-8 entry of [DATA-LOG.md](DATA-LOG.md). The a
 - Scheduled keeping retains nominal occurrence identity through moved dates and explicit zones. Quotas use the existing calendar periods and moment quantities. Unknown arrival signals remain unresolved; a journey's trail cannot make an unrelated Everyday plan due.
 - Money retains exact native balances and incoming/outgoing signs. Unknown planned amounts stay unknown. A change in default currency does not relabel an earlier actual home cost. Side-trip pictures and Home family selection do not aggregate child plans, belongings or money into their parent.
 - The Inbox shortcut is an additional portable setting value. The schema and backup framing remain unchanged. No Ω inference or synchronization guarantee is added. Phase 12 remains incremental validation, live read-profile consolidation, compaction, documentation and performance close-out; the Ω research/measurement obligations remain separate.
+
+
+## Phase 12 resolution
+
+The original baseline gaps above are now resolved through phase 12: memory/inbox cutover, reader provenance and observations, files/recovery, Everyday and the broader surfaces, component validation, coherent live journey reads and compaction. The four graph stores remain the user-data authority in schema 24; backup format 9 explicitly distinguishes changes, observations and retained history summaries.
+
+The incremental validator uses the reference action planner on a conservative connected component. Ownership, live relationships, intrinsic references and redirects close in both directions; global uniqueness and arithmetic cohorts join the component. A private runtime proof protects the unchanged complement and is reused by storage only after checking the persisted installation generation and device in the write transaction. Differential tests cover accepted/rejected edits, cycles, cascades, money overflow, budget scope, redirect chains and forged snapshots. Read-set tests cover concurrent unread values, changed reads, phantoms, optional-object presence and overlapping writes. These are tested invariants, not a formal proof or a constant-time complexity claim.
+
+History compaction keeps the last calendar year of complete changes and first/latest states for older changes. Tombstones and redirects survive; no causal deletion fact is garbage-collected. Recent Undo, observation consent/erasure, file identity and recovery-snapshot reachability remain separate contracts. The rollback, backup, browser and file tests check those boundaries. This local retention contract is not an associativity/commutativity/idempotence proof for a future synchronization engine; that engine must define its own causal admission and compaction protocol.
+
+Journey screens now consume a coherent indexed directory with shared libraries and currency in one transaction, and keep bounded dependency invalidation. The remaining programmes are Ω inference experiments and measurement, atlas/maps and further geotag surfaces, device synchronization, and closed-app notification support. No sheaf, tensor, geometric learner or calibrated silent-error guarantee is claimed by completing DATA.
+
+Close-out evidence: 704 unique unit/integration scenarios, 115 browser scenarios and seven performance checks have passing results; the complete coverage run measured 90.4% of functions. The phase-12 log records the initial browser failures and focused fixes. `qa/graph-benchmark.mjs` compares equal outcomes on 500 disconnected records with 10,000 changes (77.4 ms full / 2.37 ms component median on this Node run); its explicit small-component and warm-snapshot scope prevents treating that ratio as a general application or large-connected-graph throughput guarantee.

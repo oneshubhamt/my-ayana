@@ -36,6 +36,7 @@ export class AppShell {
     private target: CaptureTarget | undefined;
     private snapshotTimer = 0;
     private mounting = false;
+    private preferenceRevision = 0;
     /** Journeys opened from Home during this visit: their cards arrive one after another only the first time. */
     private readonly entered = new Set<string>();
     private bag!: HTMLAnchorElement;
@@ -89,7 +90,7 @@ export class AppShell {
         this.dock = root.querySelector<HTMLElement>(".dock-wrap")!;
         this.bag = root.querySelector<HTMLAnchorElement>("[data-bag]")!;
         window.addEventListener(SHORTCUT_EVENT, () => this.paintShortcut());
-        window.addEventListener(PREFERENCES_EVENT, () => { void this.screen?.refresh(); });
+        window.addEventListener(PREFERENCES_EVENT, () => { this.preferenceRevision++; void this.screen?.refresh(); });
         const dock = root.querySelector<HTMLElement>(".dock")!;
         attachSwitcher(this.bag, dock);
         offerSwitcherTip(dock, this.bag);
@@ -132,7 +133,7 @@ export class AppShell {
         this.deps.router.start((route) => { void this.show(route); });
         void this.deps.storage.check();
         window.setTimeout(() => this.whenIdle(() => this.deps.safety.capture()), 1500);
-        window.setTimeout(() => this.whenIdle(() => this.deps.files.sweep()), 30_000);
+        window.setTimeout(() => this.whenIdle(() => this.deps.maintenance.run()), 30_000);
         window.addEventListener("pagehide", () => { void this.deps.safety.capture().catch(() => undefined); });
     }
 
@@ -151,6 +152,7 @@ export class AppShell {
         // The next screen is built and filled first, while the current one stays live;
         // only then does the transition run, so it plays without waiting on anything.
         this.mounting = true;
+        const preferencesAtMount = this.preferenceRevision;
         let failure: unknown;
         try { await screen.mount(next); }
         catch (error) { failure = error; }
@@ -161,6 +163,9 @@ export class AppShell {
             this.stage.replaceChildren(next);
             // Current as soon as it is on stage, not when the animation ends.
             this.screen = screen;
+            // A committed preference may have refreshed the previous screen while this
+            // one was being prepared or waiting for its transition callback.
+            if (!failure && preferencesAtMount !== this.preferenceRevision) void screen.refresh();
             if (failure) morph(next, html`<div class="page"><div class="empty"><p class="empty__title">Something went wrong</p><p class="empty__body">${errorMessage(failure)}</p><a class="btn btn--soft" href="#/">Go home</a></div></div>`);
             // Arrive already in place, so nothing jumps once the transition ends.
             window.scrollTo({ top: 0 });

@@ -5,7 +5,7 @@ import type { Checkpoint, CheckpointRepository, ISOInstant } from "../../domain"
 import { Records } from "../foundation";
 import type { BackupService } from "./backup";
 import type { BackupRestoreResult } from "./models";
-import { isLive, isChange } from "../../domain/graph/persistence";
+import { isLive, isObservation } from "../../domain/graph/persistence";
 
 export interface CheckpointPayload {
     readonly unavailableFiles?: readonly string[];
@@ -84,7 +84,7 @@ export class SafetyNetService {
         const unavailableFiles = preserveDamagedState ? await this.backups.unavailableFiles(exported) : [];
         if (!preserveDamagedState) await this.backups.verifySnapshot(exported);
         // Automatic recovery never becomes a second archive of private reading evidence.
-        const envelope = { ...exported, graph: { ...exported.graph, events: exported.graph.events.filter(isChange) } };
+        const envelope = { ...exported, graph: { ...exported.graph, events: exported.graph.events.filter((event) => !isObservation(event)) } };
         const recordCount = countRecords(envelope);
         if (recordCount === 0)
             return "empty";
@@ -139,7 +139,7 @@ export class SafetyNetService {
         return this.exclusive(async () => {
             for (const checkpoint of await this.checkpoints.list()) {
                 const old = checkpoint.payload.envelope;
-                const envelope = { ...old, graph: { ...old.graph, events: old.graph.events.filter(isChange) } };
+                const envelope = { ...old, graph: { ...old.graph, events: old.graph.events.filter((event) => !isObservation(event)) } };
                 await this.checkpoints.save({ ...checkpoint, payload: { ...checkpoint.payload, envelope, fingerprint: fingerprint(JSON.stringify([envelope.data, envelope.graph])) } });
             }
             this.capturedAt = undefined;

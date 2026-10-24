@@ -1,10 +1,10 @@
 import type { Correction, CorrectionId, ISOInstant } from "../domain";
 import { MAX_OBSERVATIONS, type ObservationEvent } from "../domain/graph/observations";
-import { isChange, type GraphEvent } from "../domain/graph/persistence";
+import { isObservation, type GraphEvent } from "../domain/graph/persistence";
 const captureKinds = ["thing", "expense", "event", "task", "note", "rhythm", "person", "journey", "document"] as const;
 const kindOf = (value: unknown) => value && typeof value === "object" && "kind" in value && captureKinds.includes(value.kind as typeof captureKinds[number]) ? value.kind as typeof captureKinds[number] : undefined;
 export function projectCorrections(events: readonly GraphEvent[]): Correction[] {
-    return events.filter((event): event is ObservationEvent => !isChange(event)).flatMap((event) => {
+    return events.filter((event): event is ObservationEvent => isObservation(event)).flatMap((event) => {
         const kind = kindOf(event.evidence.selected), guessed = kindOf(event.evidence.previous);
         if (event.evidence.action !== "changed-kind" || !kind || !guessed || kind === guessed) return [];
         return [{ id: event.id as unknown as CorrectionId, text: event.evidence.utterance, kind, guessed, createdAt: new Date(event.evidence.observedAt.milliseconds).toISOString() as ISOInstant }];
@@ -13,7 +13,7 @@ export function projectCorrections(events: readonly GraphEvent[]): Correction[] 
 
 /** Retention is chronological and forgets feedback with its source; it is not a calibration sample. */
 export function retainObservations(events: readonly GraphEvent[]) {
-    const observations = events.filter((event): event is ObservationEvent => !isChange(event)).sort((a, b) => a.stamp.wall - b.stamp.wall || a.stamp.counter - b.stamp.counter || a.id.localeCompare(b.id));
+    const observations = events.filter((event): event is ObservationEvent => isObservation(event)).sort((a, b) => a.stamp.wall - b.stamp.wall || a.stamp.counter - b.stamp.counter || a.id.localeCompare(b.id));
     const removed = new Set(observations.slice(0, Math.max(0, observations.length - MAX_OBSERVATIONS)).map((row) => row.id));
     let grew = true;
     while (grew) { grew = false; for (const row of observations) if (row.evidence.observation && removed.has(row.evidence.observation) && !removed.has(row.id)) { removed.add(row.id); grew = true; } }

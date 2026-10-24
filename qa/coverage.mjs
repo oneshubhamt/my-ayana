@@ -19,7 +19,7 @@ const LAYERS = ["src/domain/", "src/data/", "src/application/"];
 
 const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "ayana-coverage-")), "lcov.info");
 const tests = fs.readdirSync("qa").filter((name) => name.endsWith(".test.mjs")).map((name) => path.join("qa", name));
-const run = spawnSync(process.execPath, ["--enable-source-maps", "--test", "--experimental-test-coverage", "--test-reporter=lcov", `--test-reporter-destination=${file}`, ...tests], { stdio: ["ignore", "ignore", "inherit"] });
+const run = spawnSync(process.execPath, ["--enable-source-maps", "--test", "--experimental-test-coverage", "--test-reporter=spec", "--test-reporter-destination=stdout", "--test-reporter=lcov", `--test-reporter-destination=${file}`, ...tests], { stdio: ["ignore", "inherit", "inherit"] });
 if (run.status !== 0) process.exit(run.status ?? 1);
 
 const files = [];

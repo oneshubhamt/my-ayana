@@ -1,3 +1,4 @@
+import { historyEvent, type HistoryEvent } from "./history";
 import { retainedFiles } from "./files";
 import { MAX_OBSERVATIONS, observationEvent, type ObservationEvent } from "./observations";
 import { boolean, ContractError, list, member, object } from "./codec";
@@ -81,15 +82,17 @@ export interface GraphSnapshot {
     readonly records: readonly RecordState[]; readonly links: readonly StoredLink[]; readonly settings: readonly GraphSetting[]; readonly events: readonly GraphEvent[];
 }
 declare const checkedSnapshot: unique symbol;
-/** Only the complete decoder supplies this proof; storage planners can reuse it within a transaction. */
+/** The full decoder or conservative component validator supplies this proof; storage verifies its generation before reuse. */
 export type CheckedGraphSnapshot = GraphSnapshot & { readonly [checkedSnapshot]: true };
+const decodedSnapshots = new WeakSet<object>();
 export function graphSnapshot(value: unknown): CheckedGraphSnapshot {
+    if (value && typeof value === "object" && decodedSnapshots.has(value)) return value as CheckedGraphSnapshot;
     const fields = object(value, ["records", "links", "settings", "events"]);
     const records = list(fields["records"], recordState, 100_000), links = list(fields["links"], storedLink, 500_000), settings = list(fields["settings"], graphSetting, SETTING_KEYS.length), events = list(fields["events"], graphEvent, 20_000);
-    if (events.filter((event) => !isChange(event)).length > MAX_OBSERVATIONS) throw new ContractError("Too many reading observations.");
+    if (events.filter((event) => isObservation(event)).length > MAX_OBSERVATIONS) throw new ContractError("Too many reading observations.");
     distinct(records.map((item) => item.id)); distinct(links.map((item) => item.key)); distinct(settings.map((item) => item.key)); distinct(events.map((item) => item.id));
     for (const row of records) if (!isLive(row) && row.mergedInto) resolveIdentity(records, row.id);
-    const observations = new Map(events.filter((event): event is ObservationEvent => !isChange(event)).map((event) => [event.id, event]));
+    const observations = new Map(events.filter((event): event is ObservationEvent => isObservation(event)).map((event) => [event.id, event]));
     const checked = new Set<UUID>();
     for (const event of observations.values()) {
         const path = new Set<UUID>();
@@ -110,13 +113,16 @@ export function graphSnapshot(value: unknown): CheckedGraphSnapshot {
     recordGraph({ records: live, links: links.filter((item) => !item.deleted).map(({ from, role, to }) => ({ from, role, to })) });
     retainedFiles({ records, links, settings, events });
     const ordered = <T>(items: readonly T[], key: (item: T) => string) => Object.freeze([...items].sort((a, b) => key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
-    return Object.freeze({ records: ordered(records, (item) => item.id), links: ordered(links, (item) => item.key), settings: ordered(settings, (item) => item.key), events: ordered(events, (item) => item.id) }) as CheckedGraphSnapshot;
+    const snapshot = Object.freeze({ records: ordered(records, (item) => item.id), links: ordered(links, (item) => item.key), settings: ordered(settings, (item) => item.key), events: ordered(events, (item) => item.id) }) as CheckedGraphSnapshot;
+    decodedSnapshots.add(snapshot); return snapshot;
 }
 
-export type GraphEvent = ChangeEvent | ObservationEvent;
+export type GraphEvent = ChangeEvent | ObservationEvent | HistoryEvent;
+export const isObservation = (event: GraphEvent): event is ObservationEvent => "type" in event && event.type === "observation";
 export const isChange = (event: GraphEvent): event is ChangeEvent => !("type" in event);
 export function graphEvent(value: unknown): GraphEvent {
-    return value && typeof value === "object" && Object.getOwnPropertyDescriptor(value, "type")?.value === "observation" ? observationEvent(value) : changeEvent(value);
+    const type = value && typeof value === "object" ? Object.getOwnPropertyDescriptor(value, "type")?.value : undefined;
+    return type === "observation" ? observationEvent(value) : type === "history" ? historyEvent(value) : changeEvent(value);
 }
 
 /** Durable merge redirects also resolve chains after a second merge. Ordinary deletion remains deleted. */

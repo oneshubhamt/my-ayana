@@ -25,7 +25,7 @@ import { GRAPH_STORES, GRAPH_STORE_NAMES } from "./graph-layout";
 import { installation, latestStamp, snapshotFromRows, snapshotTransaction, withGraphLock } from "./graph-store";
 
 export const BACKUP_FORMAT = "ayana.backup";
-export const BACKUP_FORMAT_VERSION = 8;
+export const BACKUP_FORMAT_VERSION = 9;
 
 export const BackupContract = Object.freeze({
   format: BACKUP_FORMAT,
@@ -367,7 +367,15 @@ export class BackupRepository {
     const checked = graphSnapshot(graph), device = uuid7();
     for (const row of retainedFiles(checked)) await readVerified(this.files, row);
     validateLibraryReferences(data, checked);
-    await Promise.all(checked.records.filter(isLive).map((record) => record.kind === "trail" ? checkTrailIdentity(record) : record.kind === "moment" ? checkMomentIdentity(record) : Promise.resolve()));
+    // Restorable history must obey the same semantic identities as current records.
+    const identities = new Map<string, import("../domain/graph/persistence").RecordState>();
+    const remember = (row: import("../domain/graph/persistence").RecordState | null) => { if (row && isLive(row) && (row.kind === "trail" || row.kind === "moment")) identities.set(JSON.stringify([row.id, row.data]), row); };
+    checked.records.forEach(remember);
+    for (const event of checked.events) {
+      if (isChange(event)) for (const row of event.records) { remember(row.before); remember(row.after); }
+      else if (event.type === "history") for (const row of event.records) { remember(row.first); remember(row.latest); }
+    }
+    await Promise.all([...identities.values()].filter(isLive).map((record) => record.kind === "trail" ? checkTrailIdentity(record) : checkMomentIdentity(record)));
     await withGraphLock(async () => {
       const database = await this.database.open();
       await snapshotTransaction(database, [...USER_STORES, ...GRAPH_STORE_NAMES], "readwrite", (_rows, transaction) => {

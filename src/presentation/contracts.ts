@@ -1,3 +1,4 @@
+import type { MaintenanceService } from "../application/services/maintenance";
 import type { EverydayService } from "../application/services/everyday";
 import type { FileService } from "../application/services/files";
 import type { IdentityService } from "../application/services/identities";
@@ -33,6 +34,7 @@ import type { JourneyMarks } from "./shortcut";
 
 export interface AppDependencies {
     readonly files: FileService;
+    readonly maintenance: MaintenanceService;
     readonly identities: IdentityService;
     readonly router: HashRouter;
     readonly journeys: JourneyService;

@@ -157,6 +157,11 @@ export class SettingsScreen implements Screen {
                     <label class="btn btn--quiet">${icon("upload")} Restore from file<input class="visually-hidden" type="file" accept="application/json,.json,.ayana,application/octet-stream" data-restore-file></label>
                 </div>
                 <p class="muted small">A backup file also moves Ayana to another browser or device: save it here, restore it there.</p>
+                <details class="fold" data-key="older-history">
+                    <summary>Older history</summary>
+                    <p class="muted small">Full changes are kept for a year. Older changes are condensed to their first and latest values; deleted entries keep only their deletion facts. Recent Undo and saved snapshots remain available.</p>
+                    <button class="btn btn--quiet" type="button" data-act="compact-history">Tidy older history and unused files</button>
+                </details>
                 ${this.snapshots.length ? html`<details class="fold">
                     <summary>Snapshots <span class="fold__count">${this.snapshots.length}</span></summary>
                     <ul class="snapshots" role="list">${this.snapshots.map((snapshot) => html`<li data-key="${snapshot.id}">
@@ -353,6 +358,12 @@ export class SettingsScreen implements Screen {
                     this.paint();
                     return;
                 case "files": await openFiles(this.context); return;
+                case "compact-history": {
+                    action.setAttribute("disabled", "");
+                    try { const result = await deps.maintenance.run(); toast(result.changes || result.files ? `Tidied ${result.changes} older changes and ${result.files} unused files` : "Older history is tidy"); await this.refresh(); }
+                    finally { action.removeAttribute("disabled"); }
+                    return;
+                }
                 case "export": {
                     await deps.backupDestination.write(await deps.backup.exportFile());
                     await deps.safety.markExported();

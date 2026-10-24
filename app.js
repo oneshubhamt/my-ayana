@@ -144,6 +144,19 @@
     }
   });
 
+  // src/application/services/maintenance.ts
+  var MaintenanceService = class {
+    constructor(graph, files) {
+      this.graph = graph;
+      this.files = files;
+    }
+    async run(now2 = /* @__PURE__ */ new Date()) {
+      const history = await this.graph.compactHistory(now2.getTime());
+      const files = await this.files.sweep();
+      return { changes: history.removed, files: files.removed };
+    }
+  };
+
   // src/domain/graph/temporal-payloads.ts
   init_identity();
   init_codec();
@@ -347,10 +360,10 @@
     return Object.freeze({ lead: duration(fields["lead"]), ...optional("snoozedUntil", fields["snoozedUntil"], recordedInstant) });
   }
   function reminderAt(start, value) {
-    const at = clockTime(start), checked = reminder(value);
+    const at2 = clockTime(start), checked = reminder(value);
     if (checked.snoozedUntil) return checked.snoozedUntil;
-    if (checked.lead.unit === "days") return resolveClock(clockTime({ ...at, day: addDays(at.day, -checked.lead.value) }));
-    const resolved = resolveClock(at);
+    if (checked.lead.unit === "days") return resolveClock(clockTime({ ...at2, day: addDays(at2.day, -checked.lead.value) }));
+    const resolved = resolveClock(at2);
     return recordedInstant({ ...resolved, milliseconds: resolved.milliseconds - checked.lead.value * 6e4 });
   }
   function when(value) {
@@ -589,9 +602,9 @@
   function intentAnchor(data, journeyZone) {
     if (!data.repeat) throw new ContractError("The intent does not repeat.");
     if (data.rhythmStart) return recurrenceAnchor(data.rhythmStart);
-    const at = data.when;
-    if (at?.type === "clock") return recurrenceAnchor({ day: at.start.day, time: at.start.time, zone: at.start.zone });
-    if (at?.type === "day" || at?.type === "days") return recurrenceAnchor({ day: at.type === "days" ? at.span.first : at.day, zone: data.zone ?? journeyZone });
+    const at2 = data.when;
+    if (at2?.type === "clock") return recurrenceAnchor({ day: at2.start.day, time: at2.start.time, zone: at2.start.zone });
+    if (at2?.type === "day" || at2?.type === "days") return recurrenceAnchor({ day: at2.type === "days" ? at2.span.first : at2.day, zone: data.zone ?? journeyZone });
     throw new ContractError("A repeating intent needs a calendar plan or a rhythm start.");
   }
   function intentData(value) {
@@ -1167,10 +1180,10 @@
       const zone = when3?.type === "clock" ? when3.start.zone : when3?.type === "by-clock" ? when3.at.zone : data.rhythmStart?.zone ?? data.zone ?? localZone;
       const today = clockAt(recordedInstant({ milliseconds: now2.getTime(), zone })).day;
       const date = when3?.type === "day" || when3?.type === "by-day" ? when3.day : when3?.type === "days" ? when3.span.first : void 0;
-      const at = when3?.type === "clock" ? when3.start : when3?.type === "by-clock" ? when3.at : void 0;
-      let due = data.status.state === "open" && (date ? date <= today : at ? resolveClock(at).milliseconds <= now2.getTime() : false);
+      const at2 = when3?.type === "clock" ? when3.start : when3?.type === "by-clock" ? when3.at : void 0;
+      let due = data.status.state === "open" && (date ? date <= today : at2 ? resolveClock(at2).milliseconds <= now2.getTime() : false);
       const place = named2(record.id, "at");
-      let detail = when3?.type === "arrival" ? place ? `On arriving at ${place}` : "Arrival place needed" : at ? `${at.day} · ${at.time.slice(0, 5)} · ${at.zone}` : date ? `${when3?.type === "by-day" ? "By " : ""}${date}${when3?.type === "days" ? ` – ${when3.span.last}` : ""}` : "Anytime";
+      let detail = when3?.type === "arrival" ? place ? `On arriving at ${place}` : "Arrival place needed" : at2 ? `${at2.day} · ${at2.time.slice(0, 5)} · ${at2.zone}` : date ? `${when3?.type === "by-day" ? "By " : ""}${date}${when3?.type === "days" ? ` – ${when3.span.last}` : ""}` : "Anytime";
       const kept2 = moments2.get(record.id) ?? [];
       const rule = data.repeat, anchor = rule ? intentAnchor(data, timeZone(zone)) : void 0;
       const scheduled = rule?.type === "schedule" && anchor ? occurrences(rule, anchor, { first: today, last: today }) : [];
@@ -1372,7 +1385,7 @@
   // src/domain/graph/files.ts
   init_codec();
 
-  // src/domain/graph/observations.ts
+  // src/domain/graph/history.ts
   init_codec();
 
   // src/domain/graph/clocks.ts
@@ -1433,7 +1446,73 @@
     return less && more ? "concurrent" : less ? "before" : more ? "after" : "equal";
   }
 
+  // src/domain/graph/history.ts
+  init_identity();
+  function historyEvent(value) {
+    const fields = object(value, ["id", "type", "schema", "stamp", "records", "links", "settings"]);
+    if (fields["type"] !== "history" || fields["schema"] !== 1) throw new ContractError("Unsupported history summary.");
+    const stamp = changeStamp(fields["stamp"]);
+    const ranges = (raw, decode, key4, limit) => {
+      const seen = /* @__PURE__ */ new Set();
+      return list(raw, (value2) => {
+        const entry = object(value2, ["first", "latest"]), first = entry["first"] === null ? null : decode(entry["first"]), latest = decode(entry["latest"]), id2 = key4(latest);
+        if (seen.has(id2) || first && (key4(first) !== id2 || compareStamps(first.stamp, latest.stamp) > 0) || compareStamps(latest.stamp, stamp) > 0) throw new ContractError("Invalid compacted history range.");
+        seen.add(id2);
+        return Object.freeze({ first, latest });
+      }, limit);
+    };
+    const records2 = ranges(fields["records"], recordState, (row) => row.id, 1e5);
+    for (const row of records2) {
+      if (!isLive(row.latest) && row.first) throw new ContractError("Deleted history retains only its tombstone.");
+      if ([row.first, row.latest].some((record) => record && isLive(record) && record.kind === "trail")) throw new ContractError("Trail observations cannot enter retained history.");
+    }
+    const links = ranges(fields["links"], storedLink, (row) => row.key, 5e5), settings2 = ranges(fields["settings"], graphSetting, (row) => row.key, 8);
+    if (links.some((row) => row.latest.deleted && row.first)) throw new ContractError("Deleted link history retains only its tombstone.");
+    if (!records2.length && !links.length && !settings2.length) throw new ContractError("An empty history summary is unnecessary.");
+    return Object.freeze({ id: recordId(fields["id"]), type: "history", schema: 1, stamp, records: records2, links, settings: settings2 });
+  }
+  function historyCutoff(now2) {
+    if (!Number.isFinite(now2)) throw new ContractError("Invalid history retention time.");
+    const date = new Date(now2);
+    if (!Number.isFinite(date.getTime())) throw new ContractError("Invalid history retention time.");
+    const year = date.getUTCFullYear() - 1, month = date.getUTCMonth();
+    return Date.UTC(year, month, Math.min(date.getUTCDate(), new Date(Date.UTC(year, month + 1, 0)).getUTCDate()));
+  }
+  function compactHistory(input, now2, id2, stamp) {
+    const before = graphSnapshot(input), cutoff = historyCutoff(now2);
+    const expired = before.events.filter((event) => isChange(event) && event.stamp.wall < cutoff);
+    if (!expired.length) return { snapshot: before, removed: Object.freeze([]), summary: void 0 };
+    const removed = new Set(expired.map((event) => event.id));
+    const records2 = /* @__PURE__ */ new Map(), links = /* @__PURE__ */ new Map(), settings2 = /* @__PURE__ */ new Map();
+    const add = (map, key4, first, latest) => {
+      const old = map.get(key4), earliest = first ?? latest;
+      map.set(key4, {
+        first: old?.first && compareStamps(old.first.stamp, earliest.stamp) <= 0 ? old.first : earliest,
+        latest: old && compareStamps(old.latest.stamp, latest.stamp) >= 0 ? old.latest : latest
+      });
+    };
+    for (const event of before.events) {
+      if ("type" in event && event.type === "history") {
+        removed.add(event.id);
+        event.records.forEach((row) => add(records2, row.latest.id, row.first, row.latest));
+        event.links.forEach((row) => add(links, row.latest.key, row.first, row.latest));
+        event.settings.forEach((row) => add(settings2, row.latest.key, row.first, row.latest));
+      } else if (isChange(event) && removed.has(event.id)) {
+        event.records.forEach((row) => add(records2, row.after.id, row.before, row.after));
+        event.links.forEach((row) => add(links, row.after.key, row.before, row.after));
+        event.settings.forEach((row) => add(settings2, row.after.key, row.before, row.after));
+      }
+    }
+    for (const row of before.records) if (!isLive(row) && records2.has(row.id)) records2.set(row.id, { first: null, latest: row });
+    for (const row of before.links) if (row.deleted && links.has(row.key)) links.set(row.key, { first: null, latest: row });
+    const ordered = (map) => [...map].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([, value]) => value);
+    const summary = historyEvent({ id: id2, type: "history", schema: 1, stamp, records: ordered(records2), links: ordered(links), settings: ordered(settings2) });
+    const snapshot = graphSnapshot({ ...before, events: [...before.events.filter((event) => !removed.has(event.id)), summary] });
+    return { snapshot, removed: Object.freeze([...removed]), summary };
+  }
+
   // src/domain/graph/observations.ts
+  init_codec();
   init_identity();
   var MAX_OBSERVATIONS = 500;
   function evidence(value, depth = 0) {
@@ -1774,11 +1853,11 @@
   }
   function node(value) {
     const fields = object(value, ["id", "kind", "owner", "thing"]);
-    const identity = { id: id(fields["id"]), ...fields["owner"] === void 0 ? {} : { owner: id(fields["owner"]) } };
+    const identity2 = { id: id(fields["id"]), ...fields["owner"] === void 0 ? {} : { owner: id(fields["owner"]) } };
     const kind = member(fields["kind"], KINDS, "record kind");
-    if (kind === "carried") return Object.freeze({ ...identity, kind, thing: id(fields["thing"]) });
+    if (kind === "carried") return Object.freeze({ ...identity2, kind, thing: id(fields["thing"]) });
     if (fields["thing"] !== void 0) throw new ContractError("Only a carried thing has an intrinsic thing reference.");
-    return Object.freeze({ ...identity, kind });
+    return Object.freeze({ ...identity2, kind });
   }
   function link(value) {
     const fields = object(value, ["from", "role", "to"]);
@@ -1803,11 +1882,11 @@
     const complete = /* @__PURE__ */ new Set();
     for (const start of parents.keys()) {
       const path = /* @__PURE__ */ new Set();
-      let at = start;
-      while (at !== void 0 && !complete.has(at)) {
-        if (path.has(at)) throw new ContractError(`${label2} cannot contain a cycle.`);
-        path.add(at);
-        at = parents.get(at);
+      let at2 = start;
+      while (at2 !== void 0 && !complete.has(at2)) {
+        if (path.has(at2)) throw new ContractError(`${label2} cannot contain a cycle.`);
+        path.add(at2);
+        at2 = parents.get(at2);
       }
       for (const visited of path) complete.add(visited);
     }
@@ -1837,9 +1916,9 @@
       }
       if (record.kind === "carried") {
         if (nodes.get(record.thing)?.kind !== "thing") throw new ContractError("A carried thing needs its library thing.");
-        const identity = JSON.stringify([record.owner, record.thing]);
-        if (carried.has(identity)) throw new ContractError("A thing is carried only once on a journey.");
-        carried.add(identity);
+        const identity2 = JSON.stringify([record.owner, record.thing]);
+        if (carried.has(identity2)) throw new ContractError("A thing is carried only once on a journey.");
+        carried.add(identity2);
       }
     }
     acyclic(owners, "Ownership");
@@ -2093,16 +2172,18 @@
   function distinct(keys) {
     if (new Set(keys).size !== keys.length) throw new ContractError("Duplicate persisted identity.");
   }
+  var decodedSnapshots = /* @__PURE__ */ new WeakSet();
   function graphSnapshot(value) {
+    if (value && typeof value === "object" && decodedSnapshots.has(value)) return value;
     const fields = object(value, ["records", "links", "settings", "events"]);
     const records2 = list(fields["records"], recordState, 1e5), links = list(fields["links"], storedLink, 5e5), settings2 = list(fields["settings"], graphSetting, SETTING_KEYS.length), events = list(fields["events"], graphEvent, 2e4);
-    if (events.filter((event) => !isChange(event)).length > MAX_OBSERVATIONS) throw new ContractError("Too many reading observations.");
+    if (events.filter((event) => isObservation(event)).length > MAX_OBSERVATIONS) throw new ContractError("Too many reading observations.");
     distinct(records2.map((item) => item.id));
     distinct(links.map((item) => item.key));
     distinct(settings2.map((item) => item.key));
     distinct(events.map((item) => item.id));
     for (const row of records2) if (!isLive(row) && row.mergedInto) resolveIdentity(records2, row.id);
-    const observations = new Map(events.filter((event) => !isChange(event)).map((event) => [event.id, event]));
+    const observations = new Map(events.filter((event) => isObservation(event)).map((event) => [event.id, event]));
     const checked = /* @__PURE__ */ new Set();
     for (const event of observations.values()) {
       const path = /* @__PURE__ */ new Set();
@@ -2124,11 +2205,15 @@
     recordGraph({ records: live, links: links.filter((item) => !item.deleted).map(({ from, role, to }) => ({ from, role, to })) });
     retainedFiles({ records: records2, links, settings: settings2, events });
     const ordered = (items, key4) => Object.freeze([...items].sort((a, b) => key4(a) < key4(b) ? -1 : key4(a) > key4(b) ? 1 : 0));
-    return Object.freeze({ records: ordered(records2, (item) => item.id), links: ordered(links, (item) => item.key), settings: ordered(settings2, (item) => item.key), events: ordered(events, (item) => item.id) });
+    const snapshot = Object.freeze({ records: ordered(records2, (item) => item.id), links: ordered(links, (item) => item.key), settings: ordered(settings2, (item) => item.key), events: ordered(events, (item) => item.id) });
+    decodedSnapshots.add(snapshot);
+    return snapshot;
   }
+  var isObservation = (event) => "type" in event && event.type === "observation";
   var isChange = (event) => !("type" in event);
   function graphEvent(value) {
-    return value && typeof value === "object" && Object.getOwnPropertyDescriptor(value, "type")?.value === "observation" ? observationEvent(value) : changeEvent(value);
+    const type = value && typeof value === "object" ? Object.getOwnPropertyDescriptor(value, "type")?.value : void 0;
+    return type === "observation" ? observationEvent(value) : type === "history" ? historyEvent(value) : changeEvent(value);
   }
   function resolveIdentity(records2, id2) {
     const byId = new Map(records2.map((row) => [row.id, row])), seen = /* @__PURE__ */ new Set();
@@ -2172,6 +2257,10 @@
       add(delta.before);
       add(delta.after);
     }
+    for (const event of snapshot.events) if ("type" in event && event.type === "history") for (const row of event.records) {
+      add(row.first);
+      add(row.latest);
+    }
     snapshot.records.forEach(add);
     return [...files.values()].sort((a, b) => a.id.localeCompare(b.id));
   }
@@ -2179,23 +2268,23 @@
   // src/data/file-types.ts
   async function identifyFile(file) {
     const bytes = new Uint8Array(await file.slice(0, 4096).arrayBuffer());
-    const at = (value, offset = 0) => [...value].every((char, index) => bytes[offset + index] === char.charCodeAt(0));
+    const at2 = (value, offset = 0) => [...value].every((char, index) => bytes[offset + index] === char.charCodeAt(0));
     let type;
-    if (at("%PDF-")) type = "application/pdf";
-    else if (at("PNG\r\n\n")) type = "image/png";
+    if (at2("%PDF-")) type = "application/pdf";
+    else if (at2("PNG\r\n\n")) type = "image/png";
     else if (bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) type = "image/jpeg";
-    else if (at("GIF87a") || at("GIF89a")) type = "image/gif";
-    else if (at("RIFF") && at("WEBP", 8)) type = "image/webp";
-    else if (at("RIFF") && at("WAVE", 8)) type = "audio/wav";
-    else if (at("fLaC")) type = "audio/flac";
-    else if (at("OggS") && (new TextDecoder().decode(bytes).includes("OpusHead") || new TextDecoder().decode(bytes).includes("vorbis"))) type = "audio/ogg";
-    else if (at("ID3") || bytes[0] === 255 && bytes[1] !== void 0 && (bytes[1] & 230) === 226) type = "audio/mpeg";
-    else if (at("ftyp", 4)) {
+    else if (at2("GIF87a") || at2("GIF89a")) type = "image/gif";
+    else if (at2("RIFF") && at2("WEBP", 8)) type = "image/webp";
+    else if (at2("RIFF") && at2("WAVE", 8)) type = "audio/wav";
+    else if (at2("fLaC")) type = "audio/flac";
+    else if (at2("OggS") && (new TextDecoder().decode(bytes).includes("OpusHead") || new TextDecoder().decode(bytes).includes("vorbis"))) type = "audio/ogg";
+    else if (at2("ID3") || bytes[0] === 255 && bytes[1] !== void 0 && (bytes[1] & 230) === 226) type = "audio/mpeg";
+    else if (at2("ftyp", 4)) {
       const brands = new TextDecoder().decode(bytes.slice(8, 64));
       if (/avif|avis/.test(brands)) type = "image/avif";
       else if (/heic|heix|hevc|hevx|mif1/.test(brands)) throw new ContractError("Save this HEIC photo as JPEG or PNG, then add it again.");
       else if (/M4A |M4B |F4A /.test(brands)) type = "audio/mp4";
-    } else if (at("Eß£") && new TextDecoder().decode(bytes).includes("webm")) type = "audio/webm";
+    } else if (at2("Eß£") && new TextDecoder().decode(bytes).includes("webm")) type = "audio/webm";
     if (!type) throw new ContractError("Choose a JPEG, PNG, WebP, AVIF, GIF, PDF, MP3, WAV, Ogg, FLAC, M4A or WebM audio file.");
     if (!file.size || file.size > fileLimit(type)) throw new ContractError("Images can be up to 12 MiB; PDFs and audio up to 64 MiB.");
     return type;
@@ -2519,7 +2608,7 @@
   }
   function planCheckedGraphAction(before, value, context2) {
     const fields = object(value, ["expect", "put", "remove", "putLinks", "removeLinks", "transitions", "retypes", "settings", "redirects"]);
-    const actor = provenance(context2.actor), at = recordedInstant(context2.at);
+    const actor = provenance(context2.actor), at2 = recordedInstant(context2.at);
     if (actor.device !== context2.stamp.device) throw new ContractError("The action actor differs from its clock.");
     if (before.events.some((entry) => entry.id === context2.id)) throw new ContractError("An action id cannot be reused.");
     const all = new Map(before.records.map((item) => [item.id, item])), live = before.records.filter(isLive);
@@ -2545,7 +2634,7 @@
         ...draft3,
         schema: 1,
         version: RECORD_CODECS[kind].version,
-        createdAt: previous?.createdAt ?? at,
+        createdAt: previous?.createdAt ?? at2,
         provenance: previous?.provenance ?? actor,
         stamp: context2.stamp,
         revision: advanceRevision(previous?.revision ?? [], actor.device),
@@ -2669,39 +2758,48 @@
     const next = planGraphAction(current2, action ?? {}, context2);
     return finish(input, next.snapshot.records, next.snapshot.links, next.snapshot.settings, context2);
   }
-  function planGraphDraft(before, base, draft3, context2) {
-    for (const key4 of ["records", "links", "settings"]) if (!same(before[key4], base[key4])) throw new StaleGraphAction();
+  function planGraphDraft(before, base, draft3, context2, reads) {
+    if (reads) reads.assert(before);
+    else for (const key4 of ["records", "links", "settings"]) if (!same(before[key4], base[key4])) throw new StaleGraphAction();
     const oldRecords = new Map(base.records.map((row) => [row.id, row]));
-    const records2 = draft3.records.map((row) => {
+    const records2 = new Map(before.records.map((row) => [row.id, row]));
+    for (const row of draft3.records) {
       const old = oldRecords.get(row.id);
-      if (same(old, row)) return row;
-      return recordState({ ...row, ...!old && isLive(row) ? { provenance: context2.actor } : {}, stamp: context2.stamp, revision: advanceRevision(old?.revision ?? [], context2.actor.device) });
-    });
+      if (same(old, row)) continue;
+      if (!same(before.records.find((current2) => current2.id === row.id), old)) throw new StaleGraphAction();
+      records2.set(row.id, recordState({ ...row, ...!old && isLive(row) ? { provenance: context2.actor } : {}, stamp: context2.stamp, revision: advanceRevision(old?.revision ?? [], context2.actor.device) }));
+    }
     const oldLinks = new Map(base.links.map((row) => [row.key, row]));
-    const links = draft3.links.map((row) => {
+    const links = new Map(before.links.map((row) => [row.key, row]));
+    for (const row of draft3.links) {
       const old = oldLinks.get(row.key);
-      return same(old, row) ? row : storedLink({ ...row, provenance: context2.actor, stamp: context2.stamp, revision: advanceRevision(old?.revision ?? [], context2.actor.device) });
-    });
+      if (same(old, row)) continue;
+      if (!same(before.links.find((current2) => current2.key === row.key), old)) throw new StaleGraphAction();
+      links.set(row.key, storedLink({ ...row, provenance: context2.actor, stamp: context2.stamp, revision: advanceRevision(old?.revision ?? [], context2.actor.device) }));
+    }
     const oldSettings = new Map(base.settings.map((row) => [row.key, row]));
-    const settings2 = draft3.settings.map((row) => {
+    const settings2 = new Map(before.settings.map((row) => [row.key, row]));
+    for (const row of draft3.settings) {
       const old = oldSettings.get(row.key);
-      return same(old, row) ? row : graphSetting({ ...row, stamp: context2.stamp, revision: advanceRevision(old?.revision ?? [], context2.actor.device) });
-    });
-    return finish(before, records2, links, settings2, context2);
+      if (same(old, row)) continue;
+      if (!same(before.settings.find((current2) => current2.key === row.key), old)) throw new StaleGraphAction();
+      settings2.set(row.key, graphSetting({ ...row, stamp: context2.stamp, revision: advanceRevision(old?.revision ?? [], context2.actor.device) }));
+    }
+    return finish(before, [...records2.values()], [...links.values()], [...settings2.values()], context2);
   }
 
   // src/data/observations-model.ts
   var captureKinds = ["thing", "expense", "event", "task", "note", "rhythm", "person", "journey", "document"];
   var kindOf = (value) => value && typeof value === "object" && "kind" in value && captureKinds.includes(value.kind) ? value.kind : void 0;
   function projectCorrections(events) {
-    return events.filter((event) => !isChange(event)).flatMap((event) => {
+    return events.filter((event) => isObservation(event)).flatMap((event) => {
       const kind = kindOf(event.evidence.selected), guessed = kindOf(event.evidence.previous);
       if (event.evidence.action !== "changed-kind" || !kind || !guessed || kind === guessed) return [];
       return [{ id: event.id, text: event.evidence.utterance, kind, guessed, createdAt: new Date(event.evidence.observedAt.milliseconds).toISOString() }];
     });
   }
   function retainObservations(events) {
-    const observations = events.filter((event) => !isChange(event)).sort((a, b) => a.stamp.wall - b.stamp.wall || a.stamp.counter - b.stamp.counter || a.id.localeCompare(b.id));
+    const observations = events.filter((event) => isObservation(event)).sort((a, b) => a.stamp.wall - b.stamp.wall || a.stamp.counter - b.stamp.counter || a.id.localeCompare(b.id));
     const removed = new Set(observations.slice(0, Math.max(0, observations.length - MAX_OBSERVATIONS)).map((row) => row.id));
     let grew = true;
     while (grew) {
@@ -2742,6 +2840,93 @@
     const row = recordState(value);
     if (_waiting !== void 0 && _waiting !== (isLive(row) && row.inbox ? 1 : 0)) throw new ContractError("Invalid inbox index key.");
     return row;
+  }
+
+  // src/data/immutable.ts
+  var frozen = /* @__PURE__ */ new WeakSet();
+  function deepFreeze(value) {
+    if (value && typeof value === "object" && !frozen.has(value)) {
+      frozen.add(value);
+      Object.freeze(value);
+      for (const inner of Object.values(value)) deepFreeze(inner);
+    }
+    return value;
+  }
+
+  // src/domain/graph/incremental.ts
+  init_codec();
+  var proofs = /* @__PURE__ */ new WeakSet();
+  function checkedState(value) {
+    if (proofs.has(value)) return value;
+    const checked = graphSnapshot(value);
+    proofs.add(checked);
+    return checked;
+  }
+  function planIncrementalAction(input, value, context2) {
+    const before = checkedState(input);
+    if (before.events.some((event2) => event2.id === context2.id)) throw new ContractError("An action id cannot be reused.");
+    const roots = /* @__PURE__ */ new Set(), adjacency = /* @__PURE__ */ new Map();
+    const join = (a, b) => {
+      for (const [from, to] of [[a, b], [b, a]]) {
+        const neighbours = adjacency.get(from) ?? /* @__PURE__ */ new Set();
+        neighbours.add(to);
+        adjacency.set(from, neighbours);
+      }
+    };
+    const collect = (raw, depth = 0) => {
+      if (depth > 32) throw new ContractError("The action is nested too deeply.");
+      if (typeof raw === "string") roots.add(raw);
+      else if (raw && typeof raw === "object") for (const key4 of Object.keys(raw)) {
+        const field = Object.getOwnPropertyDescriptor(raw, key4);
+        if (!field || !("value" in field)) throw new ContractError("An action must contain plain values.");
+        collect(field.value, depth + 1);
+      }
+    };
+    collect(value);
+    const cohorts = /* @__PURE__ */ new Map();
+    const cohort = (key4, id2) => {
+      const first = cohorts.get(key4);
+      if (first) join(first, id2);
+      else cohorts.set(key4, id2);
+    };
+    for (const row of before.records) {
+      if (!isLive(row)) {
+        if (row.mergedInto) join(row.id, row.mergedInto);
+        continue;
+      }
+      if (row.owner) join(row.id, row.owner);
+      if (row.kind === "carried") join(row.id, row.data.thing);
+      if (row.kind === "moment" && row.data.nominalIntent) {
+        join(row.id, row.data.nominalIntent);
+        cohort(`nominal:${row.data.nominalIntent}`, row.id);
+      }
+      if (row.kind === "group") cohort("groups", row.id);
+      if (!row.owner && (row.kind === "money" || row.kind === "budget")) cohort("everyday-money", row.id);
+    }
+    for (const link2 of before.links) if (!link2.deleted) join(link2.from, link2.to);
+    if (roots.has("group") && cohorts.has("groups")) roots.add(cohorts.get("groups"));
+    if ((roots.has("money") || roots.has("budget")) && cohorts.has("everyday-money")) roots.add(cohorts.get("everyday-money"));
+    const selected = /* @__PURE__ */ new Set(), queue = [...roots];
+    for (let index = 0; index < queue.length; index++) {
+      const id2 = queue[index];
+      if (selected.has(id2)) continue;
+      selected.add(id2);
+      for (const neighbour of adjacency.get(id2) ?? []) if (!selected.has(neighbour)) queue.push(neighbour);
+    }
+    const component = graphSnapshot({ records: before.records.filter((row) => selected.has(row.id)), links: before.links.filter((row) => selected.has(row.from) || selected.has(row.to)), settings: before.settings, events: [] });
+    const planned = planCheckedGraphAction(component, value, context2);
+    if (!planned.event) return { snapshot: before, validation: component };
+    const event = planned.event;
+    const records2 = new Map(before.records.map((row) => [row.id, row])), links = new Map(before.links.map((row) => [row.key, row]));
+    event.records.forEach(({ after }) => records2.set(after.id, after));
+    event.links.forEach(({ after }) => links.set(after.key, after));
+    if (records2.size > 1e5 || links.size > 5e5 || before.events.length >= 2e4) throw new ContractError("The graph exceeds its retained-state limit.");
+    const files = new Map(retainedFiles(before).map((row) => [row.id, fileContent(row)]));
+    for (const { after } of event.records) if (isLive(after) && after.kind === "file" && files.has(after.id) && files.get(after.id) !== fileContent(after)) throw new ContractError("A file identity cannot name different content.");
+    const ordered = (rows3, key4) => Object.freeze([...rows3].sort((a, b) => key4(a) < key4(b) ? -1 : key4(a) > key4(b) ? 1 : 0));
+    const snapshot = Object.freeze({ records: ordered(records2.values(), (row) => row.id), links: ordered(links.values(), (row) => row.key), settings: planned.snapshot.settings, events: ordered([...before.events, event], (row) => row.id) });
+    proofs.add(snapshot);
+    return Object.freeze({ snapshot, event, validation: planned.snapshot });
   }
 
   // src/domain/graph/moments.ts
@@ -2814,11 +2999,11 @@
     if (operation.storeName === "inboxItems") {
       const value2 = operation.record;
       if (old && old.kind !== "note") throw new ContractError("Open this record's editor to change its words.");
-      const at = { milliseconds: old ? Date.now() : Date.parse(value2.createdAt), zone: Intl.DateTimeFormat().resolvedOptions().timeZone };
+      const at2 = { milliseconds: old ? Date.now() : Date.parse(value2.createdAt), zone: Intl.DateTimeFormat().resolvedOptions().timeZone };
       b.save(id2, "note", {
         ...old?.kind === "note" ? old.data : { type: "note", pinned: false },
         text: value2.content,
-        sessions: writingSessions([...old?.kind === "note" ? old.data.sessions : [], ...old?.kind !== "note" || old.data.text !== value2.content.trim() ? [{ first: at, last: at }] : []])
+        sessions: writingSessions([...old?.kind === "note" ? old.data.sessions : [], ...old?.kind !== "note" || old.data.text !== value2.content.trim() ? [{ first: at2, last: at2 }] : []])
       }, value2.revision, old?.owner);
       b.markInbox(id2, true);
       return true;
@@ -2827,9 +3012,9 @@
     if (journey2?.kind !== "journey") throw new ContractError("The journey no longer exists.");
     if (operation.storeName === "journalEntries") {
       const note = value;
-      const at = { milliseconds: old ? Date.now() : Date.parse(note.occurredAt), zone: Intl.DateTimeFormat().resolvedOptions().timeZone };
+      const at2 = { milliseconds: old ? Date.now() : Date.parse(note.occurredAt), zone: Intl.DateTimeFormat().resolvedOptions().timeZone };
       const previous = old?.kind === "note" ? old.data : void 0;
-      const sessions = writingSessions([...previous?.sessions ?? [], ...!previous || previous.text !== note.content ? [{ first: at, last: at }] : []]);
+      const sessions = writingSessions([...previous?.sessions ?? [], ...!previous || previous.text !== note.content ? [{ first: at2, last: at2 }] : []]);
       b.save(id2, "note", { type: note.type, text: note.content, pinned: !!note.pinnedToToday, ...optional3("importantUntil", note.importantUntil), sessions }, note.revision, owner);
     } else {
       const visit = value;
@@ -2938,12 +3123,12 @@
   }
 
   // src/domain/graph/arrival.ts
-  function atArrivalPlace(observed, place) {
+  function atArrivalPlace(observed2, place) {
     const radians = Math.PI / 180;
-    const latitude = (observed.latitude - place.latitude) * radians, longitude = (observed.longitude - place.longitude) * radians;
-    const h = Math.sin(latitude / 2) ** 2 + Math.cos(observed.latitude * radians) * Math.cos(place.latitude * radians) * Math.sin(longitude / 2) ** 2;
+    const latitude = (observed2.latitude - place.latitude) * radians, longitude = (observed2.longitude - place.longitude) * radians;
+    const h = Math.sin(latitude / 2) ** 2 + Math.cos(observed2.latitude * radians) * Math.cos(place.latitude * radians) * Math.sin(longitude / 2) ** 2;
     const distance = 6371e3 * 2 * Math.asin(Math.sqrt(Math.min(1, h)));
-    return distance + observed.accuracy + place.accuracy <= 250;
+    return distance + observed2.accuracy + place.accuracy <= 250;
   }
 
   // src/data/intent-model.ts
@@ -3389,10 +3574,10 @@
           const person2 = value, old = previous?.kind === "person" ? previous.data : { aliases: [], contacts: [] };
           const contacts = [...old.contacts];
           for (const [kind, field] of [["phone", "phone"], ["email", "email"], ["link", "socialLink"], ["other", "otherContact"]]) {
-            const at = contacts.findIndex((contact2) => contact2.kind === kind), next = person2[field];
+            const at2 = contacts.findIndex((contact2) => contact2.kind === kind), next = person2[field];
             if (next === void 0) {
-              if (at >= 0) contacts.splice(at, 1);
-            } else if (at >= 0) contacts[at] = { ...contacts[at], kind, value: next };
+              if (at2 >= 0) contacts.splice(at2, 1);
+            } else if (at2 >= 0) contacts[at2] = { ...contacts[at2], kind, value: next };
             else contacts.push({ kind, value: next });
           }
           save(id2, "person", { name: person2.name, aliases: old.aliases, contacts, ...optional6("notes", person2.notes) }, person2.revision);
@@ -3736,9 +3921,9 @@
   init_identity();
   var GRAPH_READ_LIMITS = Object.freeze({ records: 1e4, links: 5e4, requests: 1e5 });
   var sorted = (items, key4) => Object.freeze([...items].sort((a, b) => key4(a).localeCompare(key4(b), "en")));
-  function read(database, start, finish2) {
+  function read(database, start, finish2, settings2 = false) {
     return new Promise((resolve, reject) => {
-      const transaction = database.transaction([GRAPH_STORES.records, GRAPH_STORES.links], "readonly");
+      const transaction = database.transaction([GRAPH_STORES.records, GRAPH_STORES.links, ...settings2 ? [GRAPH_STORES.settings] : []], "readonly");
       let pending2 = 0, requests = 0, result, failure;
       const abort = (error) => {
         failure = error;
@@ -3838,7 +4023,8 @@
       });
     }, () => ({ value: Object.freeze({ record, owned, incoming, outgoing }), dependencies }));
   }
-  function readJourney(database, id2) {
+  function readJourney(database, id2, directories = []) {
+    let defaultCurrency;
     recordId(id2);
     const dependencies = /* @__PURE__ */ new Set(), records2 = /* @__PURE__ */ new Map(), links = /* @__PURE__ */ new Map();
     const requested = /* @__PURE__ */ new Set(), scope = /* @__PURE__ */ new Set();
@@ -3898,6 +4084,25 @@
         });
       };
       load(id2);
+      for (const kind of directories) {
+        dependencies.add(dependency.kind(kind));
+        enqueue(recordStore.index("kind").getAll(kind, GRAPH_READ_LIMITS.records + 1), (raw) => {
+          rows(raw, GRAPH_READ_LIMITS.records);
+          for (const value of raw) {
+            const record = readStoredRecord(value);
+            if (isLive(record)) {
+              requested.add(record.id);
+              include(record);
+            }
+          }
+        });
+      }
+      if (directories.length) {
+        dependencies.add(dependency.setting("defaultCurrency"));
+        enqueue(transaction.objectStore(GRAPH_STORES.settings).get("defaultCurrency"), (raw) => {
+          defaultCurrency = raw === void 0 ? DEFAULT_SETTINGS.defaultCurrency : graphSetting(raw).value;
+        });
+      }
     }, () => {
       for (const link2 of links.values()) {
         const source2 = records2.get(link2.from);
@@ -3906,11 +4111,12 @@
       recordGraph({ records: [...records2.values()], links: [...links.values()].map(({ from, role, to }) => ({ from, role, to })) });
       return { value: Object.freeze({
         journey: records2.get(id2),
+        ...defaultCurrency ? { defaultCurrency } : {},
         owned: Object.freeze([...scope].filter((key4) => key4 !== id2).sort()),
         records: sorted(records2.values(), (item) => item.id),
         links: sorted(links.values(), (item) => item.key)
       }), dependencies };
-    });
+    }, directories.length > 0);
   }
   function readInbox(database) {
     let records2 = [];
@@ -3991,6 +4197,7 @@
       this.database = database;
       this.reads = /* @__PURE__ */ new Map();
       database.onChange((stores, changed2) => {
+        if (stores === "all") this.stateCache = void 0;
         if (stores !== "all" && !stores.some((store) => GRAPH_STORE_NAMES.includes(store))) return;
         for (const [key4, entry] of this.reads) {
           if (stores === "all" || !changed2 || !entry.dependencies || changed2.some((name3) => entry.dependencies.has(name3))) this.reads.delete(key4);
@@ -4052,20 +4259,26 @@
           const local = installationFromRows(rows3), lease = decision.observationLease;
           if (local?.device !== lease.device || (local.erasure ?? 0) !== lease.erasure || JSON.stringify(snapshot.settings.find((row) => row.key === "learning")?.revision) !== JSON.stringify(lease.consent)) observation = void 0;
         }
-        return decision.undos ? planGraphBatch(snapshot, decision.undos, decision.action, context2) : decision.undo ? planGraphUndo(snapshot, decision.undo, context2) : planCheckedGraphAction(snapshot, decision.action ?? {}, context2);
+        return decision.undos ? planGraphBatch(snapshot, decision.undos, decision.action, context2) : decision.undo ? planGraphUndo(snapshot, decision.undo, context2) : planIncrementalAction(snapshot, decision.action ?? {}, context2);
       }, () => writes, () => observation);
     }
-    async commitDraft(base, draft3, reader, prepared) {
+    async commitDraft(base, draft3, reader, prepared, reads) {
       let evidence2;
       return this.write((snapshot, context2, rows3) => {
         const local = installationFromRows(rows3), consent = snapshot.settings.find((row) => row.key === "learning");
         if (prepared && local?.device === prepared.lease.device && (local.erasure ?? 0) === prepared.lease.erasure && consent?.value === "on" && JSON.stringify(consent.revision) === JSON.stringify(prepared.lease.consent)) evidence2 = prepared.evidence;
-        return planGraphDraft(snapshot, base, draft3, { ...context2, actor: { source: "reader", device: context2.actor.device, ...reader } });
+        return planGraphDraft(snapshot, base, draft3, { ...context2, actor: { source: "reader", device: context2.actor.device, ...reader } }, reads);
       }, () => [], () => evidence2);
     }
     /** Graph-only coherent snapshots; the feature cutover consumes these in later phases. */
     journey(id2) {
       return this.remembered(`journey:${id2}`, (database) => readJourney(database, id2));
+    }
+    journeyDirectory(id2) {
+      return this.remembered(`journey-directory:${id2}`, async (database) => {
+        const result = await readJourney(database, id2, ["thing", "group", "person", "place", "document", "category"]);
+        return { value: deepFreeze({ views: projectLibrary(result.value), defaultCurrency: result.value.defaultCurrency }), dependencies: result.dependencies };
+      });
     }
     byKind(kind) {
       return this.remembered(`kind:${kind}`, (database) => readRecords(database, { kind }));
@@ -4130,7 +4343,7 @@
       return count2;
     }
     async setSetting(key4, value) {
-      await this.write((snapshot, context2) => planCheckedGraphAction(snapshot, { settings: [{ key: key4, value, expected: snapshot.settings.find((item) => item.key === key4)?.revision ?? null }] }, context2));
+      await this.write((snapshot, context2) => planIncrementalAction(snapshot, { settings: [{ key: key4, value, expected: snapshot.settings.find((item) => item.key === key4)?.revision ?? null }] }, context2));
     }
     async commit(action, file) {
       const detached = detachGraphAction(action);
@@ -4140,23 +4353,106 @@
         if (draft3["kind"] === "moment") await checkMomentIdentity({ id: draft3["id"], data: draft3["data"] });
         if (draft3["kind"] === "trail") await checkTrailIdentity({ id: recordId(draft3["id"]), owner: recordId(draft3["owner"]), data: draft3["data"] });
       }
-      return this.write((snapshot, context2) => planCheckedGraphAction(snapshot, detached, context2), void 0, void 0, file);
+      return this.write((snapshot, context2) => planIncrementalAction(snapshot, detached, context2), void 0, void 0, file);
     }
     undo(eventId) {
       let observation;
       return this.write((snapshot, context2) => {
-        const original = snapshot.events.find((event) => "type" in event && event.evidence.context && typeof event.evidence.context === "object" && "changeEvent" in event.evidence.context && event.evidence.context.changeEvent === eventId);
-        if (original && "type" in original) observation = { ...original.evidence, action: "undo", sampling: "explicit-feedback-v1", observation: original.id, observedAt: context2.at };
+        const original = snapshot.events.find((event) => isObservation(event) && event.evidence.context && typeof event.evidence.context === "object" && "changeEvent" in event.evidence.context && event.evidence.context.changeEvent === eventId);
+        if (original && isObservation(original)) observation = { ...original.evidence, action: "undo", sampling: "explicit-feedback-v1", observation: original.id, observedAt: context2.at };
         return planGraphUndo(snapshot, eventId, context2);
       }, () => [], () => observation);
     }
-    async write(plan, features = () => [], observed = () => void 0, file) {
+    /** Recovery lifetime precedes the write lock, as for file publication and sweeping. */
+    compactHistory(now2 = Date.now()) {
+      return withRecoveryLock(() => withGraphLock(async () => {
+        const result = await snapshotTransaction(await this.database.open(), GRAPH_STORE_NAMES, "readwrite", (rows3, transaction) => {
+          const before = snapshotFromRows(rows3), local = installationFromRows(rows3);
+          if (!local) return { removed: 0 };
+          const stamp = tickClock(local.device, now2, local.clock, latestStamp(before));
+          const compacted = compactHistory(before, now2, uuid7(), stamp);
+          if (!compacted.summary) return { removed: 0 };
+          for (const id2 of compacted.removed) transaction.objectStore(GRAPH_STORES.events).delete(id2);
+          transaction.objectStore(GRAPH_STORES.events).add(compacted.summary);
+          transaction.objectStore(GRAPH_STORES.settings).put(installation({ ...local, clock: stamp, generation: local.generation + 1 }));
+          return { removed: compacted.removed.length };
+        });
+        if (result.removed) this.database.graphCommitted();
+        return result;
+      }));
+    }
+    writeState(database, decide2) {
+      return new Promise((resolve, reject) => {
+        const transaction = database.transaction([...GRAPH_STORE_NAMES, ...USER_STORES], "readwrite"), rows3 = {};
+        let result, failure, nextCache;
+        const abort = (error) => {
+          failure = error;
+          try {
+            transaction.abort();
+          } catch {
+            reject(error);
+          }
+        };
+        transaction.onabort = () => reject(failure ?? transaction.error ?? new Error("The graph write was aborted."));
+        transaction.oncomplete = () => {
+          this.stateCache = nextCache;
+          resolve(result);
+        };
+        const run = (before) => {
+          try {
+            result = decide2(rows3, transaction, checkedState(before));
+            const request2 = transaction.objectStore(GRAPH_STORES.settings).get(STORAGE.installation);
+            request2.onsuccess = () => {
+              try {
+                if (request2.result) {
+                  const local = installation(request2.result);
+                  nextCache = { generation: local.generation, device: local.device, snapshot: result.snapshot };
+                }
+              } catch (error) {
+                abort(error);
+              }
+            };
+          } catch (error) {
+            abort(error);
+          }
+        };
+        const settings2 = transaction.objectStore(GRAPH_STORES.settings).getAll();
+        settings2.onsuccess = () => {
+          try {
+            rows3[GRAPH_STORES.settings] = settings2.result;
+            const local = installationFromRows(rows3), cache = this.stateCache;
+            if (cache && local?.generation === cache.generation && local.device === cache.device) {
+              run(cache.snapshot);
+              return;
+            }
+            const names = [...GRAPH_STORE_NAMES.filter((name3) => name3 !== GRAPH_STORES.settings), ...USER_STORES];
+            let remaining = names.length;
+            for (const name3 of names) {
+              const request2 = transaction.objectStore(name3).getAll();
+              request2.onsuccess = () => {
+                rows3[name3] = request2.result;
+                if (--remaining === 0) {
+                  try {
+                    run(snapshotFromRows(rows3));
+                  } catch (error) {
+                    abort(error);
+                  }
+                }
+              };
+            }
+          } catch (error) {
+            abort(error);
+          }
+        };
+      });
+    }
+    async write(plan, features = () => [], observed2 = () => void 0, file) {
       const id2 = uuid7(), freshDevice = uuid7();
       let observationChanged = false;
       return withGraphLock(async () => {
         const database = await this.database.open();
-        const result = await snapshotTransaction(database, [...GRAPH_STORE_NAMES, ...USER_STORES], "readwrite", (rows3, transaction) => {
-          const before = snapshotFromRows(rows3), local = installationFromRows(rows3) ?? installation({ key: STORAGE.installation, device: freshDevice, generation: 0 });
+        const result = await this.writeState(database, (rows3, transaction, before) => {
+          const local = installationFromRows(rows3) ?? installation({ key: STORAGE.installation, device: freshDevice, generation: 0 });
           const now2 = Date.now(), stamp = tickClock(local.device, now2, local.clock, latestStamp(before));
           const context2 = { id: id2, stamp, at: recordedInstant({ milliseconds: now2, zone: Intl.DateTimeFormat().resolvedOptions().timeZone }), actor: { source: "user", device: local.device } };
           let next = plan(before, context2, rows3);
@@ -4169,7 +4465,7 @@
             }
           }
           const writes = features();
-          validateLibraryReferences(featureResult(rows3, writes), next.snapshot, before);
+          validateLibraryReferences(featureResult(rows3, writes), next.validation ?? next.snapshot, before);
           for (const write2 of writes) {
             const store = transaction.objectStore(write2.storeName);
             if (write2.kind === "put") store.put(write2.record);
@@ -4177,7 +4473,7 @@
           }
           if (!next.event) return next;
           const change = next.event;
-          const evidence2 = observed();
+          const evidence2 = observed2();
           if (evidence2 && next.snapshot.settings.find((row) => row.key === "learning")?.value === "on") {
             const checked = readingEvidence(evidence2);
             const event = observationEvent({ id: uuid7(), type: "observation", schema: 1, stamp, evidence: { ...checked, context: { ...checked.context && typeof checked.context === "object" && !Array.isArray(checked.context) ? checked.context : { reading: checked.context }, changeEvent: change.id } } });
@@ -4197,7 +4493,9 @@
             if (isLive(delta.after) && delta.after.kind === "trail") trails.add(delta.after.id);
           });
           const links = change.links.filter((delta) => !trails.has(delta.after.from) && !trails.has(delta.after.to) && !(delta.before && (trails.has(delta.before.from) || trails.has(delta.before.to))));
-          if (records2.length || links.length || change.settings.length) transaction.objectStore(GRAPH_STORES.events).add({ ...change, records: records2, links });
+          const persisted = records2.length || links.length || change.settings.length ? changeEvent({ ...change, records: records2, links }) : void 0;
+          if (persisted) transaction.objectStore(GRAPH_STORES.events).add(persisted);
+          if (records2.length !== change.records.length || links.length !== change.links.length) next = { ...next, snapshot: graphSnapshot({ ...next.snapshot, events: next.snapshot.events.filter((event) => event.id !== change.id).concat(persisted ? [persisted] : []) }) };
           transaction.objectStore(GRAPH_STORES.settings).put(installation({ ...local, clock: stamp, generation: local.generation + 1 }));
           return next;
         });
@@ -4214,7 +4512,7 @@
       this.database = database;
     }
     async list() {
-      return snapshotTransaction(await this.database.open(), [GRAPH_STORES.events], "readonly", (rows3) => rows3[GRAPH_STORES.events].map(graphEvent).filter((event) => !isChange(event)), { [GRAPH_STORES.events]: { index: "type", key: "observation" } });
+      return snapshotTransaction(await this.database.open(), [GRAPH_STORES.events], "readonly", (rows3) => rows3[GRAPH_STORES.events].map(graphEvent).filter((event) => isObservation(event)), { [GRAPH_STORES.events]: { index: "type", key: "observation" } });
     }
     async lease() {
       return snapshotTransaction(await this.database.open(), [GRAPH_STORES.settings], "readonly", (rows3) => {
@@ -4231,7 +4529,7 @@
           const settings2 = rows3[GRAPH_STORES.settings].filter((row) => !(row && typeof row === "object" && "key" in row && row.key === STORAGE.installation)).map(graphSetting);
           const consent = settings2.find((row) => row.key === "learning"), current2 = installationFromRows(rows3);
           if (consent?.value !== "on" || current2?.device !== lease.device || (current2.erasure ?? 0) !== lease.erasure || JSON.stringify(consent.revision) !== JSON.stringify(lease.consent)) return void 0;
-          const events = rows3[GRAPH_STORES.events].map(graphEvent), observations = events.filter((event2) => !isChange(event2)).sort((a, b) => a.id.localeCompare(b.id));
+          const events = rows3[GRAPH_STORES.events].map(graphEvent), observations = events.filter((event2) => isObservation(event2)).sort((a, b) => a.id.localeCompare(b.id));
           if (evidence2.observation && !observations.some((row) => row.id === evidence2.observation)) throw new ContractError("The reading evidence has already been forgotten.");
           const local = installationFromRows(rows3) ?? installation({ key: STORAGE.installation, device: freshDevice, generation: 0 });
           const stamp = tickClock(local.device, Date.now(), local.clock), event = observationEvent({ id: id2, type: "observation", schema: 1, stamp, evidence: evidence2 });
@@ -4250,7 +4548,7 @@
     async forget(ids) {
       await withGraphLock(async () => {
         await snapshotTransaction(await this.database.open(), [GRAPH_STORES.events, GRAPH_STORES.settings], "readwrite", (rows3, tx) => {
-          const observations = rows3[GRAPH_STORES.events].map(graphEvent).filter((event) => !isChange(event));
+          const observations = rows3[GRAPH_STORES.events].map(graphEvent).filter((event) => isObservation(event));
           const removed = new Set(ids ?? observations.map((event) => event.id));
           let grew = true;
           while (grew) {
@@ -4266,6 +4564,87 @@
         }, { [GRAPH_STORES.events]: { index: "type", key: "observation" } });
         this.database.observationsCommitted();
       });
+    }
+  };
+
+  // src/domain/graph/read-set.ts
+  var identity = (row) => "id" in row ? String(row.id) : "key" in row ? String(row.key) : "";
+  var observed = (value, mode) => mode === "keys" ? value && typeof value === "object" ? Object.keys(value) : [] : mode === "shape" ? value === null ? "null" : Array.isArray(value) ? "array" : typeof value : value;
+  var same2 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  var at = (value, path) => path.reduce((current2, key4) => current2 && typeof current2 === "object" ? Object.getOwnPropertyDescriptor(current2, key4)?.value : void 0, value);
+  var GraphReadSet = class {
+    constructor(base, enabled = true) {
+      this.enabled = enabled;
+      this.indexes = /* @__PURE__ */ new Map();
+      this.memberships = /* @__PURE__ */ new Map();
+      this.reads = /* @__PURE__ */ new Map();
+      this.base = graphSnapshot(base);
+      if (enabled) for (const key4 of ["records", "links", "settings", "events"]) this.indexes.set(key4, new Map(this.base[key4].map((row) => [identity(row), row])));
+    }
+    collection(collection, rows3, scope = "all", select = () => true) {
+      if (!this.enabled) return rows3;
+      const key4 = `${collection}:${scope}`;
+      if (!this.memberships.has(key4)) this.memberships.set(key4, { collection, select, keys: this.base[collection].filter(select).map(identity) });
+      return rows3.map((row) => this.wrap(collection, identity(row), row, []));
+    }
+    snapshot(snapshot) {
+      if (!this.enabled) return snapshot;
+      return new Proxy({ ...snapshot }, { get: (target, key4) => {
+        if (key4 === "records" || key4 === "links" || key4 === "settings" || key4 === "events") return this.collection(key4, target[key4]);
+        return Reflect.get(target, key4);
+      }, getOwnPropertyDescriptor: (target, key4) => {
+        const descriptor = Reflect.getOwnPropertyDescriptor(target, key4);
+        if (descriptor && (key4 === "records" || key4 === "links" || key4 === "settings" || key4 === "events")) return { ...descriptor, value: this.collection(key4, target[key4]) };
+        return descriptor;
+      } });
+    }
+    note(collection, id2, path, mode = "value") {
+      const key4 = JSON.stringify([collection, id2, path, mode]);
+      if (this.reads.has(key4)) return;
+      const row = this.indexes.get(collection)?.get(id2), value = at(row, path);
+      this.reads.set(key4, { collection, id: id2, path, mode, value: observed(value, mode) });
+    }
+    wrap(collection, id2, source2, path) {
+      if (!source2 || typeof source2 !== "object") {
+        this.note(collection, id2, path);
+        return source2;
+      }
+      this.note(collection, id2, path, "shape");
+      const target = Array.isArray(source2) ? [...source2] : { ...source2 };
+      const get = (key4) => {
+        const value = Reflect.get(target, key4);
+        if (typeof key4 === "symbol" || typeof value === "function") return value;
+        return this.wrap(collection, id2, value, [...path, key4]);
+      };
+      return new Proxy(target, {
+        get: (_target, key4) => get(key4),
+        has: (_target, key4) => {
+          if (typeof key4 === "string") this.note(collection, id2, [...path, key4]);
+          return Reflect.has(target, key4);
+        },
+        ownKeys: () => {
+          this.note(collection, id2, path, "keys");
+          return Reflect.ownKeys(target);
+        },
+        getOwnPropertyDescriptor: (_target, key4) => {
+          const descriptor = Reflect.getOwnPropertyDescriptor(target, key4);
+          return descriptor && "value" in descriptor ? { ...descriptor, value: get(key4) } : descriptor;
+        }
+      });
+    }
+    assert(current2) {
+      if (!this.enabled && !same2([this.base.records, this.base.links, this.base.settings], [current2.records, current2.links, current2.settings])) throw new StaleGraphAction();
+      for (const { collection, select, keys } of this.memberships.values()) if (!same2(current2[collection].filter(select).map(identity), keys)) throw new StaleGraphAction();
+      const indexes = /* @__PURE__ */ new Map();
+      for (const { collection, id: id2, path, mode, value } of this.reads.values()) {
+        let index = indexes.get(collection);
+        if (!index) {
+          index = new Map(current2[collection].map((row) => [identity(row), row]));
+          indexes.set(collection, index);
+        }
+        const actual = at(index.get(id2), path);
+        if (!same2(observed(actual, mode), value)) throw new StaleGraphAction();
+      }
     }
   };
 
@@ -4314,13 +4693,6 @@
       await completed;
     } catch {
     }
-  }
-  function deepFreeze(value) {
-    if (value && typeof value === "object" && !Object.isFrozen(value)) {
-      Object.freeze(value);
-      for (const inner of Object.values(value)) deepFreeze(inner);
-    }
-    return value;
   }
   var CACHE_CHANNEL = STORAGE.channel;
   var AppDatabase = class {
@@ -4641,9 +5013,13 @@
   init_identity();
   init_codec();
   var CommandDraft = class extends AppDatabase {
-    constructor(snapshot) {
+    constructor(snapshot, tracing = true) {
       super();
-      this.planned = new DraftGraph(this, snapshot);
+      this.readSet = new GraphReadSet(snapshot, tracing);
+      this.planned = new DraftGraph(this, snapshot, this.readSet);
+    }
+    finish() {
+      return this.planned.result();
     }
     get graph() {
       return this.planned;
@@ -4659,46 +5035,53 @@
     }
   };
   var DraftGraph = class extends GraphRepository {
-    constructor(database, state) {
+    constructor(database, state, trace) {
       super(database);
       this.state = state;
+      this.trace = trace;
       this.steps = 0;
       this.device = uuid7();
+    }
+    result() {
+      return this.state;
     }
     context() {
       const wall = Math.max(Date.now(), ...this.state.records.map((row) => row.stamp.wall));
       return { id: uuid7(), stamp: { wall, counter: this.steps++, device: this.device }, at: { milliseconds: wall, zone: "UTC" }, actor: { source: "user", device: this.device } };
     }
     async snapshot() {
-      return this.state;
+      return this.trace.snapshot(this.state);
     }
     async collection(name3) {
-      return projectLibrary(this.state)[name3];
+      return projectLibrary(this.trace.snapshot(this.state))[name3];
+    }
+    async journeyDirectory(_id) {
+      return { views: projectLibrary(this.trace.snapshot(this.state)), defaultCurrency: await this.getSetting("defaultCurrency") };
     }
     async everydayDirectory() {
-      return { records: this.state.records.filter(isLive), links: this.state.links.filter((row) => !row.deleted) };
+      return { records: this.trace.collection("records", this.state.records).filter(isLive), links: this.trace.collection("links", this.state.links).filter((row) => !row.deleted) };
     }
     async moneyDirectory() {
-      return { records: this.state.records.filter(isLive), links: this.state.links.filter((row) => !row.deleted) };
+      return { records: this.trace.collection("records", this.state.records).filter(isLive), links: this.trace.collection("links", this.state.links).filter((row) => !row.deleted) };
     }
     async byKind(kind) {
-      return this.state.records.filter(isLive).filter((row) => row.kind === kind);
+      return this.trace.collection("records", this.state.records).filter(isLive).filter((row) => row.kind === kind);
     }
     async owned(owner, kind) {
-      return this.state.records.filter(isLive).filter((row) => row.owner === owner && (!kind || row.kind === kind));
+      return this.trace.collection("records", this.state.records).filter(isLive).filter((row) => row.owner === owner && (!kind || row.kind === kind));
     }
     async related(id2, role) {
-      const links = this.state.links.filter((row) => !row.deleted && (!role || row.role === role));
-      return { record: this.state.records.filter(isLive).find((row) => row.id === id2), owned: await this.owned(id2), incoming: links.filter((row) => row.to === id2), outgoing: links.filter((row) => row.from === id2) };
+      const links = this.trace.collection("links", this.state.links).filter((row) => !row.deleted && (!role || row.role === role));
+      return { record: this.trace.collection("records", this.state.records).filter(isLive).find((row) => row.id === id2), owned: await this.owned(id2), incoming: links.filter((row) => row.to === id2), outgoing: links.filter((row) => row.from === id2) };
     }
     async getSetting(key4) {
-      return this.state.settings.find((row) => row.key === key4)?.value ?? DEFAULT_SETTINGS[key4];
+      return this.trace.collection("settings", this.state.settings).find((row) => row.key === key4)?.value ?? DEFAULT_SETTINGS[key4];
     }
     async preferences() {
-      return { ...DEFAULT_SETTINGS, ...Object.fromEntries(this.state.settings.map((row) => [row.key, row.value])) };
+      return { ...DEFAULT_SETTINGS, ...Object.fromEntries(this.trace.collection("settings", this.state.settings).map((row) => [row.key, row.value])) };
     }
     async editFeatures(decide2) {
-      const decision = decide2(this.state, {});
+      const decision = decide2(this.trace.snapshot(this.state), {});
       if (decision.writes.length || decision.observation) throw new ContractError("A command draft accepts graph changes only.");
       const context2 = this.context();
       const result = decision.undos ? planGraphBatch(this.state, decision.undos, decision.action, context2) : decision.undo ? planGraphUndo(this.state, decision.undo, context2) : planGraphAction(this.state, decision.action ?? {}, context2);
@@ -4972,9 +5355,9 @@
   var meaningful = (text2) => /[\p{L}\p{N}]/u.test(text2);
   function withoutLeading(text2, drop) {
     const words2 = text2.trimStart().split(/(\s+)/);
-    let at = 0;
-    while (at < words2.length && (/^\s*$/.test(words2[at] ?? "") || drop(words2[at] ?? ""))) at += 1;
-    const rest = words2.slice(at).join("");
+    let at2 = 0;
+    while (at2 < words2.length && (/^\s*$/.test(words2[at2] ?? "") || drop(words2[at2] ?? ""))) at2 += 1;
+    const rest = words2.slice(at2).join("");
     return rest.trim() ? rest : text2;
   }
 
@@ -5335,8 +5718,8 @@
     const table = Array.from({ length: n + 1 }, (_, i2) => Array.from({ length: m + 1 }, (_2, j2) => i2 === 0 ? j2 : j2 === 0 ? i2 : 0));
     for (let i2 = 1; i2 <= n; i2 += 1) {
       for (let j2 = 1; j2 <= m; j2 += 1) {
-        const same3 = typed[i2 - 1] === word[j2 - 1];
-        let best = Math.min((table[i2 - 1]?.[j2] ?? 0) + 1, (table[i2]?.[j2 - 1] ?? 0) + 1, (table[i2 - 1]?.[j2 - 1] ?? 0) + (same3 ? 0 : 1));
+        const same4 = typed[i2 - 1] === word[j2 - 1];
+        let best = Math.min((table[i2 - 1]?.[j2] ?? 0) + 1, (table[i2]?.[j2 - 1] ?? 0) + 1, (table[i2 - 1]?.[j2 - 1] ?? 0) + (same4 ? 0 : 1));
         if (i2 > 1 && j2 > 1 && typed[i2 - 1] === word[j2 - 2] && typed[i2 - 2] === word[j2 - 1]) best = Math.min(best, (table[i2 - 2]?.[j2 - 2] ?? 0) + 1);
         table[i2][j2] = best;
       }
@@ -5345,26 +5728,26 @@
     const kinds = [];
     let i = n;
     let j = m;
-    const at = (a, b) => table[a]?.[b] ?? Infinity;
+    const at2 = (a, b) => table[a]?.[b] ?? Infinity;
     while (i > 0 || j > 0) {
-      const here = at(i, j);
-      if (i > 1 && j > 1 && typed[i - 1] === word[j - 2] && typed[i - 2] === word[j - 1] && typed[i - 1] !== typed[i - 2] && at(i - 2, j - 2) + 1 === here) {
+      const here = at2(i, j);
+      if (i > 1 && j > 1 && typed[i - 1] === word[j - 2] && typed[i - 2] === word[j - 1] && typed[i - 1] !== typed[i - 2] && at2(i - 2, j - 2) + 1 === here) {
         kinds.push("swap");
         i -= 2;
         j -= 2;
         continue;
       }
-      if (i > 0 && j > 0 && typed[i - 1] === word[j - 1] && at(i - 1, j - 1) === here) {
+      if (i > 0 && j > 0 && typed[i - 1] === word[j - 1] && at2(i - 1, j - 1) === here) {
         i -= 1;
         j -= 1;
         continue;
       }
-      if (j > 0 && at(i, j - 1) + 1 === here) {
+      if (j > 0 && at2(i, j - 1) + 1 === here) {
         kinds.push(word[j - 1] === word[j - 2] || word[j - 1] === word[j] ? "doubled" : "missing");
         j -= 1;
         continue;
       }
-      if (i > 0 && at(i - 1, j) + 1 === here) {
+      if (i > 0 && at2(i - 1, j) + 1 === here) {
         kinds.push(typed[i - 1] === typed[i - 2] || typed[i - 1] === typed[i] ? "doubled" : "extra");
         i -= 1;
         continue;
@@ -6003,10 +6386,10 @@
   var PLANNING_FIRST = new RegExp(String.raw`^(?:(?:${anyOf(JOURNEY_PLANNING)})\s+)?(?:(?:a|an|our|my|the)\s+)?(?:new\s+)?`, "i");
   function journeyName(words2) {
     const said = tidy(words2);
-    const at = JOURNEY_WORD.exec(said);
-    if (!at) return said.replace(/^(?:to|for)\s+/i, "");
-    const after = tidy(said.slice(at.index + at[0].length));
-    const before = tidy(said.slice(0, at.index).replace(PLANNING_FIRST, ""));
+    const at2 = JOURNEY_WORD.exec(said);
+    if (!at2) return said.replace(/^(?:to|for)\s+/i, "");
+    const after = tidy(said.slice(at2.index + at2[0].length));
+    const before = tidy(said.slice(0, at2.index).replace(PLANNING_FIRST, ""));
     const destination2 = /^(?:to|for|in)\s+(.+)$/i.exec(after)?.[1];
     return tidy(destination2 ?? (before || after));
   }
@@ -6055,8 +6438,8 @@
     const said = tidy(kept2?.[1] ?? kept2?.[2] ?? words2).toLowerCase().replace(/^(?:my|the|some)\s+/, "");
     const habit = context2.habits.find((title) => {
       const name3 = title.toLowerCase();
-      const same3 = said === name3 || said.startsWith(`${name3} `) || name3.startsWith(`${said} `);
-      return kept2 ? same3 : pastOf(said, name3);
+      const same4 = said === name3 || said.startsWith(`${name3} `) || name3.startsWith(`${said} `);
+      return kept2 ? same4 : pastOf(said, name3);
     });
     if (!habit) return void 0;
     const day2 = found?.dayFrom ? dayGone(found, context2) : void 0;
@@ -7015,12 +7398,12 @@
       if (current2.words.length) stretches.push(current2);
       current2 = { words: [] };
     };
-    for (let at = 0; at < words2.length; at += 1) {
-      const written = words2[at] ?? "";
+    for (let at2 = 0; at2 < words2.length; at2 += 1) {
+      const written = words2[at2] ?? "";
       const lower = written.toLowerCase();
       const count2 = /^\d{1,3}$/.test(lower) ? Number(lower) : /^x\d{1,3}$/.test(lower) ? void 0 : COUNTS[lower];
       const roles2 = grammarOf(lower);
-      if (count2 !== void 0 && words2[at + 1] && !grammarOf((words2[at + 1] ?? "").toLowerCase()).length) {
+      if (count2 !== void 0 && words2[at2 + 1] && !grammarOf((words2[at2 + 1] ?? "").toLowerCase()).length) {
         close();
         if (lower !== "a" && lower !== "an") current2.quantity = count2;
         continue;
@@ -7031,8 +7414,8 @@
         close();
         continue;
       }
-      if (MEASURES.test(lower) && words2[at + 1]?.toLowerCase() === "of") {
-        at += 1;
+      if (MEASURES.test(lower) && words2[at2 + 1]?.toLowerCase() === "of") {
+        at2 += 1;
         continue;
       }
       if (roles2.length && lower !== "of" && !roles2.every((role) => role === "general")) {
@@ -7077,15 +7460,15 @@
     let text2 = "";
     let last;
     for (const piece2 of pieces) {
-      for (let at = piece2.from; at < piece2.to; at += 1) {
-        const token2 = lattice.tokens[at];
+      for (let at2 = piece2.from; at2 < piece2.to; at2 += 1) {
+        const token2 = lattice.tokens[at2];
         if (!token2) continue;
-        const previous = lattice.tokens[at - 1];
-        const between = last === void 0 ? "" : last === at ? token2.glued ? " " : lattice.text.slice(previous?.end ?? token2.start, token2.start) : " ";
+        const previous = lattice.tokens[at2 - 1];
+        const between = last === void 0 ? "" : last === at2 ? token2.glued ? " " : lattice.text.slice(previous?.end ?? token2.start, token2.start) : " ";
         if (piece2.value.kind === "word" && piece2.value.joined === "spaced") {
-          if (at === piece2.from) text2 += between + piece2.value.word;
+          if (at2 === piece2.from) text2 += between + piece2.value.word;
         } else text2 += between + token2.text;
-        last = at + 1;
+        last = at2 + 1;
       }
     }
     return text2;
@@ -7199,9 +7582,9 @@
     const moment2 = momentOf(path.pieces, context2);
     const lastName = names[names.length - 1];
     const after = path.pieces.filter((piece2) => piece2.from >= lastName.to && !isDay(piece2) && !empty(piece2));
-    const at = after[0] && isWord(after[0]) && after[0].value.kind === "word" && after[0].value.word === "at";
-    const rest = titled(wordsOf(lattice, at ? after.slice(1) : after)).replace(/^./, (first) => first.toLocaleLowerCase());
-    const where = rest ? at || !met ? { place: rest } : { detail: rest } : {};
+    const at2 = after[0] && isWord(after[0]) && after[0].value.kind === "word" && after[0].value.word === "at";
+    const rest = titled(wordsOf(lattice, at2 ? after.slice(1) : after)).replace(/^./, (first) => first.toLocaleLowerCase());
+    const where = rest ? at2 || !met ? { place: rest } : { detail: rest } : {};
     if (met) {
       const day2 = moment2 ? dayGone(moment2, context2) : void 0;
       return { kind: "person", text: list2.join(", "), names: list2, ...where, ...moment2 && day2 ? { when: `${day2}T${pad(moment2.hour ?? 12)}:${pad(moment2.minute)}`, hasTime: moment2.hour !== void 0 } : {} };
@@ -7253,7 +7636,7 @@
       return changed2 ? { ...read3, text: items2.map((item) => item.name).join(", "), items: items2 } : void 0;
     }
     const first = path.pieces.findIndex((piece2) => !empty(piece2) && !(piece2.value.kind === "word" && piece2.value.opens) && !["pack", "buy", "bought"].includes(cueRole(piece2) ?? ""));
-    const pieces = path.pieces.filter((piece2, at) => !empty(piece2) && !(piece2.value.kind === "word" && piece2.value.opens) && !(at < first && ["pack", "buy", "bought"].includes(cueRole(piece2) ?? "")));
+    const pieces = path.pieces.filter((piece2, at2) => !empty(piece2) && !(piece2.value.kind === "word" && piece2.value.opens) && !(at2 < first && ["pack", "buy", "bought"].includes(cueRole(piece2) ?? "")));
     const words2 = wordsOf(lattice, pieces).split(/\s+/).filter((word) => /[\p{L}\d]/u.test(word));
     const parts2 = cut(words2);
     if (!parts2) return void 0;
@@ -7918,15 +8301,15 @@
     const back = new Array(moves.length).fill(void 0);
     const from = new Array(moves.length).fill(-1);
     best[startOf(frame2)] = 0;
-    for (let at = 0; at < moves.length; at += 1) {
-      const here = best[at] ?? Infinity;
+    for (let at2 = 0; at2 < moves.length; at2 += 1) {
+      const here = best[at2] ?? Infinity;
       if (here === Infinity) continue;
-      for (const step of moves[at] ?? []) {
+      for (const step of moves[at2] ?? []) {
         const cost = here + weigh(step.features);
         if (cost < (best[step.next] ?? Infinity)) {
           best[step.next] = cost;
           back[step.next] = step;
-          from[step.next] = at;
+          from[step.next] = at2;
         }
       }
     }
@@ -7934,9 +8317,9 @@
     if ((best[end] ?? Infinity) === Infinity) return void 0;
     const pieces = [];
     const features = [];
-    for (let at = end; at !== startOf(frame2) && back[at]; at = from[at] ?? -1) {
-      pieces.unshift(back[at].piece);
-      features.unshift(...back[at].features);
+    for (let at2 = end; at2 !== startOf(frame2) && back[at2]; at2 = from[at2] ?? -1) {
+      pieces.unshift(back[at2].piece);
+      features.unshift(...back[at2].features);
     }
     return { frame: frame2, lattice, cost: (best[end] ?? 0) + costOf([frame2.base], weights), pieces, features: [frame2.base, ...features] };
   }
@@ -8299,8 +8682,8 @@
     const weight = (word) => Math.log(1 + names.length / (documents.get(word) ?? 1));
     const vocabulary = [...documents.keys()];
     const postings = /* @__PURE__ */ new Map();
-    names.forEach(({ words: words2 }, at) => {
-      for (const word of words2) postings.set(word, [...postings.get(word) ?? [], at]);
+    names.forEach(({ words: words2 }, at2) => {
+      for (const word of words2) postings.set(word, [...postings.get(word) ?? [], at2]);
     });
     const tree = new BkTree();
     for (const word of vocabulary) tree.add(word);
@@ -8314,7 +8697,7 @@
         else high = mid;
       }
       const words2 = [];
-      for (let at = low; at < sorted2.length && sorted2[at]?.startsWith(start); at += 1) words2.push(sorted2[at] ?? "");
+      for (let at2 = low; at2 < sorted2.length && sorted2[at2]?.startsWith(start); at2 += 1) words2.push(sorted2[at2] ?? "");
       return words2;
     };
     for (const word of vocabulary) {
@@ -8372,8 +8755,8 @@
       const reach = asked.map((word) => [...meets(word).keys()].flatMap((other) => postings.get(other) ?? []));
       const narrowest = reach.reduce((a, b) => b.length < a.length ? b : a);
       const hits = [];
-      for (const at of new Set(narrowest)) {
-        const entry = names[at];
+      for (const at2 of new Set(narrowest)) {
+        const entry = names[at2];
         if (!entry) continue;
         const { record, words: named2 } = entry;
         if (kinds && !kinds.includes(record.kind)) continue;
@@ -8512,11 +8895,11 @@
   }
   function doneByItsVerb(text2, index) {
     const words2 = text2.toLowerCase().split(/[^\p{L}\p{N}'’]+/u).filter(Boolean);
-    for (const [at, word] of words2.entries()) {
+    for (const [at2, word] of words2.entries()) {
       if (!formsOf(word).includes("past")) continue;
       const bases = baseOf(word);
       if (!bases.length) continue;
-      const rest = contentWords(words2.filter((_, other) => other !== at).join(" "));
+      const rest = contentWords(words2.filter((_, other) => other !== at2).join(" "));
       if (!rest.length) continue;
       const hits = index.find(rest, ["task", "prep"]).filter((hit) => bases.includes(stem(hit.record.name.split(/\s+/)[0] ?? "")));
       const targets = chooseTargets(hits);
@@ -8556,18 +8939,18 @@
   function onlyNames(tokens) {
     const content2 = tokens.filter((token2) => !token2.mark);
     if (content2.length < 2) return false;
-    return content2.every((token2, at) => {
+    return content2.every((token2, at2) => {
       const roles2 = grammarOf(token2.lower);
-      const next = content2[at + 1];
+      const next = content2[at2 + 1];
       const named2 = next && !grammarOf(next.lower).length && !/^\d/.test(next.text);
       if (roles2.some((role) => role === "subject" || role === "helper" || role === "question" || role === "negation")) return false;
       if ((/^\d{1,2}$/.test(token2.text) || NUMBER_WORDS[token2.lower] !== void 0) && named2) return true;
-      if (rolesOf(token2.lower).some((role) => role !== "document" && role !== "meal" && !(role === "pack" && at > 0 && named2))) return false;
+      if (rolesOf(token2.lower).some((role) => role !== "document" && role !== "meal" && !(role === "pack" && at2 > 0 && named2))) return false;
       const forms = formsOf(token2.lower).filter((form2) => form2 !== "gerund");
-      const naming = at === 0 && next !== void 0 && STARTER_ITEMS2.knows([token2.lower, next.lower]);
-      if (forms.length && !naming && !(at > 0 && forms.every((form2) => form2 === "base")) && !(named2 && forms.every((form2) => form2 === "past"))) return false;
-      if (/^x\d{1,3}$/i.test(token2.text) && at > 0) return true;
-      if (/\d/.test(token2.text) || at === 0 && verbSlipOf(token2.lower)) return false;
+      const naming = at2 === 0 && next !== void 0 && STARTER_ITEMS2.knows([token2.lower, next.lower]);
+      if (forms.length && !naming && !(at2 > 0 && forms.every((form2) => form2 === "base")) && !(named2 && forms.every((form2) => form2 === "past"))) return false;
+      if (/^x\d{1,3}$/i.test(token2.text) && at2 > 0) return true;
+      if (/\d/.test(token2.text) || at2 === 0 && verbSlipOf(token2.lower)) return false;
       if (roles2.length) return true;
       if (WHEN_START.has(token2.lower) || fixSlips(token2.lower) !== token2.lower || NUMBER_WORDS[token2.lower] !== void 0 || AM_PM.test(token2.lower)) return false;
       return !/^(?:sunrise|sunset|dawn|dusk|tmrw|tomorow|tommorow)$/.test(token2.lower);
@@ -8742,10 +9125,10 @@
       const word = raw.trim();
       const mark = MARK.test(raw);
       const pieces = !mark && lexicon && /\p{L}/u.test(word) ? parts(word, lexicon) : [word];
-      let at = start;
+      let at2 = start;
       return pieces.map((part, index) => {
-        const token2 = { text: part, lower: part.toLowerCase().replace(/[’]/g, "'"), start: at, end: at + part.length, mark, ...index > 0 ? { glued: true } : {} };
-        at += part.length;
+        const token2 = { text: part, lower: part.toLowerCase().replace(/[’]/g, "'"), start: at2, end: at2 + part.length, mark, ...index > 0 ? { glued: true } : {} };
+        at2 += part.length;
         return token2;
       });
     });
@@ -8832,14 +9215,14 @@
     const words2 = (from2, to) => tokens.slice(from2, to);
     const span = (from2, to) => tokens.slice(from2, to).map((token2, index) => (index === 0 ? "" : token2.glued ? " " : text2.slice(tokens[from2 + index - 1]?.end ?? token2.start, token2.start)) + (token2.respelled ? token2.lower : token2.text)).join("");
     const clean2 = (from2, to) => !words2(from2, to).some((token2) => token2.mark);
-    const word = (at) => {
-      const token2 = tokens[at];
+    const word = (at2) => {
+      const token2 = tokens[at2];
       return token2 && !token2.mark ? token2.lower : "";
     };
-    const isNumber = (at) => /^\d/.test(tokens[at]?.text ?? "") || NUMBER_WORDS[word(at)] !== void 0;
-    const isDayWord = (at) => DAY_WORD.has(word(at));
-    const phoneAt = (at) => {
-      let end = at;
+    const isNumber = (at2) => /^\d/.test(tokens[at2]?.text ?? "") || NUMBER_WORDS[word(at2)] !== void 0;
+    const isDayWord = (at2) => DAY_WORD.has(word(at2));
+    const phoneAt = (at2) => {
+      let end = at2;
       let digits = 0;
       if (/^\+\d{1,3}$/.test(tokens[end]?.text ?? "")) {
         digits += (tokens[end]?.text.length ?? 1) - 1;
@@ -8849,10 +9232,10 @@
         digits += tokens[end]?.text.length ?? 0;
         end += 1;
       }
-      return end - at >= 2 && digits >= 8 && digits <= 13 && !(at > 0 && /^\+?\d+$/.test(tokens[at - 1]?.text ?? "")) ? end : void 0;
+      return end - at2 >= 2 && digits >= 8 && digits <= 13 && !(at2 > 0 && /^\+?\d+$/.test(tokens[at2 - 1]?.text ?? "")) ? end : void 0;
     };
-    const countAfter = (at, end) => {
-      if (at === 0 || tokens[at - 1]?.mark || grammarOf(word(at - 1)).length > 0) return false;
+    const countAfter = (at2, end) => {
+      if (at2 === 0 || tokens[at2 - 1]?.mark || grammarOf(word(at2 - 1)).length > 0) return false;
       const next = tokens[end];
       return !next || next.mark || isDayWord(end) || mayStartWhen(next) || isNumber(end) || grammarOf(next.lower).length > 0;
     };
@@ -8867,16 +9250,16 @@
     const { listed, opening: opening2 } = listing(tokens);
     const caselessLine = /\p{Lu}/u.test(text2) && text2 === text2.toUpperCase();
     const today = Temporal.dateInTimeZone(context2.now, context2.timeZone);
-    const judgesHere = (at) => {
-      if (at > 0 && /^\p{Lu}/u.test(tokens[at]?.text ?? "") && !caselessLine) return false;
-      if (grammarOf(word(at)).length) return false;
-      const strength = context2.meaning?.judges(word(at));
+    const judgesHere = (at2) => {
+      if (at2 > 0 && /^\p{Lu}/u.test(tokens[at2]?.text ?? "") && !caselessLine) return false;
+      if (grammarOf(word(at2)).length) return false;
+      const strength = context2.meaning?.judges(word(at2));
       if (!strength) return false;
       if (strength === "strong") return true;
-      const next = tokens[at + 1];
-      return !next || next.mark || /^(?:is|are|was|were|so|very|too|really|quite|super|pretty)$/.test(word(at - 1));
+      const next = tokens[at2 + 1];
+      return !next || next.mark || /^(?:is|are|was|were|so|very|too|really|quite|super|pretty)$/.test(word(at2 - 1));
     };
-    const meetsSomeone2 = (at) => rolesOf(word(at)).some((role) => role === "met" || role === "meet") || word(at) === "with";
+    const meetsSomeone2 = (at2) => rolesOf(word(at2)).some((role) => role === "met" || role === "meet") || word(at2) === "with";
     const formAt = [];
     for (let from2 = 0; from2 < n; from2 += 1) {
       const token2 = tokens[from2];
@@ -9072,7 +9455,7 @@
       const caseless = /\p{Lu}/u.test(text2) && text2 === text2.toUpperCase();
       const shown = caseless ? token2.lower : token2.text;
       const another = /^(?:and|&|,)$/.test(tokens[from2 - 1]?.lower ?? "") && /^\p{Lu}/u.test(tokens[from2 - 2]?.text ?? "");
-      const reached = tokens.slice(from2 + 1).some((each, at) => CONTACT.test(each.text) || phoneAt(from2 + 1 + at) !== void 0);
+      const reached = tokens.slice(from2 + 1).some((each, at2) => CONTACT.test(each.text) || phoneAt(from2 + 1 + at2) !== void 0);
       const bare = shown.replace(POSSESSIVE, "");
       if (nameLike && (from2 > 0 || reached) && (/^\p{Lu}\p{Ll}+$/u.test(bare) || caseless && reached && /^\p{L}+$/u.test(bare))) pieces.push(piece(from2, from2 + 1, { kind: "name", name: caseless ? bare.charAt(0).toLocaleUpperCase() + bare.slice(1) : bare, known: false }, meetsSomeone2(from2 - 1) || another ? ["name.met"] : ["name.capitalised"]));
       else if (nameLike && from2 === 0 && reached && /^\p{Ll}+$/u.test(bare) && !form2.length) {
@@ -9081,7 +9464,7 @@
         pieces.push(piece(from2, from2 + 1, { kind: "name", name: shown.charAt(0).toLocaleUpperCase() + shown.slice(1), known: false }, ["name.loose"]));
       }
       const subject = grammar2.includes("subject");
-      const verbAt = (at) => grammarOf(word(at)).includes("helper") || formsOf(word(at)).some((form3) => form3 !== "gerund");
+      const verbAt = (at2) => grammarOf(word(at2)).includes("helper") || formsOf(word(at2)).some((form3) => form3 !== "gerund");
       if (subject && verbAt(from2 + 1)) pieces.push(piece(from2, from2 + 2, { kind: "shape", shape: "clause" }, ["shape"]));
       if (!grammar2.length && /^\p{L}+$/u.test(token2.text) && !rolesOf(token2.lower).length && (/^(?:is|are|was|were)$/.test(word(from2 + 1)) || formsOf(word(from2 + 1)).includes("past") && !rolesOf(word(from2 + 1)).length)) {
         pieces.push(piece(from2, from2 + 2, { kind: "shape", shape: "clause" }, ["shape"]));
@@ -9125,33 +9508,33 @@
     const weights = context2.weights ?? WEIGHTS;
     const names = new Set((context2.names ?? []).flatMap((name3) => name3.toLowerCase().split(/\s+/)));
     const caseless = /\p{Lu}/u.test(text2) && text2 === text2.toUpperCase();
-    const options = tokens.map((token2, at) => {
-      if (token2.mark || token2.glued || tokens[at + 1]?.glued) return [];
-      if (at > 0 && /^\p{Lu}/u.test(token2.text) && !caseless) return [];
+    const options = tokens.map((token2, at2) => {
+      if (token2.mark || token2.glued || tokens[at2 + 1]?.glued) return [];
+      if (at2 > 0 && /^\p{Lu}/u.test(token2.text) && !caseless) return [];
       const word = token2.lower;
       if (names.has(word) || lexicon.yours(word) || STARTER_WORDS.has(word)) return [];
       const named2 = /^\p{Lu}/u.test(token2.text) && !caseless;
-      const typing = at === tokens.length - 1;
+      const typing = at2 === tokens.length - 1;
       return spellings(word, context2.meaning).filter((spelling2) => !(named2 && CAPITALISED.has(spelling2.word))).filter((spelling2) => !(typing && spelling2.word.startsWith(word))).map((spelling2) => {
         const features = featuresOf(spelling2, weights);
         return { spelling: spelling2, features, cost: costOf(features, weights) };
       }).sort((a, b) => a.cost - b.cost);
     });
     const reading2 = (choice) => ({
-      tokens: tokens.map((token2, at) => {
-        const each = options[at]?.[choice.get(at) ?? -1];
+      tokens: tokens.map((token2, at2) => {
+        const each = options[at2]?.[choice.get(at2) ?? -1];
         return each ? { ...token2, lower: each.spelling.word, respelled: true } : token2;
       }),
-      features: [...choice].flatMap(([at, which]) => options[at]?.[which]?.features ?? [])
+      features: [...choice].flatMap(([at2, which]) => options[at2]?.[which]?.features ?? [])
     });
-    const words2 = options.flatMap((each, at) => each.length ? [at] : []);
+    const words2 = options.flatMap((each, at2) => each.length ? [at2] : []);
     const readings = [{ tokens, features: [] }];
-    if (words2.length) readings.push(reading2(new Map(words2.map((at) => [at, 0]))));
-    const alone2 = words2.flatMap((at) => (options[at] ?? []).map((option, which) => ({ at, which, cost: option.cost }))).sort((a, b) => a.cost - b.cost);
-    for (const { at, which } of alone2) {
+    if (words2.length) readings.push(reading2(new Map(words2.map((at2) => [at2, 0]))));
+    const alone2 = words2.flatMap((at2) => (options[at2] ?? []).map((option, which) => ({ at: at2, which, cost: option.cost }))).sort((a, b) => a.cost - b.cost);
+    for (const { at: at2, which } of alone2) {
       if (readings.length >= MOST_READINGS) break;
       if (words2.length === 1 && which === 0 && readings.length > 1) continue;
-      readings.push(reading2(/* @__PURE__ */ new Map([[at, which]])));
+      readings.push(reading2(/* @__PURE__ */ new Map([[at2, which]])));
     }
     return readings.slice(0, MOST_READINGS);
   }
@@ -9163,8 +9546,8 @@
       return {
         line: spoken(text2, tokens),
         // The tokens are the typed ones, one for one: the typed line ends where the token that begins past the point does.
-        typedUpTo: (at) => {
-          const index = tokens.findIndex((_, each) => spoken(text2, tokens.slice(0, each + 1)).length > at);
+        typedUpTo: (at2) => {
+          const index = tokens.findIndex((_, each) => spoken(text2, tokens.slice(0, each + 1)).length > at2);
           return index < 0 ? text2 : text2.slice(0, tokens[index]?.start ?? text2.length);
         }
       };
@@ -9182,8 +9565,8 @@
     const readings = respellings(text2, context2);
     const lattices = readings.map((reading2) => scan(text2, context2, reading2.tokens));
     const lattice = lattices[0] ?? scan(text2, context2);
-    const paths = lattices.flatMap((each, at) => {
-      const features = readings[at]?.features ?? [];
+    const paths = lattices.flatMap((each, at2) => {
+      const features = readings[at2]?.features ?? [];
       const extra = costOf(features, weights);
       return FRAMES.map((frame2) => {
         const path = cheapest(each, frame2, weights);
@@ -9520,8 +9903,8 @@
   init_codec();
   init_identity();
   var INBOX_DESTINATIONS = ["keep", "preparation", "task", "packing", "itinerary", "goal", "habit", "note", "person", "place", "expense", "document"];
-  function sortPlan(snapshot, identity, input) {
-    const id2 = recordId(identity), live = snapshot.records.filter(isLive), old = live.find((row) => row.id === id2);
+  function sortPlan(snapshot, identity2, input) {
+    const id2 = recordId(identity2), live = snapshot.records.filter(isLive), old = live.find((row) => row.id === id2);
     if (!old?.inbox) throw new ContractError("This record is no longer waiting in the inbox.");
     const destination2 = member(input.destination, INBOX_DESTINATIONS, "inbox destination");
     if (old.kind === "file" && destination2 !== "keep") throw new ContractError("Move a file as it is; its bytes cannot become another kind.");
@@ -10104,7 +10487,7 @@
   // src/data/backup.ts
   init_identity();
   var BACKUP_FORMAT = "ayana.backup";
-  var BACKUP_FORMAT_VERSION = 8;
+  var BACKUP_FORMAT_VERSION = 9;
   var BackupContract = Object.freeze({
     format: BACKUP_FORMAT,
     formatVersion: BACKUP_FORMAT_VERSION
@@ -10348,7 +10731,22 @@
       const checked = graphSnapshot(graph), device = uuid7();
       for (const row of retainedFiles(checked)) await readVerified(this.files, row);
       validateLibraryReferences(data, checked);
-      await Promise.all(checked.records.filter(isLive).map((record) => record.kind === "trail" ? checkTrailIdentity(record) : record.kind === "moment" ? checkMomentIdentity(record) : Promise.resolve()));
+      const identities = /* @__PURE__ */ new Map();
+      const remember2 = (row) => {
+        if (row && isLive(row) && (row.kind === "trail" || row.kind === "moment")) identities.set(JSON.stringify([row.id, row.data]), row);
+      };
+      checked.records.forEach(remember2);
+      for (const event of checked.events) {
+        if (isChange(event)) for (const row of event.records) {
+          remember2(row.before);
+          remember2(row.after);
+        }
+        else if (event.type === "history") for (const row of event.records) {
+          remember2(row.first);
+          remember2(row.latest);
+        }
+      }
+      await Promise.all([...identities.values()].filter(isLive).map((record) => record.kind === "trail" ? checkTrailIdentity(record) : checkMomentIdentity(record)));
       await withGraphLock(async () => {
         const database = await this.database.open();
         await snapshotTransaction(database, [...USER_STORES, ...GRAPH_STORE_NAMES], "readwrite", (_rows, transaction) => {
@@ -10483,13 +10881,13 @@
         const row = requireIntent(snapshot, id2);
         if (expected && JSON.stringify(expected) !== JSON.stringify(row.revision)) throw new ContractError("This intent changed. Open it again before editing.");
         if (row.data.status.state === state) return { writes: [] };
-        const at = recordedInstant({ milliseconds: now2.getTime(), zone: timeZone(intentZone(row, snapshot.records.filter(isLive))) });
-        const data = intentData({ ...row.data, status: state === "open" ? { state } : { state, at } });
+        const at2 = recordedInstant({ milliseconds: now2.getTime(), zone: timeZone(intentZone(row, snapshot.records.filter(isLive))) });
+        const data = intentData({ ...row.data, status: state === "open" ? { state } : { state, at: at2 } });
         const old = moments(snapshot, id2), remove = state === "open" && row.data.status.state !== "cancelled" ? old.filter((moment2) => untouchedCompletion(snapshot, moment2, row)) : [];
         const momentId = uuid7(), completed = state === "done" || state === "reached";
         return { writes: [], action: {
           expect: [{ id: row.id, revision: row.revision }, ...remove.map((row2) => ({ id: row2.id, revision: row2.revision })), ...completed ? [{ id: momentId, revision: null }] : []],
-          put: [draft2(row, data), ...completed ? [{ id: momentId, kind: "moment", inbox: false, ...row.owner ? { owner: row.owner } : {}, data: { name: row.data.name, occurred: { type: "instant", at } } }] : []],
+          put: [draft2(row, data), ...completed ? [{ id: momentId, kind: "moment", inbox: false, ...row.owner ? { owner: row.owner } : {}, data: { name: row.data.name, occurred: { type: "instant", at: at2 } } }] : []],
           transitions: [row.id],
           remove: remove.map((row2) => row2.id),
           putLinks: completed ? [{ from: momentId, role: "from", to: row.id }, ...snapshot.links.filter((link2) => !link2.deleted && link2.from === row.id && (link2.role === "at" || link2.role === "with")).map(({ role, to }) => ({ from: momentId, role, to }))] : []
@@ -10511,7 +10909,7 @@
       return moments(await this.database.graph.snapshot(), id2);
     }
     async keep(id2, on, quantity = 1, nominal2) {
-      const date = day(on), identity = nominal2 ? await occurrenceId(recordId(id2), nominal2) : uuid7();
+      const date = day(on), identity2 = nominal2 ? await occurrenceId(recordId(id2), nominal2) : uuid7();
       await this.database.graph.editFeatures((snapshot) => {
         const row = requireIntent(snapshot, id2), rule = row.data.repeat;
         if (!rule || row.data.status.state !== "open") throw new ContractError("Only an open repeating intent can be kept.");
@@ -10521,16 +10919,16 @@
           const due = occurrences(rule, anchor, { first: date, last: date }, dates).find((item) => occurrenceKey(item.nominal) === occurrenceKey(nominal2));
           if (!due) throw new ContractError("This occurrence is not scheduled on that day.");
         } else if (nominal2 || !quotaSpan(rule, anchor, date, dates)) throw new ContractError("This date is outside the rhythm's active period.");
-        const previous = snapshot.records.find((record) => record.id === identity);
+        const previous = snapshot.records.find((record) => record.id === identity2);
         if (previous && isLive(previous)) return { writes: [] };
         if (previous) {
-          const deletion = [...snapshot.events].reverse().find((event) => isChange(event) && event.records.length === 1 && event.records.some((delta) => delta.after.id === identity && JSON.stringify(delta.after) === JSON.stringify(previous)));
+          const deletion = [...snapshot.events].reverse().find((event) => isChange(event) && event.records.length === 1 && event.records.some((delta) => delta.after.id === identity2 && JSON.stringify(delta.after) === JSON.stringify(previous)));
           if (!deletion) throw new ContractError("The removed occurrence cannot be restored safely.");
           return { writes: [], undo: deletion.id };
         }
-        return { writes: [], action: { expect: [{ id: row.id, revision: row.revision }, { id: identity, revision: null }], put: [{ id: identity, kind: "moment", inbox: false, ...row.owner ? { owner: row.owner } : {}, data: { name: row.data.name, occurred: { type: "day", day: date }, quantity, ...nominal2 ? { nominal: nominal2, nominalIntent: row.id } : {} } }], putLinks: [{ from: identity, role: "from", to: row.id }, ...snapshot.links.filter((link2) => !link2.deleted && link2.from === row.id && (link2.role === "at" || link2.role === "with")).map(({ role, to }) => ({ from: identity, role, to }))] } };
+        return { writes: [], action: { expect: [{ id: row.id, revision: row.revision }, { id: identity2, revision: null }], put: [{ id: identity2, kind: "moment", inbox: false, ...row.owner ? { owner: row.owner } : {}, data: { name: row.data.name, occurred: { type: "day", day: date }, quantity, ...nominal2 ? { nominal: nominal2, nominalIntent: row.id } : {} } }], putLinks: [{ from: identity2, role: "from", to: row.id }, ...snapshot.links.filter((link2) => !link2.deleted && link2.from === row.id && (link2.role === "at" || link2.role === "with")).map(({ role, to }) => ({ from: identity2, role, to }))] } };
       });
-      return identity;
+      return identity2;
     }
     async unkeep(momentId) {
       await this.database.graph.editFeatures((snapshot) => {
@@ -10556,7 +10954,7 @@
         if (liveRule.type === "schedule" && JSON.stringify(occurrences(liveRule, anchor, { first: date, last: date }, dates)) !== JSON.stringify(due)) throw new ContractError("The journey's schedule changed; try again.");
         const saved = moments(snapshot, id2), inPeriod = saved.filter((moment2) => {
           if (liveRule.type === "schedule") return identities.some((item) => item.id === moment2.id);
-          const at = moment2.data.occurred, value = at?.type === "day" ? at.day : at ? clockAt({ ...at.at, zone: anchor.zone }).day : void 0;
+          const at2 = moment2.data.occurred, value = at2?.type === "day" ? at2.day : at2 ? clockAt({ ...at2.at, zone: anchor.zone }).day : void 0;
           return value && value >= span.first && value <= span.last;
         });
         if (!satisfied) return { writes: [], action: { expect: inPeriod.map((row2) => ({ id: row2.id, revision: row2.revision })), remove: inPeriod.map((row2) => row2.id) } };
@@ -11163,9 +11561,9 @@
     const sessions = entry.sessions?.length ? entry.sessions : [{ first: recordedInstant({ milliseconds: Date.parse(entry.occurredAt), zone: fallbackZone }) }];
     const days = /* @__PURE__ */ new Map();
     for (const session of sessions) {
-      const day2 = clockAt(session.first).day, at = new Date(session.first.milliseconds).toISOString();
+      const day2 = clockAt(session.first).day, at2 = new Date(session.first.milliseconds).toISOString();
       const previous = days.get(day2);
-      if (!previous || at < previous.at) days.set(day2, { day: day2, at, zone: session.first.zone });
+      if (!previous || at2 < previous.at) days.set(day2, { day: day2, at: at2, zone: session.first.zone });
     }
     return [...days.values()].sort((a, b) => a.day.localeCompare(b.day));
   }
@@ -11680,24 +12078,24 @@
   function computeSky(trip, now2, phase, known) {
     const place = known.place ?? skyPlace(trip);
     const { latitude: lat, longitude: lon } = place;
-    const at = now2.getTime();
+    const at2 = now2.getTime();
     const today = Temporal.dateInTimeZone(now2, place.timeZone);
     const start = startOfLocalDay(today, place.timeZone), end = startOfLocalDay(Temporal.addDays(today, 1), place.timeZone);
-    const sun = sunAt(at, lat, lon), moon = moonAt(at, lat, lon);
+    const sun = sunAt(at2, lat, lon), moon = moonAt(at2, lat, lon);
     const sunToday = sunEvents(start, end, lat, lon), moonToday = moonEvents(start, end, lat, lon);
     const sunrise = sunToday.find((c) => c.rising)?.at, sunset = sunToday.find((c) => !c.rising)?.at;
     const noon2 = solarNoon(start, end, lat, lon);
     const noonAltitude = noon2 === void 0 ? void 0 : sunAt(noon2, lat, lon).altitude;
     const moonrise = moonToday.find((c) => c.rising)?.at, moonset = moonToday.find((c) => !c.rising)?.at;
     const polar = sunrise === void 0 && sunset === void 0 ? (noonAltitude ?? sun.altitude) > 0 ? "day" : "night" : void 0;
-    const shower = showerAt(at);
+    const shower = showerAt(at2);
     const lastNight = phase === "after" && trip.endDate ? lastNightMoon(place, trip.endDate) : void 0;
     const land = known.land ?? imaginedLand(trip.id);
     const season = seasonAt(land, lat, Number(today.slice(5, 7)));
     const falling = fallsOn(land, lat, lon, today);
     return {
       place,
-      at,
+      at: at2,
       sun,
       moon,
       stage: skyStage(sun.altitude),
@@ -11709,7 +12107,7 @@
       ...polar ? { polar } : {},
       ...moonrise !== void 0 ? { moonrise } : {},
       ...moonset !== void 0 ? { moonset } : {},
-      tithi: tithiAt(at),
+      tithi: tithiAt(at2),
       ...shower ? { shower } : {},
       land,
       ...season ? { season } : {},
@@ -12101,10 +12499,10 @@
     const words2 = table.words.split(" ");
     const dimensions = table.dimensions;
     const bytes = Uint8Array.from(atob(table.data), (char) => char.charCodeAt(0));
-    const at = new Map(words2.map((word, index) => [word, index]));
+    const at2 = new Map(words2.map((word, index) => [word, index]));
     const vectors = memo(5e3);
     const vector = (word) => {
-      const index = at.get(word);
+      const index = at2.get(word);
       return index === void 0 ? void 0 : vectors(word, () => unpack(index));
     };
     const unpack = (index) => {
@@ -12148,15 +12546,15 @@
     const judged2 = memo(5e3);
     return {
       words: words2,
-      has: (word) => at.has(word),
-      rank: (word) => at.get(word),
+      has: (word) => at2.has(word),
+      rank: (word) => at2.get(word),
       similarity: (a, b) => {
         const va = vector(a);
         const vb = vector(b);
         return va && vb ? dot(va, vb) : 0;
       },
       judges: (word) => {
-        if (!at.has(word)) return void 0;
+        if (!at2.has(word)) return void 0;
         return judged2(word, () => {
           const score = average(word, JUDGING) - average(word, NAMING);
           return score >= STRONGLY ? "strong" : score >= JUDGING_MARGIN ? "mild" : false;
@@ -12297,7 +12695,7 @@
         }
         const [top] = [...votes.entries()].sort((x, y) => y[1] - x[1]);
         if (top && weight >= 1.5 && top[1] >= LINE_SHARE * weight) return { group: top[0], sure: false, by: "line" };
-        const others = guesses2.filter((other, at) => at !== index && other);
+        const others = guesses2.filter((other, at2) => at2 !== index && other);
         const count2 = /* @__PURE__ */ new Map();
         for (const other of others) if (other) count2.set(other.group, (count2.get(other.group) ?? 0) + 1);
         const [most] = [...count2.entries()].sort((x, y) => y[1] - x[1]);
@@ -12551,15 +12949,23 @@
     travel: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "journalEntries", "moneySettings", "whereabouts", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"],
     journey: ["preparationTasks", "tasks", "items", "tripItems", "itineraryEvents", "people", "documents", "goals", "habits", "habitCheckIns", "journalEntries", "encounters", "placeVisits", "places", "moneySettings", "whereabouts", "expenseCategories", "categoryBudgets", "expenses", "payables", "defaultCurrency"]
   });
-  var TRIP_SNAPSHOT_SHARED_FIELDS = /* @__PURE__ */ new Set(["items", "people", "places", "documents", "defaultCurrency"]);
   var TripSnapshotLoader = class {
-    constructor(repositories) {
-      this.repositories = repositories;
+    constructor(read3) {
+      this.read = read3;
     }
     async load(tripId, profile) {
-      const fields = this.fields(profile);
-      const shared = await this.loadShared(fields);
-      return this.loadTrip(tripId, fields, shared);
+      const fields = this.fields(profile), { views, defaultCurrency } = await this.read(tripId);
+      const snapshot = this.empty(tripId);
+      for (const field of fields) {
+        if (field === "defaultCurrency") snapshot.defaultCurrency = defaultCurrency;
+        else if (field === "preparationTasks" || field === "tasks" || field === "goals") {
+          const kind = field === "preparationTasks" ? "preparation" : field === "tasks" ? "task" : "goal";
+          Object.assign(snapshot, { [field]: views.workItems.filter((row) => row.tripId === tripId && row.kind === kind).map(({ kind: _kind, ...row }) => row) });
+        } else if (field === "moneySettings") snapshot.moneySettings = views.tripMoneySettings.find((row) => row.tripId === tripId);
+        else if (field === "whereabouts") snapshot.whereabouts = views.tripWhereabouts.find((row) => row.tripId === tripId);
+        else Object.assign(snapshot, { [field]: views[field].filter((row) => ["items", "people", "places", "documents", "expenseCategories"].includes(field) || "tripId" in row && row.tripId === tripId) });
+      }
+      return snapshot;
     }
     fields(profile) {
       const configured = TRIP_SNAPSHOT_PROFILES[profile];
@@ -12592,57 +12998,6 @@
         payables: [],
         defaultCurrency: "INR"
       };
-    }
-    async loadShared(fields) {
-      const shared = {};
-      const jobs = [];
-      const load = (field, job) => {
-        if (fields.has(field))
-          jobs.push(job().then((value) => {
-            shared[field] = value;
-          }));
-      };
-      load("items", () => this.repositories.items.list());
-      load("people", () => this.repositories.people.list());
-      load("places", () => this.repositories.places.list());
-      load("documents", () => this.repositories.documents.list());
-      load("defaultCurrency", () => this.repositories.appSettings.getDefaultCurrency());
-      await Promise.all(jobs);
-      return shared;
-    }
-    async loadTrip(tripId, fields, shared) {
-      const snapshot = { ...this.empty(tripId), ...shared };
-      const jobs = [];
-      const load = (field, job) => {
-        if (fields.has(field) && !TRIP_SNAPSHOT_SHARED_FIELDS.has(field))
-          jobs.push(job().then((value) => {
-            snapshot[field] = value;
-          }));
-      };
-      if (fields.has("preparationTasks") || fields.has("tasks") || fields.has("goals")) {
-        jobs.push(this.repositories.workItems.listForTrip(tripId).then((workItems) => {
-          for (const workItem of workItems) {
-            const { kind, ...item } = workItem;
-            if (kind === "preparation" && fields.has("preparationTasks")) snapshot.preparationTasks.push(item);
-            else if (kind === "task" && fields.has("tasks")) snapshot.tasks.push(item);
-            else if (kind === "goal" && fields.has("goals")) snapshot.goals.push(item);
-          }
-        }));
-      }
-      load("tripItems", () => this.repositories.tripItems.listForTrip(tripId));
-      load("itineraryEvents", () => this.repositories.itinerary.listForTrip(tripId));
-      load("habits", () => this.repositories.habits.listForTrip(tripId));
-      load("habitCheckIns", () => this.repositories.habitCheckIns.listForTrip(tripId));
-      load("journalEntries", () => this.repositories.journal.listForTrip(tripId));
-      load("encounters", () => this.repositories.encounters.listForTrip(tripId));
-      load("placeVisits", () => this.repositories.placeVisits.listForTrip(tripId));
-      load("whereabouts", () => this.repositories.whereabouts.get(tripId));
-      const moneyFields = ["moneySettings", "expenseCategories", "categoryBudgets", "expenses", "payables"];
-      if (moneyFields.some((field) => fields.has(field))) jobs.push(this.repositories.money.catalog(tripId).then((money2) => {
-        for (const field of moneyFields) if (fields.has(field)) Object.assign(snapshot, { [field]: money2[field] });
-      }));
-      await Promise.all(jobs);
-      return snapshot;
     }
   };
 
@@ -13039,17 +13394,17 @@
         let updated = 0;
         unique2.forEach((draft3, index) => {
           const name3 = this.validateName(draft3.name);
-          const at = times[index] ?? Records.now();
+          const at2 = times[index] ?? Records.now();
           let item = itemsByKey.get(Text.key(name3));
           if (!item) {
             const guess = guessed[index];
             const category = ItemCategories.normalize(groupName ?? guess?.group ?? (this.grouping.automatic ? draft3.category : void 0), fail);
             const unsure = !groupName && !draft3.category && this.grouping.automatic && !guess?.sure;
-            item = { id: Records.createId("item"), name: name3, category: matchCategory(category, items), createdAt: at, updatedAt: at, ...unsure ? { guessed: true } : {} };
+            item = { id: Records.createId("item"), name: name3, category: matchCategory(category, items), createdAt: at2, updatedAt: at2, ...unsure ? { guessed: true } : {} };
             itemsByKey.set(Text.key(name3), item);
             itemWrites.set(item.id, item);
           } else if (groupName && Text.key(ItemCategories.value(item)) !== Text.key(groupName)) {
-            item = Records.patch(item, { category: groupName, updatedAt: at });
+            item = Records.patch(item, { category: groupName, updatedAt: at2 });
             itemsByKey.set(Text.key(name3), item);
             itemWrites.set(item.id, item);
           }
@@ -13061,7 +13416,7 @@
               maybe: draft3.maybe || void 0,
               toGet: draft3.toGet || existing.toGet,
               notes: note ?? existing.notes,
-              updatedAt: at
+              updatedAt: at2
             });
             onTrip.set(item.id, next);
             tripItemWrites.set(next.id, next);
@@ -13069,7 +13424,7 @@
             return;
           }
           const created = Records.patch(
-            this.createTripItem(tripId, item.id, this.validateQuantity(draft3.quantity ?? item.defaultQuantity ?? 1), Boolean(draft3.acquired), at),
+            this.createTripItem(tripId, item.id, this.validateQuantity(draft3.quantity ?? item.defaultQuantity ?? 1), Boolean(draft3.acquired), at2),
             { maybe: draft3.maybe || void 0, toGet: draft3.toGet || void 0, notes: note }
           );
           onTrip.set(item.id, created);
@@ -13166,7 +13521,7 @@
       const updated = [];
       let position2 = 0;
       for (const { draft: draft3, group } of wanted.values()) {
-        const at = times[position2] ?? Records.now();
+        const at2 = times[position2] ?? Records.now();
         const name3 = this.validateName(draft3.name);
         let item = itemsByKey.get(Text.key(name3));
         let regrouped = false;
@@ -13174,11 +13529,11 @@
           const guess = guessed.get(Text.key(name3));
           const category = ItemCategories.normalize(group ?? guess?.group ?? (this.grouping.automatic ? draft3.category : void 0), fail);
           const unsure = !group && !draft3.category && this.grouping.automatic && !guess?.sure;
-          item = { id: Records.createId("item"), name: name3, category: matchCategory(category, items), createdAt: at, updatedAt: at, ...unsure ? { guessed: true } : {} };
+          item = { id: Records.createId("item"), name: name3, category: matchCategory(category, items), createdAt: at2, updatedAt: at2, ...unsure ? { guessed: true } : {} };
           itemsByKey.set(Text.key(name3), item);
           itemWrites.set(item.id, item);
         } else if (group && Text.key(ItemCategories.value(item)) !== Text.key(group)) {
-          item = Records.patch(item, { category: group, updatedAt: at });
+          item = Records.patch(item, { category: group, updatedAt: at2 });
           itemWrites.set(item.id, item);
           regrouped = true;
         }
@@ -13197,12 +13552,12 @@
               notes: notes2,
               toGet: unpacked ? toGet : existing.toGet,
               position: position2,
-              ...changed2 ? { updatedAt: at } : {}
+              ...changed2 ? { updatedAt: at2 } : {}
             }));
           }
           kept2.add(existing.id);
         } else {
-          tripItemWrites.push(Records.patch(this.createTripItem(tripId, item.id, quantity, false, at), {
+          tripItemWrites.push(Records.patch(this.createTripItem(tripId, item.id, quantity, false, at2), {
             maybe: draft3.maybe || void 0,
             toGet: draft3.toGet || void 0,
             notes: notes2,
@@ -13216,8 +13571,8 @@
       if (!preview) await this.tripItemRepository.saveBatch([...itemWrites.values()], tripItemWrites, removed.map((tripItem) => tripItem.id));
       return { added, updated, removed: removed.map((tripItem) => itemsById.get(tripItem.itemId)?.name ?? "something") };
     }
-    createTripItem(tripId, itemId, quantity, acquiredDuringTrip, at) {
-      const timestamp = at ?? stamps(1)[0] ?? Records.now();
+    createTripItem(tripId, itemId, quantity, acquiredDuringTrip, at2) {
+      const timestamp = at2 ?? stamps(1)[0] ?? Records.now();
       return {
         id: Records.createId("trip-item"),
         tripId,
@@ -14570,7 +14925,7 @@
       const exported = await this.backups.exportBackup();
       const unavailableFiles = preserveDamagedState ? await this.backups.unavailableFiles(exported) : [];
       if (!preserveDamagedState) await this.backups.verifySnapshot(exported);
-      const envelope = { ...exported, graph: { ...exported.graph, events: exported.graph.events.filter(isChange) } };
+      const envelope = { ...exported, graph: { ...exported.graph, events: exported.graph.events.filter((event) => !isObservation(event)) } };
       const recordCount = countRecords(envelope);
       if (recordCount === 0)
         return "empty";
@@ -14621,7 +14976,7 @@
       return this.exclusive(async () => {
         for (const checkpoint of await this.checkpoints.list()) {
           const old = checkpoint.payload.envelope;
-          const envelope = { ...old, graph: { ...old.graph, events: old.graph.events.filter(isChange) } };
+          const envelope = { ...old, graph: { ...old.graph, events: old.graph.events.filter((event) => !isObservation(event)) } };
           await this.checkpoints.save({ ...checkpoint, payload: { ...checkpoint.payload, envelope, fingerprint: fingerprint2(JSON.stringify([envelope.data, envelope.graph])) } });
         }
         this.capturedAt = void 0;
@@ -14986,14 +15341,14 @@
 
   // src/application/services/act.ts
   var words = (text2) => text2.toLowerCase().replace(/[’]/g, "'").replace(/^(?:the|my|our|a|an)\s+/, "").replace(/[^\p{L}\p{N}' ]+/gu, " ").replace(/\s+/g, " ").trim();
-  var same2 = (a, b) => a === b || a === `${b}s` || b === `${a}s` || a === `${b}es` || b === `${a}es`;
+  var same3 = (a, b) => a === b || a === `${b}s` || b === `${a}s` || a === `${b}es` || b === `${a}es`;
   function matchScore(target, name3) {
     const t = words(target);
     const n = words(name3);
     if (!t || !n) return 0;
     const tw = t.split(" ");
     const nw = n.split(" ");
-    const all = tw.every((word) => nw.some((other) => same2(word, other)));
+    const all = tw.every((word) => nw.some((other) => same3(word, other)));
     if (all && tw.length === nw.length) return 3;
     if (all) return 2;
     return n.includes(t) || t.length > 3 && t.includes(n) ? 1 : 0;
@@ -15348,19 +15703,19 @@
      * has moved or time has passed; `redraw` says whether its sky has changed enough to draw it again.
      */
     async note(tripId, reading2) {
-      const { latitude, longitude, accuracy, at } = reading2;
-      if (![latitude, longitude, accuracy, at.getTime()].every(Number.isFinite) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180 || accuracy < 0 || accuracy > 1e3) {
+      const { latitude, longitude, accuracy, at: at2 } = reading2;
+      if (![latitude, longitude, accuracy, at2.getTime()].every(Number.isFinite) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180 || accuracy < 0 || accuracy > 1e3) {
         return { kept: false, redraw: false };
       }
       const existing = await this.repository.get(tripId);
       const last = positionOf(existing);
       const timeZone2 = canonicalZone(Temporal.normalizeTimeZone(reading2.timeZone));
       const km = last ? distanceKm(last.latitude, last.longitude, latitude, longitude) : Infinity;
-      const since = last ? at.getTime() - last.seen : Infinity;
-      if (last && at.getTime() <= last.seen) return { kept: false, redraw: false };
+      const since = last ? at2.getTime() - last.seen : Infinity;
+      if (last && at2.getTime() <= last.seen) return { kept: false, redraw: false };
       if (!reading2.opening && km < MOVED_KM && since < KEEP_EVERY_MS && last?.timeZone === timeZone2) return { kept: false, redraw: false };
-      const kept2 = await this.repository.append({ milliseconds: at.getTime(), latitude, longitude, accuracy }, tripId, timeZone2);
-      const wasFresh = last !== void 0 && at.getTime() - last.seen <= FRESH_MS;
+      const kept2 = await this.repository.append({ milliseconds: at2.getTime(), latitude, longitude, accuracy }, tripId, timeZone2);
+      const wasFresh = last !== void 0 && at2.getTime() - last.seen <= FRESH_MS;
       return { kept: kept2, redraw: kept2 && (km >= REDRAW_KM || !wasFresh || last?.timeZone !== timeZone2) };
     }
     /** The landscape its traveller chose for a journey, or none: back to Automatic. */
@@ -15608,8 +15963,8 @@
     const damping = -log / Math.sqrt(Math.PI ** 2 + log ** 2);
     const natural = 6.5 / damping;
     const damped = natural * Math.sqrt(1 - damping ** 2);
-    const at = (t) => 1 - Math.exp(-damping * natural * t) * (Math.cos(damped * t) + damping * natural / damped * Math.sin(damped * t));
-    const values = Array.from({ length: points + 1 }, (_, index) => index === points ? 1 : Number(at(index / points).toFixed(4)));
+    const at2 = (t) => 1 - Math.exp(-damping * natural * t) * (Math.cos(damped * t) + damping * natural / damped * Math.sin(damped * t));
+    const values = Array.from({ length: points + 1 }, (_, index) => index === points ? 1 : Number(at2(index / points).toFixed(4)));
     return `linear(${values.join(", ")})`;
   }
   var SPRING = "cubic-bezier(.2,.9,.25,1)";
@@ -15696,7 +16051,9 @@
   function transition(update2) {
     const start = document.startViewTransition;
     if (!start || reducedMotion()) return Promise.resolve(update2());
-    return start.call(document, update2).finished.catch(() => void 0);
+    const animation = start.call(document, update2);
+    void animation.ready.catch(() => void 0);
+    return animation.finished.catch(() => void 0);
   }
   function closestAction(event, attribute = "data-act") {
     const target = event.target;
@@ -17693,7 +18050,7 @@
       const land = drawLand(scene);
       const veil = scene.dark ? `<rect width="${scene.W}" height="${scene.H}" fill="#000" fill-opacity=".09"/>` : "";
       const box = `viewBox="0 0 ${scene.W} ${scene.H}" width="${scene.W}" height="${scene.H}" aria-hidden="true" focusable="false"`;
-      const layer = (name3, inner, at = 0, front = false) => inner ? `<svg class="hero__picture hero__layer hero__layer--${name3}${front ? " hero__front" : ""}" ${box} data-at="${at}">${inner}</svg>` : "";
+      const layer = (name3, inner, at2 = 0, front = false) => inner ? `<svg class="hero__picture hero__layer hero__layer--${name3}${front ? " hero__front" : ""}" ${box} data-at="${at2}">${inner}</svg>` : "";
       const life = drawLife(scene);
       const svg = [
         layer("sky", sky.svg),
@@ -17752,8 +18109,8 @@
     return `${sky.place.approximate ? "≈ " : ""}${Temporal.formatTripDateTime(new Date(ms), sky.place.timeZone, { hour: "numeric", minute: "2-digit" })}`;
   }
   var dayOf = (sky, ms) => Temporal.formatTripDateTime(new Date(ms), sky.place.timeZone, { month: "short", day: "numeric" });
-  function moonName(sky, names, at = sky.at, moon = sky.moon) {
-    if (names === "tithi") return at === sky.at ? sky.tithi.name : astronomy_exports.tithiAt(at).name;
+  function moonName(sky, names, at2 = sky.at, moon = sky.moon) {
+    if (names === "tithi") return at2 === sky.at ? sky.tithi.name : astronomy_exports.tithiAt(at2).name;
     const phase = astronomy_exports.englishPhase(moon);
     return `${phase.name} · ${phase.percent} % lit`;
   }
@@ -17830,11 +18187,11 @@
   function show(el, upTo, built, fade = false) {
     const end = arrivals.get(el)?.end ?? REST;
     el.querySelectorAll(".hero__layer[data-at]:not([data-live-in])").forEach((layer) => {
-      const at = Number(layer.dataset.at);
-      if (at > upTo) return;
+      const at2 = Number(layer.dataset.at);
+      if (at2 > upTo) return;
       layer.style.setProperty("--late", `${Math.max(0, Date.now() - built) / 1e3}s`);
       layer.setAttribute("data-live-in", "");
-      if (fade) layer.animate([{ opacity: 0 }, { opacity: 1 }], { duration: end - at * BEAT, easing: MOTION.settle });
+      if (fade) layer.animate([{ opacity: 0 }, { opacity: 1 }], { duration: end - at2 * BEAT, easing: MOTION.settle });
     });
   }
   var showDue = (el) => show(el, beatOf(el), Date.now());
@@ -17893,11 +18250,11 @@
     line.animate([{ strokeDasharray: "0 100" }, { strokeDasharray: `${(to * 100).toFixed(2)} 100` }], timing);
     if (!you) return;
     const length = line.getTotalLength();
-    const at = (k) => {
+    const at2 = (k) => {
       const p = line.getPointAtLength(length * to * k);
       return { transform: `translate(${f1(p.x)}px, ${f1(p.y)}px)`, offset: k };
     };
-    you.animate(Array.from({ length: 13 }, (_, i) => at(i / 12)), timing);
+    you.animate(Array.from({ length: 13 }, (_, i) => at2(i / 12)), timing);
   }
   function opening(el, scene) {
     const arrival = arrivals.get(el);
@@ -18066,8 +18423,8 @@
   var observedPosition;
   function writingObservation() {
     const milliseconds = Date.now(), first = recordedInstant({ milliseconds, zone: Temporal.systemTimeZone() });
-    const observed = observedPosition;
-    return { first, last: first, ...locationState() === "on" && observed && milliseconds >= observed.at && milliseconds - observed.at <= 6e4 ? { position: observed.position } : {} };
+    const observed2 = observedPosition;
+    return { first, last: first, ...locationState() === "on" && observed2 && milliseconds >= observed2.at && milliseconds - observed2.at <= 6e4 ? { position: observed2.position } : {} };
   }
   var listeners = /* @__PURE__ */ new Set();
   var read2 = (key4) => {
@@ -18288,7 +18645,7 @@
     const memories = journey2.memories ?? [], star = memoryStars(memories, journey2.dayCount).stars[index];
     if (!star) return "";
     const zone = journey2.trip.timeZone ?? journey2.sky.place.timeZone;
-    const when3 = (at, observerZone = zone) => Temporal.formatTripDateTime(new Date(at), observerZone, { weekday: "long", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+    const when3 = (at2, observerZone = zone) => Temporal.formatTripDateTime(new Date(at2), observerZone, { weekday: "long", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
     const link2 = html`<a class="hero__card-link" href="${Routes.tripSection(journey2.trip.id, "journal")}">Open the journal</a>`;
     if (star.group && journey2.trip.startDate) {
       const entries = star.entries.map((i) => memories[i]).filter((m) => !!m);
@@ -18316,8 +18673,8 @@
     }
     const why = (journey2.phase === "away" || journey2.phase === "return") && sky.place.source !== "phone" ? notHereBecause() : void 0;
     const text2 = kind === "sun" ? sunCard(sky, why) : moonCard(sky, moonNames(), memory, why);
-    const box = hero2.getBoundingClientRect(), at = opener.getBoundingClientRect();
-    const side = at.left + at.width / 2 - box.left < box.width / 2 ? "right" : "left";
+    const box = hero2.getBoundingClientRect(), at2 = opener.getBoundingClientRect();
+    const side = at2.left + at2.width / 2 - box.left < box.width / 2 ? "right" : "left";
     const id2 = `hero-card-${kind}`;
     hero2.insertAdjacentHTML("beforeend", `${kind === "sun" && scene ? sunCourse(scene) : ""}<div class="hero__card" role="dialog" aria-labelledby="${id2}" tabindex="-1" style="${side}:12px">${cardHtml(text2, id2)}<button class="hero__card-close" type="button" data-hero-act="close" aria-label="Close">×</button></div>`);
     openers.set(hero2, opener);
@@ -18487,10 +18844,10 @@
   }
   function simpleStrip(journey2, night, brow) {
     const progress = journeyProgress(journey2.dayNumber, journey2.dayCount, journey2.phase, journey2.localHour + journey2.localMinute / 60);
-    const at = Math.min(0.96, Math.max(0.04, 0.05 + 0.9 * progress));
+    const at2 = Math.min(0.96, Math.max(0.04, 0.05 + 0.9 * progress));
     const day2 = brow.split(" · ")[0] ?? "";
     return html`<button class="hero__strip" type="button" data-hero-act="unfold" tabindex="-1" aria-hidden="true" style="color:var(--sky-ink);background:linear-gradient(180deg, var(--sky-top), var(--sky-mid) 70%, var(--sky-low))" aria-label="${journey2.trip.name}, ${day2}. Show the whole sky">
-        <span class="hero__strip-body" style="left:${(at * 100).toFixed(1)}%"><svg viewBox="-12 -12 24 24" aria-hidden="true"><circle r="11" fill="var(--sun-glow)"/><circle r="6" fill="var(--sun)"${night ? ' stroke="rgb(0 0 0 / .1)"' : ""}/></svg></span>
+        <span class="hero__strip-body" style="left:${(at2 * 100).toFixed(1)}%"><svg viewBox="-12 -12 24 24" aria-hidden="true"><circle r="11" fill="var(--sun-glow)"/><circle r="6" fill="var(--sun)"${night ? ' stroke="rgb(0 0 0 / .1)"' : ""}/></svg></span>
         <span class="hero__strip-title">${journey2.trip.name}</span><span class="hero__strip-day">${day2}</span>
     </button>`;
   }
@@ -18563,9 +18920,9 @@
   }
   var kept = /* @__PURE__ */ new Map();
   var KEEP = 8;
-  function keep(key4, sig, scene, at = Date.now()) {
+  function keep(key4, sig, scene, at2 = Date.now()) {
     kept.delete(key4);
-    kept.set(key4, { sig, scene, at });
+    kept.set(key4, { sig, scene, at: at2 });
     while (kept.size > KEEP) kept.delete(kept.keys().next().value ?? "");
   }
   function heroLook(journey2, size2) {
@@ -18631,9 +18988,9 @@
   }
   var simple = (el) => el.dataset.look === "simple";
   function now(journey2) {
-    const at = /* @__PURE__ */ new Date();
-    const sky = selectSky(journey2.trip, at, journey2.phase, whereFrom(journey2.whereabouts, at));
-    const clock2 = Temporal.zonedParts(at, sky.place.timeZone);
+    const at2 = /* @__PURE__ */ new Date();
+    const sky = selectSky(journey2.trip, at2, journey2.phase, whereFrom(journey2.whereabouts, at2));
+    const clock2 = Temporal.zonedParts(at2, sky.place.timeZone);
     return { ...journey2, sky, localHour: clock2.hour, localMinute: clock2.minute };
   }
   function draw(el, fresh) {
@@ -22716,6 +23073,11 @@
                     <label class="btn btn--quiet">${icon("upload")} Restore from file<input class="visually-hidden" type="file" accept="application/json,.json,.ayana,application/octet-stream" data-restore-file></label>
                 </div>
                 <p class="muted small">A backup file also moves Ayana to another browser or device: save it here, restore it there.</p>
+                <details class="fold" data-key="older-history">
+                    <summary>Older history</summary>
+                    <p class="muted small">Full changes are kept for a year. Older changes are condensed to their first and latest values; deleted entries keep only their deletion facts. Recent Undo and saved snapshots remain available.</p>
+                    <button class="btn btn--quiet" type="button" data-act="compact-history">Tidy older history and unused files</button>
+                </details>
                 ${this.snapshots.length ? html`<details class="fold">
                     <summary>Snapshots <span class="fold__count">${this.snapshots.length}</span></summary>
                     <ul class="snapshots" role="list">${this.snapshots.map((snapshot) => html`<li data-key="${snapshot.id}">
@@ -22898,6 +23260,17 @@
           case "files":
             await openFiles(this.context);
             return;
+          case "compact-history": {
+            action.setAttribute("disabled", "");
+            try {
+              const result = await deps.maintenance.run();
+              toast(result.changes || result.files ? `Tidied ${result.changes} older changes and ${result.files} unused files` : "Older history is tidy");
+              await this.refresh();
+            } finally {
+              action.removeAttribute("disabled");
+            }
+            return;
+          }
           case "export": {
             await deps.backupDestination.write(await deps.backup.exportFile());
             await deps.safety.markExported();
@@ -24924,6 +25297,7 @@
       this.route = null;
       this.snapshotTimer = 0;
       this.mounting = false;
+      this.preferenceRevision = 0;
       /** Journeys opened from Home during this visit: their cards arrive one after another only the first time. */
       this.entered = /* @__PURE__ */ new Set();
       /** What each journey showed on the shortcut when last seen: its ring or its dot. */
@@ -24971,6 +25345,7 @@
       this.bag = root.querySelector("[data-bag]");
       window.addEventListener(SHORTCUT_EVENT, () => this.paintShortcut());
       window.addEventListener(PREFERENCES_EVENT, () => {
+        this.preferenceRevision++;
         void this.screen?.refresh();
       });
       const dock = root.querySelector(".dock");
@@ -25020,7 +25395,7 @@
       });
       void this.deps.storage.check();
       window.setTimeout(() => this.whenIdle(() => this.deps.safety.capture()), 1500);
-      window.setTimeout(() => this.whenIdle(() => this.deps.files.sweep()), 3e4);
+      window.setTimeout(() => this.whenIdle(() => this.deps.maintenance.run()), 3e4);
       window.addEventListener("pagehide", () => {
         void this.deps.safety.capture().catch(() => void 0);
       });
@@ -25037,6 +25412,7 @@
       const forward = depth(route.name) >= depth(previous?.name);
       document.documentElement.dataset.nav = forward ? "forward" : "back";
       this.mounting = true;
+      const preferencesAtMount = this.preferenceRevision;
       let failure;
       try {
         await screen.mount(next);
@@ -25050,6 +25426,7 @@
         this.applyHue();
         this.stage.replaceChildren(next);
         this.screen = screen;
+        if (!failure && preferencesAtMount !== this.preferenceRevision) void screen.refresh();
         if (failure) morph(next, html`<div class="page"><div class="empty"><p class="empty__title">Something went wrong</p><p class="empty__body">${errorMessage(failure)}</p><a class="btn btn--soft" href="#/">Go home</a></div></div>`);
         window.scrollTo({ top: 0 });
         screen.settled?.();
@@ -25297,23 +25674,7 @@
     const whereaboutsRepository = new TripWhereaboutsRepository(database);
     const appSettingsRepository = new AppSettingsRepository(database);
     const moneyRepository = new MoneyRepository(database);
-    const snapshotLoader = new TripSnapshotLoader({
-      workItems: workItemRepository,
-      items: itemRepository,
-      tripItems: tripItemRepository,
-      itinerary: itineraryRepository,
-      habits: habitRepository,
-      habitCheckIns: habitCheckInRepository,
-      journal: journalRepository,
-      encounters: encounterRepository,
-      people: personRepository,
-      placeVisits: placeVisitRepository,
-      places: placeRepository,
-      documents: documentRepository,
-      money: moneyRepository,
-      whereabouts: whereaboutsRepository,
-      appSettings: appSettingsRepository
-    });
+    const snapshotLoader = new TripSnapshotLoader((id2) => database.graph.journeyDirectory(id2));
     const preparationService = new PreparationService(preparationRepository);
     const taskService = new TaskService(taskRepository, tripRepository);
     const packingService = new PackingService(itemRepository, tripItemRepository, grouping2);
@@ -25399,7 +25760,7 @@
     if (!drafting) {
       actService.reviewWith(async (act, tripId, now2, targets) => {
         const base = await database.graph.snapshot();
-        const found = await composeServices(new CommandDraft(base), true, grouping2).acts.candidates(act, tripId, now2, targets);
+        const found = await composeServices(new CommandDraft(base, false), true, grouping2).acts.candidates(act, tripId, now2, targets);
         return found.map((candidate) => {
           const row = base.records.find((row2) => row2.id === candidate.id);
           const ids = /* @__PURE__ */ new Set([candidate.id, tripId, ...row && isLive(row) && row.kind === "carried" ? [row.data.thing] : []]);
@@ -25411,12 +25772,12 @@
         const base = await database.graph.snapshot(), draft3 = new CommandDraft(base);
         const command = composeServices(draft3, true, grouping2);
         command.remember.observeWritingWith(() => rememberService.writingObservation());
-        const resolved = resolveCaptureNames(base, intent);
+        const resolved = resolveCaptureNames(draft3.readSet.snapshot(base), intent);
         const outcome = await command.capture.save(resolved, tripId, original, now2);
-        await finishCapture(draft3, base, resolved);
-        const planned = await draft3.graph.snapshot();
+        await finishCapture(draft3, draft3.readSet.snapshot(base), resolved);
+        const planned = draft3.finish();
         const prepared = execution.prepared ? { ...execution.prepared, evidence: executionEvidence(execution.prepared.evidence, base, planned) } : void 0;
-        const result = await database.graph.commitDraft(base, planned, { engine: execution.engine ?? prepared?.evidence.engine ?? "capture", version: execution.version ?? READER_EVIDENCE_VERSION }, prepared);
+        const result = await database.graph.commitDraft(base, planned, { engine: execution.engine ?? prepared?.evidence.engine ?? "capture", version: execution.version ?? READER_EVIDENCE_VERSION }, prepared, draft3.readSet);
         return { ...outcome, ...result.event ? { undo: async () => {
           await database.graph.undo(result.event.id);
         } } : {} };
@@ -25425,20 +25786,22 @@
         candidate = detachGraphAction(candidate);
         const base = await database.graph.snapshot(), draft3 = new CommandDraft(base);
         const command = composeServices(draft3, true, grouping2);
-        for (const expected of candidate.revisions ?? []) if (JSON.stringify(base.records.find((row) => row.id === expected.id)?.revision) !== JSON.stringify(expected.revision)) throw new StaleGraphAction();
+        for (const expected of candidate.revisions ?? []) if (JSON.stringify(draft3.readSet.snapshot(base).records.find((row) => row.id === expected.id)?.revision) !== JSON.stringify(expected.revision)) throw new StaleGraphAction();
         const outcome = await command.acts.apply(candidate, tripId, now2);
-        const planned = await draft3.graph.snapshot();
+        const planned = draft3.finish();
         const prepared = execution.prepared ? { ...execution.prepared, evidence: executionEvidence(execution.prepared.evidence, base, planned) } : void 0;
-        const result = await database.graph.commitDraft(base, planned, { engine: execution.engine ?? prepared?.evidence.engine ?? "capture", version: execution.version ?? READER_EVIDENCE_VERSION }, prepared);
+        const result = await database.graph.commitDraft(base, planned, { engine: execution.engine ?? prepared?.evidence.engine ?? "capture", version: execution.version ?? READER_EVIDENCE_VERSION }, prepared, draft3.readSet);
         return { label: outcome.label, undo: async () => {
           if (result.event) await database.graph.undo(result.event.id);
         } };
       });
     }
+    const fileService = new FileService(database, fileStorage, retainedSnapshots);
     return {
       database,
       identities: new IdentityService(database),
-      files: new FileService(database, fileStorage, retainedSnapshots),
+      files: fileService,
+      maintenance: new MaintenanceService(database.graph, fileService),
       intents: intentService,
       everyday: new EverydayService(database),
       journeys: journeyService,

@@ -145,3 +145,20 @@ test('archives cannot replace retained file identities with different bytes, eve
  for(const [id,envelope] of [['first',original],['conflict',changed]])await repository.save({id,createdAt:new Date().toISOString(),payload:{envelope}});
  await assert.rejects(app.backup.restoreFile((await app.backup.exportFile()).content),/snapshots disagree/);assert.deepEqual(await storedData(app),before);
 });
+
+test('yearly compaction releases deleted file bytes only after snapshots stop retaining them',async()=>{
+ const app=setup(),pinned=await added(app);await app.safety.capture(new Date('2026-10-24T08:00Z'));
+ const unpinned=await added(app);await app.files.remove(pinned.id,pinned.revision);await app.files.remove(unpinned.id,unpinned.revision);
+ assert.equal((await app.files.sweep()).removed,0,'full action history protects both');
+ const result=await app.maintenance.run(new Date('2030-01-01'));
+ assert.ok(result.changes>0);assert.equal(result.files,1);assert.ok(app.bytes.originals.has(pinned.id));assert.equal(app.bytes.originals.has(unpinned.id),false);
+ const graph=await app.database.graph.snapshot();assert.equal(G.retainedFiles(graph).length,0);
+ const saved=(await app.safety.list())[0];await app.safety.restore(saved.id);assert.equal((await app.files.open(pinned.id)).record.id,pinned.id);
+});
+test('live file metadata in compacted history remains byte-verified in a complete backup',async()=>{
+ const app=setup(),row=await added(app);await app.database.graph.compactHistory(Date.parse('2030-01-01'));
+ assert.equal(G.retainedFiles(await app.database.graph.snapshot()).length,1);
+ const archive=(await app.backup.exportFile()).content;await app.backup.restoreFile(archive);
+ assert.equal((await app.files.open(row.id)).record.id,row.id);
+ app.bytes.originals.delete(row.id);await assert.rejects(app.backup.exportFile(),/missing/);
+});

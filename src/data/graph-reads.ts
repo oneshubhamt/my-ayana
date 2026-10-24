@@ -1,3 +1,5 @@
+import { graphSetting } from "../domain/graph/persistence";
+import { DEFAULT_SETTINGS } from "../domain/graph/settings";
 import { ContractError, member } from "../domain/graph/codec";
 import { dependency } from "../domain/graph/changes";
 import { recordId, type UUID } from "../domain/graph/identity";
@@ -18,9 +20,9 @@ type Enqueue = <T>(request: IDBRequest<T>, receive: (value: T) => void) => void;
 const sorted = <T>(items: Iterable<T>, key: (value: T) => string): readonly T[] => Object.freeze([...items].sort((a, b) => key(a).localeCompare(key(b), "en")));
 
 /** Dependent requests are queued inside success events, keeping one real IDB snapshot alive. */
-function read<T>(database: IDBDatabase, start: (transaction: IDBTransaction, enqueue: Enqueue) => void, finish: () => GraphRead<T>): Promise<GraphRead<T>> {
+function read<T>(database: IDBDatabase, start: (transaction: IDBTransaction, enqueue: Enqueue) => void, finish: () => GraphRead<T>, settings = false): Promise<GraphRead<T>> {
     return new Promise((resolve, reject) => {
-        const transaction = database.transaction([GRAPH_STORES.records, GRAPH_STORES.links], "readonly");
+        const transaction = database.transaction([GRAPH_STORES.records, GRAPH_STORES.links, ...(settings ? [GRAPH_STORES.settings] : [])], "readonly");
         let pending = 0, requests = 0, result: GraphRead<T>, failure: unknown;
         const abort = (error: unknown) => { failure = error; try { transaction.abort(); } catch { reject(error); } };
         transaction.oncomplete = () => resolve(result);
@@ -100,7 +102,8 @@ export function readRelated(database: IDBDatabase, id: UUID, role?: Role) {
 }
 
 /** Ownership closure, boundary links and reference closure, all from one readonly transaction. */
-export function readJourney(database: IDBDatabase, id: UUID): Promise<GraphRead<JourneyGraph>> {
+export function readJourney(database: IDBDatabase, id: UUID, directories: readonly Kind[] = []): Promise<GraphRead<JourneyGraph & { readonly defaultCurrency?: string }>> {
+    let defaultCurrency: string | undefined;
     recordId(id);
     const dependencies = new Set<string>(), records = new Map<UUID, GraphRecord>(), links = new Map<string, StoredLink>();
     const requested = new Set<UUID>(), scope = new Set<UUID>();
@@ -147,6 +150,14 @@ export function readJourney(database: IDBDatabase, id: UUID): Promise<GraphRead<
             });
         };
         load(id);
+        for (const kind of directories) {
+            dependencies.add(dependency.kind(kind));
+            enqueue(recordStore.index("kind").getAll(kind, GRAPH_READ_LIMITS.records + 1), (raw) => { rows(raw, GRAPH_READ_LIMITS.records); for (const value of raw) { const record = readStoredRecord(value); if (isLive(record)) { requested.add(record.id); include(record); } } });
+        }
+        if (directories.length) {
+            dependencies.add(dependency.setting("defaultCurrency"));
+            enqueue(transaction.objectStore(GRAPH_STORES.settings).get("defaultCurrency"), (raw: unknown) => { defaultCurrency = raw === undefined ? DEFAULT_SETTINGS.defaultCurrency : graphSetting(raw).value; });
+        }
     }, () => {
         // A partial view closes over references/owners, so the same graph contracts apply.
         for (const link of links.values()) {
@@ -155,8 +166,8 @@ export function readJourney(database: IDBDatabase, id: UUID): Promise<GraphRead<
         }
         recordGraph({ records: [...records.values()], links: [...links.values()].map(({ from, role, to }) => ({ from, role, to })) });
         return { value: Object.freeze({ journey: records.get(id) as Extract<GraphRecord, { kind: "journey" }> | undefined,
-            owned: Object.freeze([...scope].filter((key) => key !== id).sort()), records: sorted(records.values(), (item) => item.id), links: sorted(links.values(), (item) => item.key) }), dependencies };
-    });
+            ...(defaultCurrency ? { defaultCurrency } : {}), owned: Object.freeze([...scope].filter((key) => key !== id).sort()), records: sorted(records.values(), (item) => item.id), links: sorted(links.values(), (item) => item.key) }), dependencies };
+    }, directories.length > 0);
 }
 
 export function readInbox(database: IDBDatabase): Promise<GraphRead<Pick<JourneyGraph, "records" | "links">>> {
