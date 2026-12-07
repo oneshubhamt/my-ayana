@@ -612,10 +612,13 @@ describe("adding and removing", () => {
     const before = await everything(app);
     await assert.rejects(app.money.renameCategory(chai.categoryId, "meals"), /canonicalName|already exists/);
     assert.deepEqual(await everything(app), before, "refused, nothing changes");
-    await app.money.deleteCategory(chai.categoryId);
+    const removal = await app.money.deleteCategory(chai.categoryId);
     assert.equal((await app.money.entry(chai.id)).categoryId, undefined);
     assert.equal((await app.money.entry(chai.id)).sum.minor, 12000);
     assert.deepEqual((await everything(app)).expenseCategories.map((category) => category.name), ["Meals"]);
+    await app.money.undo(removal);
+    assert.equal((await app.money.entry(chai.id)).categoryId, chai.categoryId, "Undo gives the category back, with its spending in it");
+    assert.deepEqual((await everything(app)).expenseCategories.map((category) => category.name).sort(), ["Meals", "Tea"]);
   });
 });
 
@@ -641,11 +644,14 @@ describe("learning from your corrections", () => {
     await app.corrections.record({ text: "visit the fort friday", kind: "task", guessed: "event" });
     const kept = await app.corrections.list();
     assert.deepEqual(kept.map(({ text, kind, guessed }) => [text, kind, guessed]), [["  museum   2 tomorrow ", "expense", "event"], ["visit the fort friday", "task", "event"]]);
-    await app.corrections.remove(kept[0].id);
+    const one = await app.corrections.remove(kept[0].id);
     assert.equal((await app.corrections.list()).length, 1);
+    assert.equal(await app.corrections.restore(one), 1, "Undo, while the screen holds what was forgotten, keeps it again");
+    const sameWords = (rows) => rows.map(({ text, kind, guessed }) => [text, kind, guessed]);
+    assert.deepEqual(sameWords(await app.corrections.list()), sameWords(kept), "with its own words, kind and order");
     const all = await app.corrections.forget();
-    assert.deepEqual([all.length, (await app.corrections.list()).length], [1, 0]);
-    assert.equal((await app.corrections.observations()).length, 0);
+    assert.deepEqual([all.corrections.length, (await app.corrections.list()).length], [2, 0]);
+    assert.equal((await app.corrections.observations()).length, 0, "nothing of what was forgotten is stored");
   });
   test("only the most recent are kept", async () => {
     const app = freshApp();

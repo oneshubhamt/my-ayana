@@ -5,7 +5,7 @@ import { READER_CHOICES, readerChoice, writeReaderChoice } from "../reader-choic
 import { groupingChoice, writeGroupingChoice } from "../grouping-choice";
 import { KIND_WORDS } from "../kinds";
 import { learningChoice, writeLearningChoice } from "../learning-choice";
-import { type CheckpointSummary, isKind, nearPlace, READER_ENGINES, type SafetyStatus, type StorageStatus, Time } from "../../application";
+import { type CheckpointSummary, type ForgottenReadings, isKind, nearPlace, READER_ENGINES, type SafetyStatus, type StorageStatus, Time } from "../../application";
 import type { Correction, CorrectionId, ThemePreference, TripWhereabouts } from "../../domain";
 import type { Screen, ScreenContext } from "../contracts";
 import { closestAction, haptic, errorMessage, formValue, html, morph } from "../dom";
@@ -258,6 +258,12 @@ export class SettingsScreen implements Screen {
         </section>`;
     }
 
+    /** Undo for a forget: what was forgotten lives only in this closure, gone once the message is. */
+    private undoForgetting(forgotten: ForgottenReadings) {
+        if (!forgotten.events.length) return undefined;
+        return { label: "Undo", run: async () => { await this.context.deps.corrections.restore(forgotten); await this.refresh(); } };
+    }
+
     private learningCard() {
         const on = learningChoice();
         const corrections = this.corrections;
@@ -306,15 +312,15 @@ export class SettingsScreen implements Screen {
                     this.paint();
                     return;
                 case "unlearn": {
-                    const removed = await deps.corrections.remove(action.dataset.id as CorrectionId);
+                    const forgotten = await deps.corrections.remove(action.dataset.id as CorrectionId);
                     await this.refresh();
-                    if (removed) toast(`Forgot “${removed.text}”`);
+                    if (forgotten) toast(`Forgot “${forgotten.corrections[0]?.text ?? ""}”`, this.undoForgetting(forgotten));
                     return;
                 }
                 case "forget": {
-                    const removed = await deps.corrections.forget();
+                    const forgotten = await deps.corrections.forget();
                     await this.refresh();
-                    toast(removed.length ? `Forgot ${plural(removed.length, "correction")} and saved readings` : "Forgot saved readings");
+                    toast(forgotten.corrections.length ? `Forgot ${plural(forgotten.corrections.length, "correction")} and saved readings` : "Forgot saved readings", this.undoForgetting(forgotten));
                     return;
                 }
                 case "grouping":

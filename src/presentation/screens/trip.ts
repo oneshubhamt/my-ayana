@@ -623,7 +623,7 @@ export class TripScreen implements Screen {
             <h2 class="leaving__title" id="leaving-title">Before you leave</h2>
             <ul role="list">
                 ${check.toPack ? line("sweep", `${plural(check.toPack, "thing")} to pack for home`, "return") : ""}
-                ${check.unpaid ? line("money", `${moneyTotal(check.pending)} pending`) : ""}
+                ${check.unpaid ? line("money", `${moneyTotal(check.pending)} still to pay`) : ""}
                 ${check.openTasks ? line("to-plan", `${plural(check.openTasks, "to-do")} still open`) : ""}
             </ul>
         </section>`;

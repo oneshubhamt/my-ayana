@@ -14472,9 +14472,10 @@
     async renameCategory(id2, value) {
       return this.repository.renameCategory(id2, name2(value));
     }
+    /** Its spending stays, without a category; the change it returns can be undone. */
     async deleteCategory(id2) {
       const record = await this.repository.get(id2);
-      if (record?.kind === "category") await this.repository.remove(id2, record.revision);
+      return record?.kind === "category" ? this.repository.remove(id2, record.revision) : void 0;
     }
     /** The full money contract also supports everyday sums and graph relationships without a journey. */
     saveSum(data, options) {
@@ -15641,6 +15642,18 @@
 
   // src/application/services/corrections.ts
   init_identity();
+  function withAnswers(events, ids) {
+    const removed = new Set(ids);
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (const event of events) if (event.evidence.observation && removed.has(event.evidence.observation) && !removed.has(event.id)) {
+        removed.add(event.id);
+        grew = true;
+      }
+    }
+    return events.filter((event) => removed.has(event.id));
+  }
   var CorrectionService = class {
     constructor(repository, safety) {
       this.repository = repository;
@@ -15679,14 +15692,29 @@
     }
     async remove(id2) {
       const correction = await this.repository.get(id2);
-      if (correction) await this.safety.forgetObservations(() => this.repository.delete(id2));
-      return correction;
+      if (!correction) return void 0;
+      const events = withAnswers(await this.observations(), [id2]);
+      await this.safety.forgetObservations(() => this.repository.delete(id2));
+      return Object.freeze({ corrections: [correction], events });
     }
-    /** Privacy erasure has no undo and writes no before-image of the forgotten evidence. */
+    /** Privacy erasure writes no before-image of the forgotten evidence: only the caller holds it, to undo. */
     async forget() {
-      const all = await this.list();
+      const corrections = await this.list(), events = await this.observations();
       await this.safety.forgetObservations(() => this.repository.observations.forget());
-      return all;
+      return Object.freeze({ corrections, events });
+    }
+    /** Undo of a forget, while the screen still holds what it forgot: each reading is kept again, in order, with its own words and time. */
+    async restore(forgotten) {
+      const ids = /* @__PURE__ */ new Map();
+      const ordered = [...forgotten.events].sort((a, b) => a.evidence.observedAt.milliseconds - b.evidence.observedAt.milliseconds || a.id.localeCompare(b.id));
+      for (const event of ordered) {
+        const { observation, ...evidence2 } = event.evidence;
+        const parent = observation === void 0 ? void 0 : ids.get(observation);
+        if (observation !== void 0 && parent === void 0) continue;
+        const id2 = await this.observe(parent === void 0 ? evidence2 : { ...evidence2, observation: recordId(parent) });
+        if (id2) ids.set(event.id, id2);
+      }
+      return ids.size;
     }
   };
 
@@ -19429,7 +19457,7 @@
     const detail = {
       things: things.total ? `${things.done.length}/${things.total} ${thingsWord[things.mode]}` : "",
       days: next?.at && !next.allDay && next.timeZone ? `next ${clock(next.at, next.timeZone)}` : planned ? `${planned} planned` : "",
-      money: g.money.spent ? `${moneyTotal(g.money.total)} spent` : journey2.money.summary.payableCount ? `${moneyTotal(g.money.pending)} pending` : "",
+      money: g.money.spent ? `${moneyTotal(g.money.total)} spent` : journey2.money.summary.payableCount ? `${moneyTotal(g.money.pending)} to pay` : "",
       journal: journey2.more.journal ? plural2(journey2.more.journal, "entry", "entries") : "",
       rhythm: g.rhythm.habits.length ? `${habitsKept}/${g.rhythm.habits.length} today` : g.rhythm.goals.length ? `${g.rhythm.goals.filter((goal) => goal.done).length}/${g.rhythm.goals.length} goals` : "",
       company: g.company.expected.some((person2) => person2.isToday) ? "someone today" : journey2.phase === "before" && g.company.expected.length ? `${g.company.expected.length} to meet` : g.company.people.length ? `${g.company.people.length} met` : g.company.expected.length ? `${g.company.expected.length} to meet` : g.company.places.length ? plural2(g.company.places.length, "place") : ""
@@ -19544,7 +19572,7 @@
             ${(g.spent ?? 0) > 0 && days.length > 1 ? html`<span class="spenddays" aria-hidden="true">
                 ${days.map((day2) => html`<span class="spenddays__day ${day2.isToday ? "is-today" : ""} ${day2.isPast || day2.isToday ? "" : "is-ahead"}"><i style="--h:${((day2.spent ?? 0) / peak).toFixed(3)}"></i><small>${weekday2(day2.date).charAt(0)}</small></span>`)}
             </span>` : ""}
-            ${journey2.money.summary.payableCount ? html`<span class="purse__due">${icon("wallet", "icon icon--xs")} ${moneyTotal(g.pending)} pending</span>` : ""}
+            ${journey2.money.summary.payableCount ? html`<span class="purse__due">${icon("wallet", "icon icon--xs")} ${moneyTotal(g.pending)} still to pay</span>` : ""}
         </button>
     </section>`;
   }
@@ -19627,7 +19655,7 @@
       money: tile(
         "money",
         moneyTotal(g.money.total),
-        balance ? `${moneyAmount({ ...balance, minor: Math.max(0, balance.minor) })} left` : journey2.money.summary.payableCount ? `${moneyTotal(g.money.pending)} pending` : "spent",
+        balance ? `${moneyAmount({ ...balance, minor: Math.max(0, balance.minor) })} left` : journey2.money.summary.payableCount ? `${moneyTotal(g.money.pending)} to pay` : "spent",
         g.money.spent ? html`<span class="tile__bars">${g.days.slice(-10).map((day2) => html`<i class="${day2.isToday ? "is-today" : day2.isPast ? "" : "is-ahead"}" style="--h:${((day2.spent ?? 0) / Math.max(...g.days.map((each) => each.spent ?? 0), 1)).toFixed(3)}"></i>`)}</span>` : ""
       ),
       journal: tile(
@@ -23171,6 +23199,14 @@
             ${this.hasPositions ? html`<button class="btn btn--quiet btn--small btn--danger-text" type="button" data-act="location-forget">Forget where journeys have been</button>` : ""}
         </section>`;
     }
+    /** Undo for a forget: what was forgotten lives only in this closure, gone once the message is. */
+    undoForgetting(forgotten) {
+      if (!forgotten.events.length) return void 0;
+      return { label: "Undo", run: async () => {
+        await this.context.deps.corrections.restore(forgotten);
+        await this.refresh();
+      } };
+    }
     learningCard() {
       const on = learningChoice();
       const corrections = this.corrections;
@@ -23218,15 +23254,15 @@
             this.paint();
             return;
           case "unlearn": {
-            const removed = await deps.corrections.remove(action.dataset.id);
+            const forgotten = await deps.corrections.remove(action.dataset.id);
             await this.refresh();
-            if (removed) toast(`Forgot “${removed.text}”`);
+            if (forgotten) toast(`Forgot “${forgotten.corrections[0]?.text ?? ""}”`, this.undoForgetting(forgotten));
             return;
           }
           case "forget": {
-            const removed = await deps.corrections.forget();
+            const forgotten = await deps.corrections.forget();
             await this.refresh();
-            toast(removed.length ? `Forgot ${plural2(removed.length, "correction")} and saved readings` : "Forgot saved readings");
+            toast(forgotten.corrections.length ? `Forgot ${plural2(forgotten.corrections.length, "correction")} and saved readings` : "Forgot saved readings", this.undoForgetting(forgotten));
             return;
           }
           case "grouping":
@@ -24048,7 +24084,7 @@
             <div class="money-sheet">
                 <div class="money-sheet__figure">
                     <p class="figure">${summary.remaining === void 0 ? moneyTotal(summary.total) : balance ? moneyAmount({ ...balance, minor: Math.abs(balance.minor) }) : money(Math.abs(summary.remaining), currency2)}</p>
-                    <p class="figure__label">${summary.remaining !== void 0 ? summary.remaining < 0 ? "over budget" : "left to spend" : "net spent so far"}${summary.payableCount ? ` · ${moneyTotal(summary.pending)} pending` : ""}</p>
+                    <p class="figure__label">${summary.remaining !== void 0 ? summary.remaining < 0 ? "over budget" : "left to spend" : "net spent so far"}${summary.payableCount ? ` · ${moneyTotal(summary.pending)} still to pay` : ""}</p>
                 </div>
                 ${summary.planned !== void 0 ? html`<div class="meter ${summary.remaining !== void 0 && summary.remaining < 0 ? "is-over" : ""}"><span style="width:${spentPercent}%"></span></div>
                     <p class="muted">${moneyTotal(summary.total)} of ${catalog.settings.budgetLimit ? moneyAmount(catalog.settings.budgetLimit) : money(summary.planned, currency2)} · ${moneyTotal(summary.today)} today</p>` : ""}
@@ -24061,7 +24097,7 @@
                 <p class="form__error" role="alert">${message}</p>
 
                 <section class="money-block">
-                    <h3 class="section-label">Pending</h3>
+                    <h3 class="section-label">To pay</h3>
                     ${unpaid.length ? html`<ul class="ledger">${unpaid.map(({ payable, category }) => html`<li class="ledger__row" data-key="${payable.id}">
                         <button class="moment__tick" type="button" data-act="pay" data-id="${payable.id}" aria-label="Mark ${payable.title} paid"><span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span></button>
                         <button class="ledger__what" type="button" data-act="payable" data-id="${payable.id}">${payable.title}<small>${payable.direction === "in" ? "Incoming · " : ""}${[payable.dueDate ? `due ${dayName(payable.dueDate, today)}` : "", category?.name ?? ""].filter(Boolean).join(" · ")}</small></button>
@@ -24143,8 +24179,12 @@
         },
         async onAction(action) {
           if (action.dataset.act !== "delete") return false;
-          await context2.deps.money.deleteCategory(id2);
+          const eventId = await context2.deps.money.deleteCategory(id2);
           await refresh2();
+          toast(`${row.category.name} deleted`, eventId ? { label: "Undo", run: async () => {
+            await context2.deps.money.undo(eventId);
+            await refresh2();
+          } } : void 0);
           return true;
         }
       });
@@ -25074,7 +25114,7 @@
             <h2 class="leaving__title" id="leaving-title">Before you leave</h2>
             <ul role="list">
                 ${check.toPack ? line("sweep", `${plural2(check.toPack, "thing")} to pack for home`, "return") : ""}
-                ${check.unpaid ? line("money", `${moneyTotal(check.pending)} pending`) : ""}
+                ${check.unpaid ? line("money", `${moneyTotal(check.pending)} still to pay`) : ""}
                 ${check.openTasks ? line("to-plan", `${plural2(check.openTasks, "to-do")} still open`) : ""}
             </ul>
         </section>`;

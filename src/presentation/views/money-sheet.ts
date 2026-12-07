@@ -40,7 +40,7 @@ export function openMoneySheet(context: ScreenContext, trip: Trip, today: string
             <div class="money-sheet">
                 <div class="money-sheet__figure">
                     <p class="figure">${summary.remaining === undefined ? moneyTotal(summary.total) : balance ? moneyAmount({ ...balance, minor: Math.abs(balance.minor) }) : money(Math.abs(summary.remaining), currency)}</p>
-                    <p class="figure__label">${summary.remaining !== undefined ? (summary.remaining < 0 ? "over budget" : "left to spend") : "net spent so far"}${summary.payableCount ? ` · ${moneyTotal(summary.pending)} pending` : ""}</p>
+                    <p class="figure__label">${summary.remaining !== undefined ? (summary.remaining < 0 ? "over budget" : "left to spend") : "net spent so far"}${summary.payableCount ? ` · ${moneyTotal(summary.pending)} still to pay` : ""}</p>
                 </div>
                 ${summary.planned !== undefined ? html`<div class="meter ${summary.remaining !== undefined && summary.remaining < 0 ? "is-over" : ""}"><span style="width:${spentPercent}%"></span></div>
                     <p class="muted">${moneyTotal(summary.total)} of ${catalog.settings.budgetLimit ? moneyAmount(catalog.settings.budgetLimit) : money(summary.planned, currency)} · ${moneyTotal(summary.today)} today</p>` : ""}
@@ -53,7 +53,7 @@ export function openMoneySheet(context: ScreenContext, trip: Trip, today: string
                 <p class="form__error" role="alert">${message}</p>
 
                 <section class="money-block">
-                    <h3 class="section-label">Pending</h3>
+                    <h3 class="section-label">To pay</h3>
                     ${unpaid.length ? html`<ul class="ledger">${unpaid.map(({ payable, category }) => html`<li class="ledger__row" data-key="${payable.id}">
                         <button class="moment__tick" type="button" data-act="pay" data-id="${payable.id}" aria-label="Mark ${payable.title} paid"><span class="tick" aria-hidden="true">${icon("check", "icon icon--tick")}</span></button>
                         <button class="ledger__what" type="button" data-act="payable" data-id="${payable.id}">${payable.title}<small>${payable.direction === "in" ? "Incoming · " : ""}${[payable.dueDate ? `due ${dayName(payable.dueDate, today)}` : "", category?.name ?? ""].filter(Boolean).join(" · ")}</small></button>
@@ -139,8 +139,9 @@ export function openMoneySheet(context: ScreenContext, trip: Trip, today: string
             },
             async onAction(action) {
                 if (action.dataset.act !== "delete") return false;
-                await context.deps.money.deleteCategory(id);
+                const eventId = await context.deps.money.deleteCategory(id);
                 await refresh();
+                toast(`${row.category.name} deleted`, eventId ? { label: "Undo", run: async () => { await context.deps.money.undo(eventId); await refresh(); } } : undefined);
                 return true;
             },
         });

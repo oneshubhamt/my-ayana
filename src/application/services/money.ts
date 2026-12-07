@@ -138,7 +138,8 @@ export class MoneyService {
     async restorePayable(removed: RemovedPayable) { await this.repository.undo(removed.eventId); }
     async undo(eventId: UUID) { await this.repository.undo(eventId); }
     async renameCategory(id: ExpenseCategoryId, value: string) { return this.repository.renameCategory(id, name(value)); }
-    async deleteCategory(id: ExpenseCategoryId) { const record = await this.repository.get(id); if (record?.kind === "category") await this.repository.remove(id, record.revision); }
+    /** Its spending stays, without a category; the change it returns can be undone. */
+    async deleteCategory(id: ExpenseCategoryId) { const record = await this.repository.get(id); return record?.kind === "category" ? this.repository.remove(id, record.revision) : undefined; }
     /** The full money contract also supports everyday sums and graph relationships without a journey. */
     saveSum(data: RecordData<"money">, options: { readonly id?: string; readonly revision?: Revision; readonly owner?: string; readonly links?: MoneyLinks }) { return this.repository.save("money", data, options); }
     private async moneyRecord(id: string) { const record = await this.repository.get(id); if (record?.kind !== "money") throw new ContractError("The sum no longer exists."); return record; }

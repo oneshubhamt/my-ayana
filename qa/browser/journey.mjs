@@ -175,7 +175,7 @@ describe("plans and money", () => {
   test("the money sheet lists what is owed, and takes spending and budgets in one line each", async () => {
     const { page } = await journeyPage();
     await page.click('[data-act="money"]');
-    await page.waitFor(`document.querySelector("${page.sheet}")?.textContent.includes("Pending") && document.querySelector("${page.sheet}").textContent.includes("Homestay")`, "The money sheet lists what is still to pay.");
+    await page.waitFor(`document.querySelector("${page.sheet}")?.textContent.includes("To pay") && document.querySelector("${page.sheet}").textContent.includes("Homestay")`, "The money sheet lists what is still to pay.");
     await page.fits("The money sheet");
     await page.addLine("expense", "120 chai");
     await page.waitFor(titled(`${page.sheet} .ledger__what`, "Chai"), "Spending is added in the sheet.");
@@ -264,9 +264,9 @@ describe("moments", () => {
     await page.seed(data, `#/trip/${trip.id}`, "trip");
     const order = await page.evaluate(`[...document.querySelectorAll('[data-screen="trip"] section.chapter')].map((card) => card.id.replace("chapter-", "")).join(",")`);
     assert.equal(order.split(",")[0], "things", "on the last day, things lead");
-    await page.waitFor(`document.querySelector(".leaving")?.textContent.includes("pending")`, "The last day lists money still to pay.");
+    await page.waitFor(`document.querySelector(".leaving")?.textContent.includes("still to pay")`, "The last day lists money still to pay.");
     await page.evaluate(`${find([".moment", "Guesthouse"])}.querySelector('[data-act="complete"]').click() ?? true`);
-    await page.waitFor(`!document.querySelector(".leaving")?.textContent.includes("pending") && !document.querySelector(".leaving--clear")`, "Paid; the charger still with you keeps it open.");
+    await page.waitFor(`!document.querySelector(".leaving")?.textContent.includes("still to pay") && !document.querySelector(".leaving--clear")`, "Paid; the charger still with you keeps it open.");
     await page.go(`#/trip/${trip.id}/things`, "trip-section");
     await page.click([".spread .token", "Charger"]);
     await page.until(async () => (await page.stored()).tripItems[0].state === "return-packed", "On the last day, a tap packs it for home.");

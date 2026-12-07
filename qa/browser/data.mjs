@@ -140,7 +140,10 @@ describe("keeping your data", () => {
     await page.waitFor(`document.querySelector("[data-learned]")?.textContent.includes("museum 2 tomorrow")`, "Settings shows what it learned.");
     await page.click('[data-act="forget"]');
     await page.waitFor(`!document.querySelector("[data-learned]")`, "Forgotten.");
-    assert.equal(await page.evaluate(`Boolean(document.querySelector(".toast button"))`), false, "Forgetting offers no undo that could revive the evidence.");
+    await page.click([".toast button", "Undo"]);
+    await page.waitFor(`document.querySelector("[data-learned]")?.textContent.includes("museum 2 tomorrow")`, "Undo, while its message shows, gives it back.");
+    await page.click('[data-act="forget"]');
+    await page.waitFor(`!document.querySelector("[data-learned]")`, "Forgotten again, and this time left so.");
     await page.go(`#/trip/${trip.id}`, "trip"); await page.type("museum 4 friday");
     await page.waitFor(`document.querySelector(".capture-hint__guess")?.dataset.kind === "event"`, "The live reader also forgets the derived correction.");
     await page.go("#/settings", "settings"); await page.reload();

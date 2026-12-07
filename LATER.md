@@ -15,6 +15,16 @@ Built as part of the data work (DATA.md §10), listed so they are not looked for
 - **Sync between devices, by checkpoint handoff.** As Study Director does it: saves kept like a repository (backups as saves, for example in your Google Drive); one device active at a time for one profile; you finish on one and the next takes in its latest save. Not continuous sync with several devices writing at once. Study Director's conflict rules to be learned from its code. The data is shaped for it from the data programme's phase 3 (stamps, remembered deletions, name-based ids, merges remembered with where they went, each device's stamp of what it last took in), and combining two devices' saves is a join with a fixed repair, a real conflict kept as *two versions* for a quiet choice (DATA.md §7). How many checkpoints, and the rules in full, are decided when it is built.
 - **Backups, as Study Director keeps them.** Its backup subsystem (chunked, compressed, optionally encrypted, carrying files) copied and adapted once the new data layer stands. Until then a plain backup of the stores keeps working (DATA.md §10, phase 3).
 
+## Next: one data model
+
+Decided 7 December 2026 (DATA-LOG.md): the graph is Ayana's only data model. Retire everything that keeps a second one, with no migration and no compatibility layer; the app installs afresh.
+- **Screens and services read graph records and links directly** (`GraphRepository`'s reads), and change them only through graph actions.
+- **Delete the translation layer:** `data/library-model.ts`, `intent-model.ts`, `money-model.ts`, `memory-model.ts`, `observations-model.ts` (projections to old shapes and writes back), `library-integrity.ts`, and the old repositories in `data/repositories.ts`.
+- **Delete the old record shapes** in `domain/records.ts` once nothing names them, and the selectors written for them (`application/selectors.ts`), keeping the rules they carry, re-expressed on the graph.
+- **Delete old services and screens** that a newer one covers (as Everyday and the intent sheet cover several older ones); keep a single path for each thing a person does.
+- **Tests:** service tests on graph records; DATA §12's rows re-pointed to the tests that prove each capability, so the regression net stays whole.
+- **Then the speed work that follows from it:** validate only the changed records and their neighbours, and plan a change before the storage transaction, so no tap leaves a long task (DATA-LOG.md, 7 December 2026).
+
 ## The platform
 
 - **Retire `temporal.js` once Safari has Temporal.** Safari is testing it (Technology Preview); iOS does not have it yet. Where a browser has Temporal, Ayana already never loads `temporal.js`. Once the Safari versions people use have it, removing the fallback is deleting `temporal.js`, `presentation/temporal-loader.ts`, the `temporal-polyfill` dev dependency and the second test run (`npm run test:without-temporal`, `qa/browser/temporal.mjs`). DATA-LOG.md, 7 December 2026.
