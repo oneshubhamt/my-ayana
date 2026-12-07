@@ -49,7 +49,7 @@ class DraftGraph extends GraphRepository {
         const decision = decide(this.trace.snapshot(this.state), {});
         if (decision.writes.length || decision.observation) throw new ContractError("A command draft accepts graph changes only.");
         const context = this.context();
-        const result = decision.undos ? planGraphBatch(this.state, decision.undos, decision.action, context) : decision.undo ? planGraphUndo(this.state, decision.undo, context) : planGraphAction(this.state, decision.action ?? {}, context);
+        const result = decision.undos?.length ? planGraphBatch(this.state, decision.undos, decision.action, context) : decision.undo ? planGraphUndo(this.state, decision.undo, context) : planGraphAction(this.state, decision.action ?? {}, context);
         this.state = result.snapshot; return result;
     }
     override async commit(action: unknown) { return this.editFeatures(() => ({ action, writes: [] })); }

@@ -80,7 +80,8 @@ export function latestStamp(snapshot: GraphSnapshot): ChangeStamp | undefined {
 }
 
 export class GraphRepository {
-    private stateCache: { generation: number; device: UUID; snapshot: GraphSnapshot } | undefined;
+    /** The decoded graph as of an installation generation; generation -1 and no device: before this device's first write. */
+    private stateCache: { generation: number; device: UUID | undefined; snapshot: GraphSnapshot } | undefined;
     private readonly reads = new Map<string, { promise: Promise<unknown>; dependencies?: ReadonlySet<string> }>();
     constructor(private readonly database: AppDatabase) {
         database.onChange((stores, changed) => {
@@ -134,7 +135,8 @@ export class GraphRepository {
                 const local = installationFromRows(rows), lease = decision.observationLease;
                 if (local?.device !== lease.device || (local.erasure ?? 0) !== lease.erasure || JSON.stringify(snapshot.settings.find((row) => row.key === "learning")?.revision) !== JSON.stringify(lease.consent)) observation = undefined;
             }
-            return decision.undos ? planGraphBatch(snapshot, decision.undos, decision.action, context) : decision.undo ? planGraphUndo(snapshot, decision.undo, context) : planIncrementalAction(snapshot, decision.action ?? {}, context);
+            // An empty list of undos is none: only a real undo needs the batch planner.
+            return decision.undos?.length ? planGraphBatch(snapshot, decision.undos, decision.action, context) : decision.undo ? planGraphUndo(snapshot, decision.undo, context) : planIncrementalAction(snapshot, decision.action ?? {}, context);
         }, () => writes, () => observation);
     }
     async commitDraft(base: GraphSnapshot, draft: GraphSnapshot, reader: { engine: string; version: string }, prepared?: { evidence: ReadingEvidence; lease: import("./observations").ObservationLease }, reads?: import("../domain/graph/read-set").GraphReadSet): Promise<ActionResult> {
@@ -158,6 +160,17 @@ export class GraphRepository {
     related(id: UUID, role?: Role) { return this.remembered(`related:${id}:${role ?? "*"}`, (database) => readRelated(database, id, role)); }
     async snapshot(): Promise<GraphSnapshot> {
         return snapshotTransaction(await this.database.open(), GRAPH_STORE_NAMES, "readonly", snapshotFromRows);
+    }
+    /**
+     * Decodes the stored graph once, in idle time after opening, so the first change does not pay
+     * for it. Safe against a change in between: every write moves the installation's generation on,
+     * and a write uses this copy only while the generation still matches.
+     */
+    async warm(): Promise<void> {
+        if (this.stateCache) return;
+        const names = [...GRAPH_STORE_NAMES, ...USER_STORES];
+        const read = await snapshotTransaction(await this.database.open(), names, "readonly", (rows) => ({ local: installationFromRows(rows), snapshot: snapshotFromRows(rows) }));
+        if (!this.stateCache) this.stateCache = { generation: read.local?.generation ?? -1, device: read.local?.device, snapshot: checkedState(read.snapshot) };
     }
     async view() {
         const saved = await this.snapshot();
@@ -264,7 +277,7 @@ export class GraphRepository {
                 try {
                     rows[GRAPH_STORES.settings] = settings.result;
                     const local = installationFromRows(rows), cache = this.stateCache;
-                    if (cache && local?.generation === cache.generation && local.device === cache.device) { run(cache.snapshot); return; }
+                    if (cache && (local ? local.generation === cache.generation && local.device === cache.device : cache.generation === -1)) { run(cache.snapshot); return; }
                     const names = [...GRAPH_STORE_NAMES.filter((name) => name !== GRAPH_STORES.settings), ...USER_STORES]; let remaining = names.length;
                     for (const name of names) { const request = transaction.objectStore(name).getAll(); request.onsuccess = () => { rows[name] = request.result; if (--remaining === 0) { try { run(snapshotFromRows(rows)); } catch (error) { abort(error); } } }; }
                 } catch (error) { abort(error); }

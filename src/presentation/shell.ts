@@ -132,6 +132,7 @@ export class AppShell {
         });
         this.deps.router.start((route) => { void this.show(route); });
         void this.deps.storage.check();
+        window.setTimeout(() => this.whenIdle(() => this.deps.maintenance.warm()), 300);
         window.setTimeout(() => this.whenIdle(() => this.deps.safety.capture()), 1500);
         window.setTimeout(() => this.whenIdle(() => this.deps.maintenance.run()), 30_000);
         window.addEventListener("pagehide", () => { void this.deps.safety.capture().catch(() => undefined); });

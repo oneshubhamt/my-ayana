@@ -629,6 +629,10 @@
       this.graph = graph;
       this.files = files;
     }
+    /** Readies the stored graph in idle time, so the first change after opening is quick. */
+    warm() {
+      return this.graph.warm();
+    }
     async run(now3 = Time.now()) {
       const history = await this.graph.compactHistory(now3.epochMilliseconds);
       const files = await this.files.sweep();
@@ -4260,7 +4264,7 @@
           const local = installationFromRows(rows3), lease = decision.observationLease;
           if (local?.device !== lease.device || (local.erasure ?? 0) !== lease.erasure || JSON.stringify(snapshot.settings.find((row) => row.key === "learning")?.revision) !== JSON.stringify(lease.consent)) observation = void 0;
         }
-        return decision.undos ? planGraphBatch(snapshot, decision.undos, decision.action, context2) : decision.undo ? planGraphUndo(snapshot, decision.undo, context2) : planIncrementalAction(snapshot, decision.action ?? {}, context2);
+        return decision.undos?.length ? planGraphBatch(snapshot, decision.undos, decision.action, context2) : decision.undo ? planGraphUndo(snapshot, decision.undo, context2) : planIncrementalAction(snapshot, decision.action ?? {}, context2);
       }, () => writes, () => observation);
     }
     async commitDraft(base, draft3, reader, prepared, reads) {
@@ -4292,6 +4296,17 @@
     }
     async snapshot() {
       return snapshotTransaction(await this.database.open(), GRAPH_STORE_NAMES, "readonly", snapshotFromRows);
+    }
+    /**
+     * Decodes the stored graph once, in idle time after opening, so the first change does not pay
+     * for it. Safe against a change in between: every write moves the installation's generation on,
+     * and a write uses this copy only while the generation still matches.
+     */
+    async warm() {
+      if (this.stateCache) return;
+      const names = [...GRAPH_STORE_NAMES, ...USER_STORES];
+      const read3 = await snapshotTransaction(await this.database.open(), names, "readonly", (rows3) => ({ local: installationFromRows(rows3), snapshot: snapshotFromRows(rows3) }));
+      if (!this.stateCache) this.stateCache = { generation: read3.local?.generation ?? -1, device: read3.local?.device, snapshot: checkedState(read3.snapshot) };
     }
     async view() {
       const saved = await this.snapshot();
@@ -4422,7 +4437,7 @@
           try {
             rows3[GRAPH_STORES.settings] = settings2.result;
             const local = installationFromRows(rows3), cache = this.stateCache;
-            if (cache && local?.generation === cache.generation && local.device === cache.device) {
+            if (cache && (local ? local.generation === cache.generation && local.device === cache.device : cache.generation === -1)) {
               run(cache.snapshot);
               return;
             }
@@ -5085,7 +5100,7 @@
       const decision = decide2(this.trace.snapshot(this.state), {});
       if (decision.writes.length || decision.observation) throw new ContractError("A command draft accepts graph changes only.");
       const context2 = this.context();
-      const result = decision.undos ? planGraphBatch(this.state, decision.undos, decision.action, context2) : decision.undo ? planGraphUndo(this.state, decision.undo, context2) : planGraphAction(this.state, decision.action ?? {}, context2);
+      const result = decision.undos?.length ? planGraphBatch(this.state, decision.undos, decision.action, context2) : decision.undo ? planGraphUndo(this.state, decision.undo, context2) : planGraphAction(this.state, decision.action ?? {}, context2);
       this.state = result.snapshot;
       return result;
     }
@@ -25391,6 +25406,7 @@
         void this.show(route);
       });
       void this.deps.storage.check();
+      window.setTimeout(() => this.whenIdle(() => this.deps.maintenance.warm()), 300);
       window.setTimeout(() => this.whenIdle(() => this.deps.safety.capture()), 1500);
       window.setTimeout(() => this.whenIdle(() => this.deps.maintenance.run()), 3e4);
       window.addEventListener("pagehide", () => {
