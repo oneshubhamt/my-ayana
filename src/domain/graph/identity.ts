@@ -34,7 +34,7 @@ function spelling(bytes: Uint8Array): UUID {
 }
 
 /** Time ordered between milliseconds; random within one millisecond, not a logical clock. */
-export function uuid7(milliseconds: number = Date.now(), entropy: Uint8Array = crypto.getRandomValues(new Uint8Array(16))): UUID {
+export function uuid7(milliseconds: number = Temporal.Now.instant().epochMilliseconds, entropy: Uint8Array = crypto.getRandomValues(new Uint8Array(16))): UUID {
     let remaining = clockWall(milliseconds);
     if (!(entropy instanceof Uint8Array) || entropy.length !== 16) throw new ContractError("UUIDv7 needs sixteen random bytes.");
     const bytes = new Uint8Array(entropy);

@@ -1,6 +1,6 @@
 import { EverydayScreen } from "./screens/everyday";
 import { initializePreferences, PREFERENCES_EVENT } from "./preferences";
-import { Routes, type ResolvedRoute } from "../application";
+import { type ResolvedRoute, Routes, Time } from "../application";
 import { startHeroes } from "./hero/live";
 import { startLocation, writingObservation } from "./location";
 import type { AppDependencies, CaptureTarget, Screen, ScreenContext } from "./contracts";
@@ -316,7 +316,7 @@ export class AppShell {
         this.recent = null;
         try {
             const { items } = await this.deps.trips.catalog("all");
-            const today = new Date().toISOString().slice(0, 10);
+            const today = Time.iso(Time.now()).slice(0, 10);
             const begun = items.filter((trip) => trip.startDate && trip.startDate <= today);
             const pick = (begun.length ? begun : items).sort((a, b) => (b.startDate ?? "").localeCompare(a.startDate ?? ""))[0];
             this.recent = pick ? { id: pick.id, name: pick.name, timeZone: pick.timeZone } : null;

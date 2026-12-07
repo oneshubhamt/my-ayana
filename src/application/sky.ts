@@ -7,10 +7,11 @@ import {
     moonAt, moonEvents, showerAt, skyStage, solarNoon, sunAt, sunEvents, tithiAt,
     type ActiveShower, type MoonPosition, type SkyPosition, type SkyStage, type Tithi,
 } from "./astronomy";
-import { Temporal } from "./foundation";
+import { Time } from "./foundation";
 import { chosenLand, fallsOn, imaginedLand, seasonAt, type LandFacts, type Season } from "./land";
 import type { JourneyPhase } from "./journey";
 import { ZONE_ALIASES, ZONE_TABLE } from "./zone-cities";
+import { instantMilliseconds } from "../domain/graph/record-values";
 
 export interface SkyPlace {
     readonly latitude: number;
@@ -118,14 +119,14 @@ export const FRESH_MS = 30 * 60000;
  */
 export function whereFrom(
     whereabouts: Pick<TripWhereabouts, "latitude" | "longitude" | "seenAt" | "timeZone" | "landscape"> | undefined,
-    now: Date,
+    now: Temporal.Instant,
 ): { readonly place?: SkyPlace; readonly land?: LandFacts } {
     const { latitude, longitude, seenAt, timeZone, landscape } = whereabouts ?? {};
-    const seen = seenAt === undefined ? NaN : Date.parse(seenAt);
+    const seen = seenAt === undefined ? NaN : instantMilliseconds(seenAt);
     const place: SkyPlace | undefined = latitude !== undefined && longitude !== undefined && Number.isFinite(seen)
         ? (() => {
             const near = nearPlace(latitude, longitude);
-            return { latitude, longitude, source: now.getTime() - seen <= FRESH_MS ? "phone" as const : "last" as const, approximate: false, ...(near ? { name: near } : {}), timeZone: Temporal.normalizeTimeZone(timeZone), seenAt: seen };
+            return { latitude, longitude, source: now.epochMilliseconds - seen <= FRESH_MS ? "phone" as const : "last" as const, approximate: false, ...(near ? { name: near } : {}), timeZone: Time.normalizeTimeZone(timeZone), seenAt: seen };
         })()
         : undefined;
     return { ...(place ? { place } : {}), ...(landscape ? { land: chosenLand(landscape) } : {}) };
@@ -133,7 +134,7 @@ export function whereFrom(
 
 /** Where a journey's sky is taken from. */
 export function skyPlace(trip: Pick<Trip, "timeZone">): SkyPlace {
-    const timeZone = Temporal.normalizeTimeZone(trip.timeZone);
+    const timeZone = Time.normalizeTimeZone(trip.timeZone);
     const city = zoneCity(timeZone);
     if (city) return { latitude: city.latitude, longitude: city.longitude, source: "zone", approximate: true, name: city.name, timeZone };
     // A zone with no city (UTC, Etc/GMT−5): the sun's own longitude for that offset, on the equator. Close in time, never claimed as a place.
@@ -142,29 +143,22 @@ export function skyPlace(trip: Pick<Trip, "timeZone">): SkyPlace {
 
 function zoneOffsetLongitude(timeZone: string): number | undefined {
     try {
-        const local = Date.parse(Temporal.localDateTimeToInstant("2026-01-01T12:00", timeZone));
-        return ((Date.UTC(2026, 0, 1, 12) - local) / 3600000) * 15;
+        // The zone's offset from UTC at noon on 1 January, as the sun's longitude: an hour is 15°.
+        return Temporal.PlainDateTime.from("2026-01-01T12:00").toZonedDateTime(Time.normalizeTimeZone(timeZone)).offsetNanoseconds / 3_600_000_000_000 * 15;
     } catch {
         return undefined;
     }
 }
 
-/** The instant a local date begins in a zone (an hour later where midnight is skipped). */
+/** The instant a local date begins in a zone (later where midnight is skipped), as Temporal starts a day. */
 export function startOfLocalDay(date: ISODate, timeZone: string): number {
-    for (const time of ["00:00", "01:00", "02:00"]) {
-        try {
-            return Date.parse(Temporal.localDateTimeToInstant(`${date}T${time}`, timeZone));
-        } catch {
-            // That local time does not exist there; try the next hour.
-        }
-    }
-    return Date.parse(`${date}T00:00:00Z`);
+    return Temporal.PlainDate.from(date).toZonedDateTime(Time.normalizeTimeZone(timeZone)).epochMilliseconds;
 }
 
 /** The moon at its highest on a journey's last night, between 5 pm and 7 am there, with the sun at least 6° down. */
 export function lastNightMoon(place: Pick<SkyPlace, "latitude" | "longitude" | "timeZone">, endDate: ISODate): { readonly at: number; readonly moon: MoonPosition } | undefined {
     const evening = startOfLocalDay(endDate, place.timeZone) + 17 * 3600000;
-    const morning = startOfLocalDay(Temporal.addDays(endDate, 1), place.timeZone) + 7 * 3600000;
+    const morning = startOfLocalDay(Time.addDays(endDate, 1), place.timeZone) + 7 * 3600000;
     let best: { at: number; moon: MoonPosition } | undefined;
     for (let t = evening; t <= morning; t += 10 * 60000) {
         if (sunAt(t, place.latitude, place.longitude).altitude > -6) continue;
@@ -177,7 +171,7 @@ export function lastNightMoon(place: Pick<SkyPlace, "latitude" | "longitude" | "
 /** The sky over a journey at an instant. */
 export function selectSky(
     trip: Pick<Trip, "id" | "timeZone" | "endDate">,
-    now: Date,
+    now: Temporal.Instant,
     phase: JourneyPhase,
     /** A known position and its land, once there is one (the phone, the journey's name, Ayana's world). */
     known: { readonly place?: SkyPlace; readonly land?: LandFacts } = {},
@@ -186,7 +180,7 @@ export function selectSky(
     // computed once (the screens ask often).
     const { place, land } = known;
     const where = place ? `${place.latitude},${place.longitude},${place.source},${place.timeZone},${place.seenAt ?? ""}` : "";
-    const memo = `${trip.id}|${trip.timeZone ?? ""}|${trip.endDate}|${phase}|${Math.floor(now.getTime() / 60000)}|${where}|${land ? JSON.stringify(land) : ""}`;
+    const memo = `${trip.id}|${trip.timeZone ?? ""}|${trip.endDate}|${phase}|${Math.floor(now.epochMilliseconds / 60000)}|${where}|${land ? JSON.stringify(land) : ""}`;
     const remembered = memo ? skies.get(memo) : undefined;
     if (remembered) return remembered;
     const sky = computeSky(trip, now, phase, known);
@@ -199,12 +193,12 @@ export function selectSky(
 
 const skies = new Map<string, JourneySky>();
 
-function computeSky(trip: Pick<Trip, "id" | "timeZone" | "endDate">, now: Date, phase: JourneyPhase, known: { readonly place?: SkyPlace; readonly land?: LandFacts }): JourneySky {
+function computeSky(trip: Pick<Trip, "id" | "timeZone" | "endDate">, now: Temporal.Instant, phase: JourneyPhase, known: { readonly place?: SkyPlace; readonly land?: LandFacts }): JourneySky {
     const place = known.place ?? skyPlace(trip);
     const { latitude: lat, longitude: lon } = place;
-    const at = now.getTime();
-    const today = Temporal.dateInTimeZone(now, place.timeZone);
-    const start = startOfLocalDay(today, place.timeZone), end = startOfLocalDay(Temporal.addDays(today, 1), place.timeZone);
+    const at = now.epochMilliseconds;
+    const today = Time.dateInTimeZone(now, place.timeZone);
+    const start = startOfLocalDay(today, place.timeZone), end = startOfLocalDay(Time.addDays(today, 1), place.timeZone);
     const sun = sunAt(at, lat, lon), moon = moonAt(at, lat, lon);
     const sunToday = sunEvents(start, end, lat, lon), moonToday = moonEvents(start, end, lat, lon);
     const sunrise = sunToday.find((c) => c.rising)?.at, sunset = sunToday.find((c) => !c.rising)?.at;

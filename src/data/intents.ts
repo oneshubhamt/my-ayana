@@ -49,12 +49,12 @@ export class IntentRepository {
         });
         return (await this.get(id))!;
     }
-    async state(id: string, state: IntentStatus["state"], now = new Date(), expected?: Revision) {
+    async state(id: string, state: IntentStatus["state"], now: Temporal.Instant = Temporal.Now.instant(), expected?: Revision) {
         await this.database.graph.editFeatures((snapshot) => {
             const row = requireIntent(snapshot, id);
             if (expected && JSON.stringify(expected) !== JSON.stringify(row.revision)) throw new ContractError("This intent changed. Open it again before editing.");
             if (row.data.status.state === state) return { writes: [] };
-            const at = recordedInstant({ milliseconds: now.getTime(), zone: timeZone(intentZone(row, snapshot.records.filter(isLive))) });
+            const at = recordedInstant({ milliseconds: now.epochMilliseconds, zone: timeZone(intentZone(row, snapshot.records.filter(isLive))) });
             const data = intentData({ ...row.data, status: state === "open" ? { state } : { state, at } });
             const old = moments(snapshot, id), remove = state === "open" && row.data.status.state !== "cancelled" ? old.filter((moment) => untouchedCompletion(snapshot, moment, row)) : [];
             const momentId = uuid7(), completed = state === "done" || state === "reached";

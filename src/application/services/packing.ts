@@ -3,7 +3,7 @@ import { DATA_LIMITS } from "../../data";
 import type { ItemRepository, TripItemRepository } from "../../data";
 import type { ISOInstant, Item, ItemId, TripId, TripItem, TripItemId, TripItemState } from "../../domain";
 import type { ListLine } from "../things/lines";
-import { ItemCategories, Records, Reusable, Text } from "../foundation";
+import { ItemCategories, Records, Reusable, Text, Time } from "../foundation";
 import type { ThingGrouping } from "../things/grouping";
 import { STARTER_ITEMS } from "../things/knowledge";
 import type { ItemInput, ItemLibraryCatalogEntry, PackingAddInput, TripItemUpdateInput } from "./models";
@@ -46,9 +46,9 @@ export interface DraftResult {
 let lastStamp = 0;
 function stamps(count: number): ISOInstant[] {
     // Strictly increasing, even for lines added within the same millisecond.
-    const base = Math.max(Date.now(), lastStamp + 1);
+    const base = Math.max(Time.now().epochMilliseconds, lastStamp + 1);
     lastStamp = base + Math.max(0, count - 1);
-    return Array.from({ length: count }, (_, index) => new Date(base + index).toISOString() as ISOInstant);
+    return Array.from({ length: count }, (_, index) => Time.iso(base + index));
 }
 
 class PackingValidationError extends Error {

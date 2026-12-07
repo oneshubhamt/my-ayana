@@ -6,7 +6,7 @@ import type { Revision } from "../domain/graph/clocks";
 import { isLive, type GraphSnapshot } from "../domain/graph/persistence";
 import { OWNERSHIP, roleRule, roleCardinality } from "../domain/graph/schema";
 import { clockAt, clockTime, resolveClock } from "../domain/graph/time";
-import { recordedInstant } from "../domain/graph/record-values";
+import { nowMilliseconds, recordedInstant } from "../domain/graph/record-values";
 import { amountFromDecimal } from "../domain/graph/values";
 import { writingSessions } from "../domain/graph/temporal-payloads";
 import { detachGraphAction } from "../domain/graph/actions";
@@ -28,8 +28,8 @@ function sortPlan(snapshot: GraphSnapshot, identity: string, input: InboxSort) {
     const owner = input.tripId ? recordId(input.tripId) : undefined, journey = owner ? live.find((row) => row.id === owner) : undefined;
     if (owner && journey?.kind !== "journey") throw new ContractError("Choose a valid journey.");
     if (["packing", "preparation"].includes(destination) && !owner) throw new ContractError("Choose a journey for this destination.");
-    const zone = journey?.kind === "journey" ? journey.data.zone : Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const now = recordedInstant({ milliseconds: Date.now(), zone }), today = clockAt(now).day;
+    const zone = journey?.kind === "journey" ? journey.data.zone : Temporal.Now.timeZoneId();
+    const now = recordedInstant({ milliseconds: nowMilliseconds(), zone }), today = clockAt(now).day;
     const words = input.content ?? (old.kind === "note" ? old.data.text : "name" in old.data && old.data.name ? old.data.name : old.kind);
     const name = destination === "note" || destination === "keep" ? words : text(words, "name", 500);
     const drafts: LibraryDraft[] = [], expect = new Map<UUID, Revision | null>([[id, input.revision ?? old.revision]]);
@@ -108,7 +108,7 @@ export class InboxGraphRepository {
             // Oversized notes remain valid records; their source is never truncated into false evidence.
             if (utterance.length > 10_000 || JSON.stringify(selected).length > 40_000) return { action, writes: [] };
             const observation = readingEvidence({ utterance,
-                engine: "inbox-editor", engineVersion: "1", modelVersion: "explicit-editor-v1", semanticsVersion: "graph-v1", observedAt: recordedInstant({ milliseconds: Date.now(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+                engine: "inbox-editor", engineVersion: "1", modelVersion: "explicit-editor-v1", semanticsVersion: "graph-v1", observedAt: recordedInstant({ milliseconds: nowMilliseconds(), zone: Temporal.Now.timeZoneId() }),
                 context: { screen: "inbox", destination: checked.destination }, selected, previous: isLive(source) ? { kind: source.kind } : {},
                 candidates: [], spans: [], offered: [], picked: [id], uncertainty: { scope: "unavailable" }, sampling: "explicit-feedback-v1", action: "changed-reading" });
             return { action, observation, writes: [] };

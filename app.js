@@ -99,7 +99,7 @@
     const hex3 = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
     return uuid(`${hex3.slice(0, 8)}-${hex3.slice(8, 12)}-${hex3.slice(12, 16)}-${hex3.slice(16, 20)}-${hex3.slice(20)}`);
   }
-  function uuid7(milliseconds = Date.now(), entropy = crypto.getRandomValues(new Uint8Array(16))) {
+  function uuid7(milliseconds = Temporal.Now.instant().epochMilliseconds, entropy = crypto.getRandomValues(new Uint8Array(16))) {
     let remaining = clockWall(milliseconds);
     if (!(entropy instanceof Uint8Array) || entropy.length !== 16) throw new ContractError("UUIDv7 needs sixteen random bytes.");
     const bytes = new Uint8Array(entropy);
@@ -144,73 +144,6 @@
     }
   });
 
-  // src/application/services/maintenance.ts
-  var MaintenanceService = class {
-    constructor(graph, files) {
-      this.graph = graph;
-      this.files = files;
-    }
-    async run(now2 = /* @__PURE__ */ new Date()) {
-      const history = await this.graph.compactHistory(now2.getTime());
-      const files = await this.files.sweep();
-      return { changes: history.removed, files: files.removed };
-    }
-  };
-
-  // src/domain/graph/temporal-payloads.ts
-  init_identity();
-  init_codec();
-
-  // src/domain/graph/recurrence.ts
-  init_codec();
-  init_identity();
-
-  // src/domain/graph/record-values.ts
-  init_codec();
-  var knownZones = /* @__PURE__ */ new Set();
-  function timeZone(value) {
-    if (typeof value !== "string" || value.length > 100 || !/^[A-Za-z][A-Za-z0-9._+-]*(?:\/[A-Za-z0-9._+-]+)*$/.test(value)) throw new ContractError("Invalid named time zone.");
-    if (knownZones.has(value)) return value;
-    try {
-      new Intl.DateTimeFormat("en", { timeZone: value }).format(0);
-    } catch {
-      throw new ContractError("Unknown time zone.");
-    }
-    if (knownZones.size >= 128) knownZones.delete(knownZones.values().next().value);
-    knownZones.add(value);
-    return value;
-  }
-  function recordedInstant(value) {
-    const fields = object(value, ["milliseconds", "zone"]);
-    const milliseconds = integer(fields["milliseconds"], "instant milliseconds", -621355968e5);
-    if (milliseconds > 253402300799999) throw new ContractError("Instant is outside years 0001–9999.");
-    return Object.freeze({ milliseconds, zone: timeZone(fields["zone"]) });
-  }
-  var CARRIED_STATES = ["need", "ready", "packed", "with-me", "packed-for-home", "home"];
-  function carriedState(value) {
-    const fields = object(value, ["state", "previous"]);
-    if (fields["state"] === "lost") return Object.freeze({ state: "lost", previous: member(fields["previous"], CARRIED_STATES, "previous carried state") });
-    if (fields["previous"] !== void 0) throw new ContractError("Only a lost thing retains its previous state.");
-    return Object.freeze({ state: member(fields["state"], CARRIED_STATES, "carried state") });
-  }
-  function count(value) {
-    return integer(value, "count", 1);
-  }
-  function webUrl(value) {
-    if (typeof value !== "string" || value !== value.trim() || value.length > 4096 || /[\u0000-\u0020\u007f]/.test(value)) throw new ContractError("Invalid web link.");
-    let url;
-    try {
-      url = new URL(value);
-    } catch {
-      throw new ContractError("Invalid web link.");
-    }
-    if (!/^https?:\/\//i.test(value) || !["http:", "https:"].includes(url.protocol) || url.username || url.password) throw new ContractError("Use an HTTP or HTTPS link without credentials.");
-    return value;
-  }
-
-  // src/domain/graph/time.ts
-  init_codec();
-
   // src/domain/graph/values.ts
   init_codec();
 
@@ -226,25 +159,53 @@
   ));
 
   // src/domain/graph/values.ts
-  var DAY_MS = 864e5;
-  function dayMilliseconds(value) {
-    return Date.parse(`${value}T00:00:00.000Z`);
+  var knownDays = /* @__PURE__ */ new Map();
+  function plainDay(value) {
+    if (typeof value !== "string") throw new ContractError("Invalid calendar day.");
+    const known = knownDays.get(value);
+    if (known) return known;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000")) throw new ContractError("Invalid calendar day.");
+    let date;
+    try {
+      date = Temporal.PlainDate.from(value);
+    } catch {
+      throw new ContractError("Invalid calendar day.");
+    }
+    if (knownDays.size >= 4096) knownDays.clear();
+    knownDays.set(value, date);
+    return date;
   }
   function day(value) {
-    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000")) throw new ContractError("Invalid calendar day.");
-    const milliseconds = dayMilliseconds(value);
-    if (!Number.isFinite(milliseconds) || new Date(milliseconds).toISOString().slice(0, 10) !== value) throw new ContractError("Invalid calendar day.");
+    plainDay(value);
     return value;
   }
   function addDays(value, count2) {
-    day(value);
+    const date = plainDay(value);
     if (!Number.isSafeInteger(count2)) throw new ContractError("Invalid calendar-day count.");
-    const result = dayMilliseconds(value) + count2 * DAY_MS;
-    if (!Number.isSafeInteger(result) || result < dayMilliseconds("0001-01-01") || result > dayMilliseconds("9999-12-31")) throw new ContractError("Calendar day is out of range.");
-    return day(new Date(result).toISOString().slice(0, 10));
+    let result;
+    try {
+      result = date.add({ days: count2 });
+    } catch {
+      throw new ContractError("Calendar day is out of range.");
+    }
+    if (result.year < 1 || result.year > 9999) throw new ContractError("Calendar day is out of range.");
+    return day(result.toString());
   }
   function daysBetween(from, to) {
-    return (dayMilliseconds(day(to)) - dayMilliseconds(day(from))) / DAY_MS;
+    const start = plainDay(from), end = plainDay(to);
+    return start.until(end, { largestUnit: "days" }).days;
+  }
+  function utcDayStart(value) {
+    return plainDay(value).toZonedDateTime("UTC").epochMilliseconds;
+  }
+  function utcDay(milliseconds) {
+    return day(Temporal.Instant.fromEpochMilliseconds(milliseconds).toZonedDateTimeISO("UTC").toPlainDate().toString());
+  }
+  function isoWeekday(value) {
+    return plainDay(value).dayOfWeek;
+  }
+  function daysInMonth(value) {
+    return plainDay(value).daysInMonth;
   }
   function daySpan(value) {
     const fields = object(value, ["first", "last"]);
@@ -302,7 +263,446 @@
     return Object.freeze({ state, direction, amount: known });
   }
 
+  // src/application/foundation.ts
+  init_identity();
+  var StoragePersistenceService = class {
+    async request() {
+      const storage = navigator.storage;
+      if (!storage || typeof storage.persist !== "function")
+        return "unsupported";
+      try {
+        if (typeof storage.persisted === "function" && await storage.persisted()) {
+          return "granted";
+        }
+        return await storage.persist() ? "granted" : "not-granted";
+      } catch {
+        return "not-granted";
+      }
+    }
+  };
+  var StorageStatusService = class {
+    constructor(storageInfo, persistence) {
+      this.storageInfo = storageInfo;
+      this.persistence = persistence;
+    }
+    async check() {
+      const databaseOk = await this.storageInfo.healthCheck();
+      const persistenceStatus = await this.persistence.request();
+      return { databaseOk, persistenceStatus };
+    }
+  };
+  var Records = {};
+  {
+    let createId2 = function(_prefix) {
+      return uuid7();
+    }, patch2 = function(base, changes) {
+      const next = { ...base };
+      for (const [key4, value] of Object.entries(changes)) {
+        if (value === void 0)
+          delete next[key4];
+        else
+          next[key4] = value;
+      }
+      return next;
+    };
+    createId = createId2, patch = patch2;
+    Records.createId = createId2;
+    async function require2(value, message) {
+      const record = await value;
+      if (!record)
+        throw new Error(message);
+      return record;
+    }
+    Records.require = require2;
+    Records.patch = patch2;
+    Records.now = () => Time.iso(Time.now());
+  }
+  var createId;
+  var patch;
+  var Text = {};
+  {
+    let required2 = function(value, maxLength, emptyMessage, longMessage, makeError, collapseWhitespace = true) {
+      const trimmed = value?.trim() ?? "";
+      const normalized = collapseWhitespace ? trimmed.replace(/\s+/g, " ") : trimmed.replace(/\r\n?/g, "\n");
+      if (!normalized)
+        throw makeError(emptyMessage);
+      if (normalized.length > maxLength)
+        throw makeError(longMessage);
+      return normalized;
+    }, optional8 = function(value, maxLength, longMessage, makeError, collapseWhitespace = true) {
+      const trimmed = value?.trim() ?? "";
+      const normalized = collapseWhitespace ? trimmed.replace(/\s+/g, " ") : trimmed.replace(/\r\n?/g, "\n");
+      if (normalized.length > maxLength)
+        throw makeError(longMessage);
+      return normalized || void 0;
+    }, key4 = function(value) {
+      return value.trim().replace(/\s+/g, " ").toLocaleLowerCase();
+    }, assignOptional2 = function(target, key5, value) {
+      if (value !== void 0)
+        target[key5] = value;
+    }, setOptional2 = function(target, key5, value) {
+      if (value === void 0)
+        delete target[key5];
+      else
+        target[key5] = value;
+    };
+    required = required2, optional2 = optional8, key = key4, assignOptional = assignOptional2, setOptional = setOptional2;
+    Text.required = required2;
+    Text.optional = optional8;
+    Text.key = key4;
+    const collator = new Intl.Collator(void 0, { sensitivity: "base" });
+    Text.compare = (a, b) => collator.compare(a, b);
+    Text.assignOptional = assignOptional2;
+    Text.setOptional = setOptional2;
+  }
+  var required;
+  var optional2;
+  var key;
+  var assignOptional;
+  var setOptional;
+  var Reusable = {};
+  {
+    let indexByName2 = function(records2, nameOf) {
+      return new Map(records2.map((record) => [Text.key(nameOf(record)), record]));
+    };
+    indexByName = indexByName2;
+    Reusable.indexByName = indexByName2;
+    async function resolveByName(name3, index, create, save) {
+      const key4 = Text.key(name3);
+      const existing = index.get(key4);
+      if (existing)
+        return { record: existing, created: false };
+      const record = create();
+      await save(record);
+      index.set(key4, record);
+      return { record, created: true };
+    }
+    Reusable.resolveByName = resolveByName;
+  }
+  var indexByName;
+  var Completion = {};
+  {
+    let summarize3 = function(items) {
+      const total = items.length;
+      const completed = items.filter((item) => item.completed).length;
+      const outstanding = total - completed;
+      return {
+        total,
+        completed,
+        outstanding,
+        percent: total === 0 ? 0 : Math.round(completed / total * 100),
+        complete: total > 0 && outstanding === 0
+      };
+    };
+    summarize = summarize3;
+    Completion.summarize = summarize3;
+  }
+  var summarize;
+  var Dates = {};
+  {
+    let isIsoDate2 = function(value) {
+      if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value))
+        return false;
+      try {
+        Temporal.PlainDate.from(value);
+        return true;
+      } catch {
+        return false;
+      }
+    }, localDateTimeToIso2 = function(value, timeZone2, emptyMessage, invalidMessage, makeError) {
+      const normalized = value.trim();
+      if (!normalized)
+        throw makeError(emptyMessage);
+      try {
+        return Time.localDateTimeToInstant(normalized, timeZone2);
+      } catch {
+        throw makeError(invalidMessage);
+      }
+    }, optionalLocalDateTimeToIso2 = function(value, timeZone2, invalidMessage, makeError) {
+      const normalized = value?.trim();
+      if (!normalized)
+        return void 0;
+      try {
+        return Time.localDateTimeToInstant(normalized, timeZone2);
+      } catch {
+        throw makeError(invalidMessage);
+      }
+    };
+    isIsoDate = isIsoDate2, localDateTimeToIso = localDateTimeToIso2, optionalLocalDateTimeToIso = optionalLocalDateTimeToIso2;
+    Dates.isIsoDate = isIsoDate2;
+    Dates.localDateTimeToIso = localDateTimeToIso2;
+    Dates.optionalLocalDateTimeToIso = optionalLocalDateTimeToIso2;
+  }
+  var isIsoDate;
+  var localDateTimeToIso;
+  var optionalLocalDateTimeToIso;
+  function normalizeCurrencyCode(value) {
+    const normalized = value?.trim().toUpperCase() ?? "";
+    return /^[A-Z]{3}$/.test(normalized) ? normalized : null;
+  }
+  function normalizeSupportedCurrencyCode(value) {
+    const normalized = normalizeCurrencyCode(value);
+    try {
+      return normalized ? currency(normalized) : null;
+    } catch {
+      return null;
+    }
+  }
+  function memo(limit) {
+    const kept2 = /* @__PURE__ */ new Map();
+    return (key4, make) => {
+      if (kept2.has(key4)) return kept2.get(key4);
+      const value = make();
+      if (kept2.size >= limit) kept2.clear();
+      kept2.set(key4, value);
+      return value;
+    };
+  }
+  var Time = {};
+  {
+    let now3 = function() {
+      return Temporal.Now.instant();
+    }, instant2 = function(value) {
+      if (typeof value === "number") return Temporal.Instant.fromEpochMilliseconds(Math.trunc(value));
+      return typeof value === "string" ? Temporal.Instant.from(value) : value;
+    }, classifyTrip2 = function(trip, today = Time.localIsoDate()) {
+      if (!trip.startDate || !trip.endDate) return "unscheduled";
+      if (trip.endDate < today)
+        return "past";
+      if (trip.startDate > today)
+        return "upcoming";
+      return "active";
+    }, formatter2 = function(locale, options) {
+      return formatters(`${locale ?? ""}|${JSON.stringify(options)}`, () => new Intl.DateTimeFormat(locale, options));
+    }, systemTimeZone2 = function() {
+      const elapsed = performance.now();
+      if (systemZone && elapsed - systemZone.at < 6e4) return systemZone.zone;
+      let zone;
+      try {
+        zone = Temporal.Now.timeZoneId() || "UTC";
+      } catch {
+        zone = "UTC";
+      }
+      systemZone = { zone, at: elapsed };
+      return zone;
+    }, isValidTimeZone2 = function(value) {
+      if (!value || typeof value !== "string") return false;
+      if (validZones.has(value)) return true;
+      try {
+        if (Temporal.Instant.fromEpochMilliseconds(0).toZonedDateTimeISO(value).timeZoneId.toLowerCase() !== value.toLowerCase()) return false;
+      } catch {
+        return false;
+      }
+      validZones.add(value);
+      return true;
+    }, normalizeTimeZone2 = function(value, fallback = systemTimeZone2()) {
+      const normalized = value?.trim();
+      if (!normalized) return fallback;
+      if (!isValidTimeZone2(normalized)) throw new RangeError("Invalid IANA time zone.");
+      return normalized;
+    }, zonedParts2 = function(at2, timeZone2) {
+      return recentParts(`${typeof at2 === "object" ? at2.epochMilliseconds : at2}|${timeZone2}`, () => {
+        const zoned = instant2(at2).toZonedDateTimeISO(normalizeTimeZone2(timeZone2));
+        return { year: zoned.year, month: zoned.month, day: zoned.day, hour: zoned.hour, minute: zoned.minute, second: zoned.second };
+      });
+    }, dateInTimeZone2 = function(at2 = now3(), timeZone2 = systemTimeZone2()) {
+      const parts2 = zonedParts2(at2, timeZone2);
+      return `${pad2(parts2.year, 4)}-${pad2(parts2.month)}-${pad2(parts2.day)}`;
+    }, instantToTripLocal2 = function(at2, timeZone2 = systemTimeZone2()) {
+      if (!at2) return "";
+      let parts2;
+      try {
+        parts2 = zonedParts2(at2, timeZone2);
+      } catch {
+        return "";
+      }
+      return `${pad2(parts2.year, 4)}-${pad2(parts2.month)}-${pad2(parts2.day)}T${pad2(parts2.hour)}:${pad2(parts2.minute)}`;
+    }, localDateTimeToInstant2 = function(value, timeZone2 = systemTimeZone2()) {
+      if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(value)) throw new RangeError("Invalid local date-time.");
+      const local = Temporal.PlainDateTime.from(value);
+      return Time.iso(local.toZonedDateTime(normalizeTimeZone2(timeZone2), { disambiguation: "compatible" }).toInstant());
+    }, resolveEventTimeZone2 = function(event, trip) {
+      return normalizeTimeZone2(event?.timeZone, normalizeTimeZone2(trip?.timeZone));
+    };
+    now = now3, instant = instant2, classifyTrip = classifyTrip2, formatter = formatter2, systemTimeZone = systemTimeZone2, isValidTimeZone = isValidTimeZone2, normalizeTimeZone = normalizeTimeZone2, zonedParts = zonedParts2, dateInTimeZone = dateInTimeZone2, instantToTripLocal = instantToTripLocal2, localDateTimeToInstant = localDateTimeToInstant2, resolveEventTimeZone = resolveEventTimeZone2;
+    const pad2 = (value, width = 2) => String(value).padStart(width, "0");
+    Time.now = now3;
+    Time.instant = instant2;
+    Time.epoch = (value) => instant2(value).epochMilliseconds;
+    Time.iso = (value) => instant2(value).toString({ fractionalSecondDigits: 3 });
+    Time.classifyTrip = classifyTrip2;
+    const days = memo(512);
+    const plain2 = (value) => days(value, () => Temporal.PlainDate.from(value));
+    Time.dayDistance = (start, end) => plain2(start).until(plain2(end), { largestUnit: "days" }).days;
+    Time.noon = (value, timeZone2 = systemTimeZone2()) => plain2(value).toZonedDateTime({ timeZone: normalizeTimeZone2(timeZone2), plainTime: "12:00" }).toInstant();
+    Time.addDays = (value, count2) => plain2(value).add({ days: count2 }).toString();
+    Time.startOfIsoWeek = (value) => {
+      const date = plain2(value);
+      return date.subtract({ days: date.dayOfWeek - 1 }).toString();
+    };
+    Time.weekday = (value) => plain2(value).dayOfWeek;
+    Time.exists = (year, month, day2) => {
+      try {
+        Temporal.PlainDate.from({ year, month, day: day2 }, { overflow: "reject" });
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    const formatters = memo(200);
+    Time.formatter = formatter2;
+    let systemZone;
+    Time.systemTimeZone = systemTimeZone2;
+    const validZones = /* @__PURE__ */ new Set();
+    Time.isValidTimeZone = isValidTimeZone2;
+    Time.normalizeTimeZone = normalizeTimeZone2;
+    const recentParts = memo(256);
+    Time.zonedParts = zonedParts2;
+    Time.dateInTimeZone = dateInTimeZone2;
+    Time.localIsoDate = (at2 = now3()) => dateInTimeZone2(at2, systemTimeZone2());
+    Time.instantToTripLocal = instantToTripLocal2;
+    Time.localDateTimeToInstant = localDateTimeToInstant2;
+    Time.resolveEventTimeZone = resolveEventTimeZone2;
+    Time.format = (at2, timeZone2, options, locale) => formatter2(locale, { ...options, timeZone: normalizeTimeZone2(timeZone2) }).format(typeof at2 === "number" ? at2 : Time.epoch(at2));
+    Time.formatDay = (value, options, locale) => formatter2(locale, { ...options, timeZone: "UTC" }).format(plain2(value).toZonedDateTime({ timeZone: "UTC", plainTime: "12:00" }).epochMilliseconds);
+  }
+  var now;
+  var instant;
+  var classifyTrip;
+  var formatter;
+  var systemTimeZone;
+  var isValidTimeZone;
+  var normalizeTimeZone;
+  var zonedParts;
+  var dateInTimeZone;
+  var instantToTripLocal;
+  var localDateTimeToInstant;
+  var resolveEventTimeZone;
+  var DEFAULT_ITEM_CATEGORIES = Object.freeze([
+    "Clothing",
+    "Footwear",
+    "Toiletries",
+    "Medicines",
+    "Electronics",
+    "Documents & money",
+    "Books & stationery",
+    "Food & snacks",
+    "Bedding & linen",
+    "Kitchen",
+    "Accessories",
+    "Bags & organisers",
+    "Outdoors & sport",
+    "Laundry & cleaning",
+    "Baby & kids",
+    "Gifts",
+    "Miscellaneous"
+  ]);
+  var ItemCategories = Object.freeze({
+    defaults: DEFAULT_ITEM_CATEGORIES,
+    value(item) {
+      const value = typeof item?.category === "string" ? item.category.trim().replace(/\s+/g, " ") : "";
+      return value || "Miscellaneous";
+    },
+    normalize(value, errorFactory) {
+      const normalized = String(value ?? "").trim().replace(/\s+/g, " ") || "Miscellaneous";
+      if (normalized.length > 80)
+        throw errorFactory("Keep the item category under 80 characters.");
+      return normalized;
+    },
+    list(items) {
+      const seen = /* @__PURE__ */ new Set();
+      const result = [];
+      for (const value of [...DEFAULT_ITEM_CATEGORIES, ...items.map((item) => ItemCategories.value(item))]) {
+        const key4 = value.toLocaleLowerCase();
+        if (seen.has(key4))
+          continue;
+        seen.add(key4);
+        result.push(value);
+      }
+      return result;
+    }
+  });
+
+  // src/application/services/maintenance.ts
+  var MaintenanceService = class {
+    constructor(graph, files) {
+      this.graph = graph;
+      this.files = files;
+    }
+    async run(now3 = Time.now()) {
+      const history = await this.graph.compactHistory(now3.epochMilliseconds);
+      const files = await this.files.sweep();
+      return { changes: history.removed, files: files.removed };
+    }
+  };
+
+  // src/domain/graph/temporal-payloads.ts
+  init_identity();
+  init_codec();
+
+  // src/domain/graph/recurrence.ts
+  init_codec();
+  init_identity();
+
+  // src/domain/graph/record-values.ts
+  init_codec();
+  var knownZones = /* @__PURE__ */ new Set();
+  function timeZone(value) {
+    if (typeof value !== "string" || value.length > 100 || !/^[A-Za-z][A-Za-z0-9._+-]*(?:\/[A-Za-z0-9._+-]+)*$/.test(value)) throw new ContractError("Invalid named time zone.");
+    if (knownZones.has(value)) return value;
+    try {
+      Temporal.Instant.fromEpochMilliseconds(0).toZonedDateTimeISO(value);
+    } catch {
+      throw new ContractError("Unknown time zone.");
+    }
+    if (knownZones.size >= 128) knownZones.delete(knownZones.values().next().value);
+    knownZones.add(value);
+    return value;
+  }
+  function recordedInstant(value) {
+    const fields = object(value, ["milliseconds", "zone"]);
+    const milliseconds = integer(fields["milliseconds"], "instant milliseconds", -621355968e5);
+    if (milliseconds > 253402300799999) throw new ContractError("Instant is outside years 0001–9999.");
+    return Object.freeze({ milliseconds, zone: timeZone(fields["zone"]) });
+  }
+  var CARRIED_STATES = ["need", "ready", "packed", "with-me", "packed-for-home", "home"];
+  function carriedState(value) {
+    const fields = object(value, ["state", "previous"]);
+    if (fields["state"] === "lost") return Object.freeze({ state: "lost", previous: member(fields["previous"], CARRIED_STATES, "previous carried state") });
+    if (fields["previous"] !== void 0) throw new ContractError("Only a lost thing retains its previous state.");
+    return Object.freeze({ state: member(fields["state"], CARRIED_STATES, "carried state") });
+  }
+  function count(value) {
+    return integer(value, "count", 1);
+  }
+  function webUrl(value) {
+    if (typeof value !== "string" || value !== value.trim() || value.length > 4096 || /[\u0000-\u0020\u007f]/.test(value)) throw new ContractError("Invalid web link.");
+    let url;
+    try {
+      url = new URL(value);
+    } catch {
+      throw new ContractError("Invalid web link.");
+    }
+    if (!/^https?:\/\//i.test(value) || !["http:", "https:"].includes(url.protocol) || url.username || url.password) throw new ContractError("Use an HTTP or HTTPS link without credentials.");
+    return value;
+  }
+  function instantText(milliseconds) {
+    return Temporal.Instant.fromEpochMilliseconds(Math.trunc(milliseconds)).toString({ fractionalSecondDigits: 3 });
+  }
+  function instantMilliseconds(text2) {
+    if (typeof text2 !== "string") return NaN;
+    try {
+      return Temporal.Instant.from(text2).epochMilliseconds;
+    } catch {
+      return NaN;
+    }
+  }
+  function nowMilliseconds() {
+    return Temporal.Now.instant().epochMilliseconds;
+  }
+
   // src/domain/graph/time.ts
+  init_codec();
   function localTime(value) {
     if (typeof value !== "string" || !/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{3})?)?$/.test(value)) throw new ContractError("Invalid local clock time.");
     return value.length === 5 ? `${value}:00.000` : value.length === 8 ? `${value}.000` : value;
@@ -316,17 +716,12 @@
       disambiguation: member(fields["disambiguation"], ["compatible"], "DST disambiguation")
     });
   }
-  function temporal() {
-    const api = globalThis.Temporal;
-    if (!api?.ZonedDateTime || !api.PlainDate || !api.Instant) throw new ContractError("Native Temporal is required for zoned time.");
-    return api;
-  }
   function resolveClock(value) {
     const checked = clockTime(value);
     const [year, month, date] = checked.day.split("-").map(Number);
     const [hour, minute, seconds] = checked.time.split(":");
     const [second, millisecond] = seconds.split(".").map(Number);
-    const zoned = temporal().ZonedDateTime.from({
+    const zoned = Temporal.ZonedDateTime.from({
       year,
       month,
       day: date,
@@ -340,7 +735,7 @@
     return recordedInstant({ milliseconds: zoned.epochMilliseconds, zone: checked.zone });
   }
   function clockAt(value) {
-    const checked = recordedInstant(value), zoned = temporal().Instant.fromEpochMilliseconds(checked.milliseconds).toZonedDateTimeISO(checked.zone);
+    const checked = recordedInstant(value), zoned = Temporal.Instant.fromEpochMilliseconds(checked.milliseconds).toZonedDateTimeISO(checked.zone);
     const pad2 = (n, width = 2) => String(n).padStart(width, "0");
     return clockTime({
       day: `${pad2(zoned.year, 4)}-${pad2(zoned.month)}-${pad2(zoned.day)}`,
@@ -460,13 +855,8 @@
     if (moves.some((move) => except.some((excluded) => occurrenceKey(excluded) === occurrenceKey(move.from)))) throw new ContractError("An excluded occurrence cannot also move.");
     return Object.freeze({ type, ...base, frequency, interval: bounded(fields["interval"], "repeat interval", 1200), ...weekdays, ...monthDays, ...times, ...count2, except, also, moves });
   }
-  function weekday(value) {
-    return ((/* @__PURE__ */ new Date(`${value}T00:00:00Z`)).getUTCDay() + 6) % 7 + 1;
-  }
-  function monthLength(value) {
-    const year = Number(value.slice(0, 4)), month = Number(value.slice(5, 7));
-    return month === 2 ? year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28 : [4, 6, 9, 11].includes(month) ? 30 : 31;
-  }
+  var weekday = isoWeekday;
+  var monthLength = daysInMonth;
   function monthIndex(value) {
     return Number(value.slice(0, 4)) * 12 + Number(value.slice(5, 7)) - 1;
   }
@@ -756,409 +1146,17 @@
     return Object.freeze({ currency: currency(home), minor: exact(minor) });
   }
 
-  // src/application/foundation.ts
-  init_identity();
-  var StoragePersistenceService = class {
-    async request() {
-      const storage = navigator.storage;
-      if (!storage || typeof storage.persist !== "function")
-        return "unsupported";
-      try {
-        if (typeof storage.persisted === "function" && await storage.persisted()) {
-          return "granted";
-        }
-        return await storage.persist() ? "granted" : "not-granted";
-      } catch {
-        return "not-granted";
-      }
-    }
-  };
-  var StorageStatusService = class {
-    constructor(storageInfo, persistence) {
-      this.storageInfo = storageInfo;
-      this.persistence = persistence;
-    }
-    async check() {
-      const databaseOk = await this.storageInfo.healthCheck();
-      const persistenceStatus = await this.persistence.request();
-      return { databaseOk, persistenceStatus };
-    }
-  };
-  var Records = {};
-  {
-    let createId2 = function(_prefix) {
-      return uuid7();
-    }, patch2 = function(base, changes) {
-      const next = { ...base };
-      for (const [key4, value] of Object.entries(changes)) {
-        if (value === void 0)
-          delete next[key4];
-        else
-          next[key4] = value;
-      }
-      return next;
-    };
-    createId = createId2, patch = patch2;
-    Records.createId = createId2;
-    async function require2(value, message) {
-      const record = await value;
-      if (!record)
-        throw new Error(message);
-      return record;
-    }
-    Records.require = require2;
-    Records.patch = patch2;
-    Records.now = () => (/* @__PURE__ */ new Date()).toISOString();
-  }
-  var createId;
-  var patch;
-  var Text = {};
-  {
-    let required2 = function(value, maxLength, emptyMessage, longMessage, makeError, collapseWhitespace = true) {
-      const trimmed = value?.trim() ?? "";
-      const normalized = collapseWhitespace ? trimmed.replace(/\s+/g, " ") : trimmed.replace(/\r\n?/g, "\n");
-      if (!normalized)
-        throw makeError(emptyMessage);
-      if (normalized.length > maxLength)
-        throw makeError(longMessage);
-      return normalized;
-    }, optional8 = function(value, maxLength, longMessage, makeError, collapseWhitespace = true) {
-      const trimmed = value?.trim() ?? "";
-      const normalized = collapseWhitespace ? trimmed.replace(/\s+/g, " ") : trimmed.replace(/\r\n?/g, "\n");
-      if (normalized.length > maxLength)
-        throw makeError(longMessage);
-      return normalized || void 0;
-    }, key4 = function(value) {
-      return value.trim().replace(/\s+/g, " ").toLocaleLowerCase();
-    }, assignOptional2 = function(target, key5, value) {
-      if (value !== void 0)
-        target[key5] = value;
-    }, setOptional2 = function(target, key5, value) {
-      if (value === void 0)
-        delete target[key5];
-      else
-        target[key5] = value;
-    };
-    required = required2, optional2 = optional8, key = key4, assignOptional = assignOptional2, setOptional = setOptional2;
-    Text.required = required2;
-    Text.optional = optional8;
-    Text.key = key4;
-    const collator = new Intl.Collator(void 0, { sensitivity: "base" });
-    Text.compare = (a, b) => collator.compare(a, b);
-    Text.assignOptional = assignOptional2;
-    Text.setOptional = setOptional2;
-  }
-  var required;
-  var optional2;
-  var key;
-  var assignOptional;
-  var setOptional;
-  var Reusable = {};
-  {
-    let indexByName2 = function(records2, nameOf) {
-      return new Map(records2.map((record) => [Text.key(nameOf(record)), record]));
-    };
-    indexByName = indexByName2;
-    Reusable.indexByName = indexByName2;
-    async function resolveByName(name3, index, create, save) {
-      const key4 = Text.key(name3);
-      const existing = index.get(key4);
-      if (existing)
-        return { record: existing, created: false };
-      const record = create();
-      await save(record);
-      index.set(key4, record);
-      return { record, created: true };
-    }
-    Reusable.resolveByName = resolveByName;
-  }
-  var indexByName;
-  var Completion = {};
-  {
-    let summarize3 = function(items) {
-      const total = items.length;
-      const completed = items.filter((item) => item.completed).length;
-      const outstanding = total - completed;
-      return {
-        total,
-        completed,
-        outstanding,
-        percent: total === 0 ? 0 : Math.round(completed / total * 100),
-        complete: total > 0 && outstanding === 0
-      };
-    };
-    summarize = summarize3;
-    Completion.summarize = summarize3;
-  }
-  var summarize;
-  var Dates = {};
-  {
-    let isIsoDate2 = function(value) {
-      if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value))
-        return false;
-      const [yearText, monthText, dayText] = value.split("-");
-      const year = Number(yearText);
-      const month = Number(monthText);
-      const day2 = Number(dayText);
-      const date = new Date(year, month - 1, day2);
-      return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day2;
-    }, localDateTimeToIso2 = function(value, timeZone2, emptyMessage, invalidMessage, makeError) {
-      const normalized = value.trim();
-      if (!normalized)
-        throw makeError(emptyMessage);
-      try {
-        return Temporal.localDateTimeToInstant(normalized, timeZone2);
-      } catch {
-        throw makeError(invalidMessage);
-      }
-    }, optionalLocalDateTimeToIso2 = function(value, timeZone2, invalidMessage, makeError) {
-      const normalized = value?.trim();
-      if (!normalized)
-        return void 0;
-      try {
-        return Temporal.localDateTimeToInstant(normalized, timeZone2);
-      } catch {
-        throw makeError(invalidMessage);
-      }
-    };
-    isIsoDate = isIsoDate2, localDateTimeToIso = localDateTimeToIso2, optionalLocalDateTimeToIso = optionalLocalDateTimeToIso2;
-    Dates.isIsoDate = isIsoDate2;
-    Dates.localDateTimeToIso = localDateTimeToIso2;
-    Dates.optionalLocalDateTimeToIso = optionalLocalDateTimeToIso2;
-  }
-  var isIsoDate;
-  var localDateTimeToIso;
-  var optionalLocalDateTimeToIso;
-  function normalizeCurrencyCode(value) {
-    const normalized = value?.trim().toUpperCase() ?? "";
-    return /^[A-Z]{3}$/.test(normalized) ? normalized : null;
-  }
-  function normalizeSupportedCurrencyCode(value) {
-    const normalized = normalizeCurrencyCode(value);
-    try {
-      return normalized ? currency(normalized) : null;
-    } catch {
-      return null;
-    }
-  }
-  function memo(limit) {
-    const kept2 = /* @__PURE__ */ new Map();
-    return (key4, make) => {
-      if (kept2.has(key4)) return kept2.get(key4);
-      const value = make();
-      if (kept2.size >= limit) kept2.clear();
-      kept2.set(key4, value);
-      return value;
-    };
-  }
-  var Temporal = {};
-  {
-    let localIsoDate2 = function(date = /* @__PURE__ */ new Date()) {
-      const year = date.getFullYear();
-      const month = String(date.getMonth() + 1).padStart(2, "0");
-      const day2 = String(date.getDate()).padStart(2, "0");
-      return `${year}-${month}-${day2}`;
-    }, classifyTrip2 = function(trip, today = localIsoDate2()) {
-      if (!trip.startDate || !trip.endDate) return "unscheduled";
-      if (trip.endDate < today)
-        return "past";
-      if (trip.startDate > today)
-        return "upcoming";
-      return "active";
-    }, dayDistance2 = function(start, end) {
-      const [sy, sm, sd] = start.split("-").map(Number);
-      const [ey, em, ed] = end.split("-").map(Number);
-      return Math.round((Date.UTC(ey ?? 0, (em ?? 1) - 1, ed ?? 1) - Date.UTC(sy ?? 0, (sm ?? 1) - 1, sd ?? 1)) / 864e5);
-    }, isoDateAtNoon2 = function(value) {
-      const [year, month, day2] = value.split("-").map(Number);
-      return new Date(year ?? 0, (month ?? 1) - 1, day2 ?? 1, 12);
-    }, addDays3 = function(value, days) {
-      const date = isoDateAtNoon2(value);
-      date.setDate(date.getDate() + days);
-      return localIsoDate2(date);
-    }, startOfIsoWeek2 = function(value) {
-      const date = isoDateAtNoon2(value);
-      const day2 = date.getDay() || 7;
-      date.setDate(date.getDate() - day2 + 1);
-      return localIsoDate2(date);
-    }, formatter2 = function(locale, options) {
-      return formatters(`${locale ?? ""}|${JSON.stringify(options)}`, () => new Intl.DateTimeFormat(locale, options));
-    }, systemTimeZone2 = function() {
-      const now2 = Date.now();
-      if (systemZone && now2 - systemZone.at < 6e4) return systemZone.zone;
-      let zone;
-      try {
-        zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-      } catch {
-        zone = "UTC";
-      }
-      systemZone = { zone, at: now2 };
-      return zone;
-    }, isValidTimeZone2 = function(value) {
-      if (!value || typeof value !== "string") return false;
-      if (validZones.has(value)) return true;
-      try {
-        formatter2("en-US", { timeZone: value }).format(0);
-        validZones.add(value);
-        return true;
-      } catch {
-        return false;
-      }
-    }, normalizeTimeZone2 = function(value, fallback = systemTimeZone2()) {
-      const normalized = value?.trim();
-      if (!normalized) return fallback;
-      if (!isValidTimeZone2(normalized)) throw new RangeError("Invalid IANA time zone.");
-      return normalized;
-    }, zonedParts2 = function(date, timeZone2) {
-      return recentParts(`${date.getTime()}|${timeZone2}`, () => {
-        const parts2 = Object.fromEntries(formatter2("en-CA", {
-          timeZone: normalizeTimeZone2(timeZone2),
-          year: "numeric",
-          month: "2-digit",
-          day: "2-digit",
-          hour: "2-digit",
-          minute: "2-digit",
-          second: "2-digit",
-          hourCycle: "h23"
-        }).formatToParts(date).filter((part) => part.type !== "literal").map((part) => [part.type, part.value]));
-        return { year: Number(parts2.year), month: Number(parts2.month), day: Number(parts2.day), hour: Number(parts2.hour), minute: Number(parts2.minute), second: Number(parts2.second) };
-      });
-    }, dateInTimeZone2 = function(date = /* @__PURE__ */ new Date(), timeZone2 = systemTimeZone2()) {
-      const parts2 = zonedParts2(date, timeZone2);
-      const pad2 = (value) => String(value).padStart(2, "0");
-      return `${parts2.year}-${pad2(parts2.month)}-${pad2(parts2.day)}`;
-    }, instantToTripLocal2 = function(instant, timeZone2 = systemTimeZone2()) {
-      if (!instant) return "";
-      const date = instant instanceof Date ? instant : new Date(instant);
-      if (Number.isNaN(date.getTime())) return "";
-      const parts2 = zonedParts2(date, timeZone2);
-      const pad2 = (value) => String(value).padStart(2, "0");
-      return `${parts2.year}-${pad2(parts2.month)}-${pad2(parts2.day)}T${pad2(parts2.hour)}:${pad2(parts2.minute)}`;
-    }, offsetMilliseconds2 = function(date, timeZone2) {
-      const parts2 = zonedParts2(date, timeZone2);
-      return Date.UTC(parts2.year, parts2.month - 1, parts2.day, parts2.hour, parts2.minute, parts2.second) - Math.floor(date.getTime() / 1e3) * 1e3;
-    }, parseLocalDateTime2 = function(value) {
-      const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(value);
-      if (!match) throw new RangeError("Invalid local date-time.");
-      const [year = 0, month = 1, day2 = 1, hour = 0, minute = 0] = match.slice(1, 6).map(Number);
-      const second = Number(match[6] ?? "0");
-      const check = new Date(Date.UTC(year, month - 1, day2, hour, minute, second));
-      if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day2 || check.getUTCHours() !== hour || check.getUTCMinutes() !== minute || check.getUTCSeconds() !== second)
-        throw new RangeError("Invalid local date-time.");
-      return { year, month, day: day2, hour, minute, second };
-    }, localDateTimeToInstant2 = function(value, timeZone2 = systemTimeZone2()) {
-      const zone = normalizeTimeZone2(timeZone2);
-      const target = parseLocalDateTime2(value);
-      const localUtc = Date.UTC(target.year, target.month - 1, target.day, target.hour, target.minute, target.second);
-      const probes = [-864e5, -432e5, 0, 432e5, 864e5].map((delta) => new Date(localUtc + delta));
-      const offsets = [...new Set(probes.map((probe) => offsetMilliseconds2(probe, zone)))];
-      const matches = offsets.map((offset) => new Date(localUtc - offset)).filter((candidate) => {
-        const parts2 = zonedParts2(candidate, zone);
-        return parts2.year === target.year && parts2.month === target.month && parts2.day === target.day && parts2.hour === target.hour && parts2.minute === target.minute && parts2.second === target.second;
-      }).sort((a, b) => a.getTime() - b.getTime());
-      if (!matches.length) throw new RangeError("This local time does not exist in the selected time zone.");
-      return matches[0].toISOString();
-    }, resolveEventTimeZone2 = function(event, trip) {
-      return normalizeTimeZone2(event?.timeZone, normalizeTimeZone2(trip?.timeZone));
-    }, formatTripDateTime2 = function(instant, timeZone2, options) {
-      return formatter2(void 0, { ...options, timeZone: normalizeTimeZone2(timeZone2) }).format(new Date(instant));
-    };
-    localIsoDate = localIsoDate2, classifyTrip = classifyTrip2, dayDistance = dayDistance2, isoDateAtNoon = isoDateAtNoon2, addDays2 = addDays3, startOfIsoWeek = startOfIsoWeek2, formatter = formatter2, systemTimeZone = systemTimeZone2, isValidTimeZone = isValidTimeZone2, normalizeTimeZone = normalizeTimeZone2, zonedParts = zonedParts2, dateInTimeZone = dateInTimeZone2, instantToTripLocal = instantToTripLocal2, offsetMilliseconds = offsetMilliseconds2, parseLocalDateTime = parseLocalDateTime2, localDateTimeToInstant = localDateTimeToInstant2, resolveEventTimeZone = resolveEventTimeZone2, formatTripDateTime = formatTripDateTime2;
-    Temporal.localIsoDate = localIsoDate2;
-    Temporal.classifyTrip = classifyTrip2;
-    Temporal.dayDistance = dayDistance2;
-    Temporal.isoDateAtNoon = isoDateAtNoon2;
-    Temporal.addDays = addDays3;
-    Temporal.startOfIsoWeek = startOfIsoWeek2;
-    const formatters = memo(200);
-    Temporal.formatter = formatter2;
-    let systemZone;
-    Temporal.systemTimeZone = systemTimeZone2;
-    const validZones = /* @__PURE__ */ new Set();
-    Temporal.isValidTimeZone = isValidTimeZone2;
-    Temporal.normalizeTimeZone = normalizeTimeZone2;
-    const recentParts = memo(256);
-    Temporal.zonedParts = zonedParts2;
-    Temporal.dateInTimeZone = dateInTimeZone2;
-    Temporal.instantToTripLocal = instantToTripLocal2;
-    Temporal.localDateTimeToInstant = localDateTimeToInstant2;
-    Temporal.resolveEventTimeZone = resolveEventTimeZone2;
-    Temporal.formatTripDateTime = formatTripDateTime2;
-  }
-  var localIsoDate;
-  var classifyTrip;
-  var dayDistance;
-  var isoDateAtNoon;
-  var addDays2;
-  var startOfIsoWeek;
-  var formatter;
-  var systemTimeZone;
-  var isValidTimeZone;
-  var normalizeTimeZone;
-  var zonedParts;
-  var dateInTimeZone;
-  var instantToTripLocal;
-  var offsetMilliseconds;
-  var parseLocalDateTime;
-  var localDateTimeToInstant;
-  var resolveEventTimeZone;
-  var formatTripDateTime;
-  var DEFAULT_ITEM_CATEGORIES = Object.freeze([
-    "Clothing",
-    "Footwear",
-    "Toiletries",
-    "Medicines",
-    "Electronics",
-    "Documents & money",
-    "Books & stationery",
-    "Food & snacks",
-    "Bedding & linen",
-    "Kitchen",
-    "Accessories",
-    "Bags & organisers",
-    "Outdoors & sport",
-    "Laundry & cleaning",
-    "Baby & kids",
-    "Gifts",
-    "Miscellaneous"
-  ]);
-  var ItemCategories = Object.freeze({
-    defaults: DEFAULT_ITEM_CATEGORIES,
-    value(item) {
-      const value = typeof item?.category === "string" ? item.category.trim().replace(/\s+/g, " ") : "";
-      return value || "Miscellaneous";
-    },
-    normalize(value, errorFactory) {
-      const normalized = String(value ?? "").trim().replace(/\s+/g, " ") || "Miscellaneous";
-      if (normalized.length > 80)
-        throw errorFactory("Keep the item category under 80 characters.");
-      return normalized;
-    },
-    list(items) {
-      const seen = /* @__PURE__ */ new Set();
-      const result = [];
-      for (const value of [...DEFAULT_ITEM_CATEGORIES, ...items.map((item) => ItemCategories.value(item))]) {
-        const key4 = value.toLocaleLowerCase();
-        if (seen.has(key4))
-          continue;
-        seen.add(key4);
-        result.push(value);
-      }
-      return result;
-    }
-  });
-
   // src/application/services/everyday.ts
   var EverydayService = class {
     constructor(database) {
       this.database = database;
     }
-    async catalog(now2 = /* @__PURE__ */ new Date(), zone = Temporal.systemTimeZone()) {
+    async catalog(now3 = Time.now(), zone = Time.systemTimeZone()) {
       const [graph, currency2] = await Promise.all([this.database.graph.everydayDirectory(), this.database.graph.getSetting("defaultCurrency")]);
-      return selectEveryday(graph, currency2, now2, zone);
+      return selectEveryday(graph, currency2, now3, zone);
     }
   };
-  function selectEveryday(graph, currency2, now2, localZone) {
+  function selectEveryday(graph, currency2, now3, localZone) {
     const records2 = graph.records, byId = new Map(records2.map((row) => [row.id, row]));
     const links = graph.links.filter((link2) => !link2.deleted);
     const target = (id2, role) => byId.get(links.find((link2) => link2.from === id2 && link2.role === role)?.to ?? "");
@@ -1178,10 +1176,10 @@
     const intents = records2.filter((row) => row.kind === "intent" && !row.owner && !row.inbox).map((record) => {
       const data = record.data, when3 = data.when;
       const zone = when3?.type === "clock" ? when3.start.zone : when3?.type === "by-clock" ? when3.at.zone : data.rhythmStart?.zone ?? data.zone ?? localZone;
-      const today = clockAt(recordedInstant({ milliseconds: now2.getTime(), zone })).day;
+      const today = clockAt(recordedInstant({ milliseconds: now3.epochMilliseconds, zone })).day;
       const date = when3?.type === "day" || when3?.type === "by-day" ? when3.day : when3?.type === "days" ? when3.span.first : void 0;
       const at2 = when3?.type === "clock" ? when3.start : when3?.type === "by-clock" ? when3.at : void 0;
-      let due = data.status.state === "open" && (date ? date <= today : at2 ? resolveClock(at2).milliseconds <= now2.getTime() : false);
+      let due = data.status.state === "open" && (date ? date <= today : at2 ? resolveClock(at2).milliseconds <= now3.epochMilliseconds : false);
       const place = named2(record.id, "at");
       let detail = when3?.type === "arrival" ? place ? `On arriving at ${place}` : "Arrival place needed" : at2 ? `${at2.day} · ${at2.time.slice(0, 5)} · ${at2.zone}` : date ? `${when3?.type === "by-day" ? "By " : ""}${date}${when3?.type === "days" ? ` – ${when3.span.last}` : ""}` : "Anytime";
       const kept2 = moments2.get(record.id) ?? [];
@@ -1197,19 +1195,19 @@
       }, 0) : 0;
       if (rule) {
         detail = rule.type === "schedule" ? `${scheduled.length - remaining.length} of ${scheduled.length} today` : span ? rule.target === void 0 ? `When it fits · ${count2} kept` : `${count2} of ${rule.target} this ${rule.unit}` : "Outside its rhythm dates";
-        due = data.status.state === "open" && (rule.type === "schedule" ? remaining.some((item) => !item.at || item.at.milliseconds <= now2.getTime()) : Boolean(span && rule.target !== void 0 && count2 < rule.target));
+        due = data.status.state === "open" && (rule.type === "schedule" ? remaining.some((item) => !item.at || item.at.milliseconds <= now3.epochMilliseconds) : Boolean(span && rule.target !== void 0 && count2 < rule.target));
       }
       const canKeep = data.status.state === "open" && (rule?.type === "schedule" ? remaining.length > 0 : Boolean(span));
       return { record, today, due, detail, canKeep, next: remaining[0] };
     }).sort((a, b) => Number(b.due) - Number(a.due) || Number(b.record.data.important) - Number(a.record.data.important) || a.record.data.name.localeCompare(b.record.data.name));
     const money2 = records2.filter((row) => row.kind === "money" && !row.owner && !row.inbox).map((record) => {
-      const data = record.data, today = Temporal.dateInTimeZone(now2, data.dueAt?.zone ?? localZone);
+      const data = record.data, today = Time.dateInTimeZone(now3, data.dueAt?.zone ?? localZone);
       return {
         record,
         category: named2(record.id, "in"),
         place: named2(record.id, "at"),
         forId: target(record.id, "for")?.id,
-        due: data.value.state === "planned" && (data.dueAt ? resolveClock(data.dueAt).milliseconds <= now2.getTime() : Boolean("due" in data && data.due && String(data.due) <= String(today)))
+        due: data.value.state === "planned" && (data.dueAt ? resolveClock(data.dueAt).milliseconds <= now3.epochMilliseconds : Boolean("due" in data && data.due && String(data.due) <= String(today)))
       };
     }).sort((a, b) => Number(b.due) - Number(a.due) || b.record.createdAt.milliseconds - a.record.createdAt.milliseconds);
     const total = (state) => sumMoney(money2.filter(({ record }) => record.data.value.state === state).map(({ record }) => ({ value: record.data.value })), currency2);
@@ -1402,8 +1400,8 @@
     const a = changeStamp(left), b = changeStamp(right);
     return a.wall !== b.wall ? a.wall < b.wall ? -1 : 1 : a.counter !== b.counter ? a.counter < b.counter ? -1 : 1 : a.device < b.device ? -1 : a.device > b.device ? 1 : 0;
   }
-  function tickClock(device, now2, previous, received) {
-    const actor = deviceId(device), physical = clockWall(now2);
+  function tickClock(device, now3, previous, received) {
+    const actor = deviceId(device), physical = clockWall(now3);
     const local = previous === void 0 ? void 0 : changeStamp(previous);
     const remote = received === void 0 ? void 0 : changeStamp(received);
     if (local && local.device !== actor) throw new ContractError("The local clock belongs to a different device.");
@@ -1471,15 +1469,18 @@
     if (!records2.length && !links.length && !settings2.length) throw new ContractError("An empty history summary is unnecessary.");
     return Object.freeze({ id: recordId(fields["id"]), type: "history", schema: 1, stamp, records: records2, links, settings: settings2 });
   }
-  function historyCutoff(now2) {
-    if (!Number.isFinite(now2)) throw new ContractError("Invalid history retention time.");
-    const date = new Date(now2);
-    if (!Number.isFinite(date.getTime())) throw new ContractError("Invalid history retention time.");
-    const year = date.getUTCFullYear() - 1, month = date.getUTCMonth();
-    return Date.UTC(year, month, Math.min(date.getUTCDate(), new Date(Date.UTC(year, month + 1, 0)).getUTCDate()));
+  function historyCutoff(now3) {
+    if (!Number.isFinite(now3)) throw new ContractError("Invalid history retention time.");
+    let today;
+    try {
+      today = Temporal.Instant.fromEpochMilliseconds(Math.trunc(now3)).toZonedDateTimeISO("UTC").toPlainDate();
+    } catch {
+      throw new ContractError("Invalid history retention time.");
+    }
+    return today.subtract({ years: 1 }, { overflow: "constrain" }).toZonedDateTime("UTC").epochMilliseconds;
   }
-  function compactHistory(input, now2, id2, stamp) {
-    const before = graphSnapshot(input), cutoff = historyCutoff(now2);
+  function compactHistory(input, now3, id2, stamp) {
+    const before = graphSnapshot(input), cutoff = historyCutoff(now3);
     const expired = before.events.filter((event) => isChange(event) && event.stamp.wall < cutoff);
     if (!expired.length) return { snapshot: before, removed: Object.freeze([]), summary: void 0 };
     const removed = new Set(expired.map((event) => event.id));
@@ -1598,7 +1599,7 @@
     if (packed.length > Math.ceil(TRAIL_POINTS_PER_CHUNK * 16 / 3) * 4 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(packed)) throw new ContractError("Invalid packed trail.");
     const bytes = Uint8Array.from(atob(packed), (character) => character.charCodeAt(0));
     if (bytes.length % 16 || btoa(String.fromCharCode(...bytes)) !== packed) throw new ContractError("Invalid trail bytes.");
-    const view3 = new DataView(bytes.buffer), midnight = Date.parse(`${date}T00:00:00Z`), points = [];
+    const view3 = new DataView(bytes.buffer), midnight = utcDayStart(day(date)), points = [];
     let previous = -1;
     for (let offset = 0; offset < bytes.length; offset += 16) {
       const time = view3.getUint32(offset), latitude = view3.getInt32(offset + 4) / 1e5, longitude = view3.getInt32(offset + 8) / 1e5, accuracy = view3.getUint32(offset + 12);
@@ -1611,7 +1612,7 @@
   function packTrail(date, points) {
     day(date);
     if (points.length > TRAIL_POINTS_PER_CHUNK) throw new ContractError("This trail chunk is full.");
-    const midnight = Date.parse(`${date}T00:00:00Z`), bytes = new Uint8Array(points.length * 16), view3 = new DataView(bytes.buffer);
+    const midnight = utcDayStart(day(date)), bytes = new Uint8Array(points.length * 16), view3 = new DataView(bytes.buffer);
     points.forEach((point, index) => {
       if (![point.milliseconds, point.latitude, point.longitude, point.accuracy].every(Number.isFinite) || !Number.isSafeInteger(point.milliseconds) || Math.abs(point.latitude) > 90 || Math.abs(point.longitude) > 180 || point.accuracy < 0 || point.accuracy > 1e6 || point.milliseconds < midnight || point.milliseconds >= midnight + 864e5) throw new ContractError("Invalid trail point.");
       view3.setUint32(index * 16, point.milliseconds - midnight);
@@ -2795,7 +2796,7 @@
     return events.filter((event) => isObservation(event)).flatMap((event) => {
       const kind = kindOf(event.evidence.selected), guessed = kindOf(event.evidence.previous);
       if (event.evidence.action !== "changed-kind" || !kind || !guessed || kind === guessed) return [];
-      return [{ id: event.id, text: event.evidence.utterance, kind, guessed, createdAt: new Date(event.evidence.observedAt.milliseconds).toISOString() }];
+      return [{ id: event.id, text: event.evidence.utterance, kind, guessed, createdAt: instantText(event.evidence.observedAt.milliseconds) }];
     });
   }
   function retainObservations(events) {
@@ -2942,7 +2943,7 @@
   init_identity();
   var MEMORY_COLLECTIONS = ["journalEntries", "placeVisits", "inboxItems"];
   var as = (value) => value;
-  var iso = (milliseconds) => new Date(milliseconds).toISOString();
+  var iso = (milliseconds) => instantText(milliseconds);
   var optional3 = (key4, value) => value === void 0 ? {} : { [key4]: value };
   function projectMemory(snapshot) {
     const records2 = snapshot.records.filter(isLive), links = snapshot.links.filter((row) => !row.deleted);
@@ -2999,7 +3000,7 @@
     if (operation.storeName === "inboxItems") {
       const value2 = operation.record;
       if (old && old.kind !== "note") throw new ContractError("Open this record's editor to change its words.");
-      const at2 = { milliseconds: old ? Date.now() : Date.parse(value2.createdAt), zone: Intl.DateTimeFormat().resolvedOptions().timeZone };
+      const at2 = { milliseconds: old ? nowMilliseconds() : instantMilliseconds(value2.createdAt), zone: Temporal.Now.timeZoneId() };
       b.save(id2, "note", {
         ...old?.kind === "note" ? old.data : { type: "note", pinned: false },
         text: value2.content,
@@ -3012,7 +3013,7 @@
     if (journey2?.kind !== "journey") throw new ContractError("The journey no longer exists.");
     if (operation.storeName === "journalEntries") {
       const note = value;
-      const at2 = { milliseconds: old ? Date.now() : Date.parse(note.occurredAt), zone: Intl.DateTimeFormat().resolvedOptions().timeZone };
+      const at2 = { milliseconds: old ? nowMilliseconds() : instantMilliseconds(note.occurredAt), zone: Temporal.Now.timeZoneId() };
       const previous = old?.kind === "note" ? old.data : void 0;
       const sessions = writingSessions([...previous?.sessions ?? [], ...!previous || previous.text !== note.content ? [{ first: at2, last: at2 }] : []]);
       b.save(id2, "note", { type: note.type, text: note.content, pinned: !!note.pinnedToToday, ...optional3("importantUntil", note.importantUntil), sessions }, note.revision, owner);
@@ -3022,7 +3023,7 @@
         ...old?.kind === "moment" ? old.data : {},
         name: visit.context,
         notes: visit.notes,
-        occurred: visit.occurredAt ? { type: "instant", at: { milliseconds: Date.parse(visit.occurredAt), zone: journey2.data.zone } } : old?.kind === "moment" && old.data.occurred?.type === "day" ? old.data.occurred : void 0
+        occurred: visit.occurredAt ? { type: "instant", at: { milliseconds: instantMilliseconds(visit.occurredAt), zone: journey2.data.zone } } : old?.kind === "moment" && old.data.occurred?.type === "day" ? old.data.occurred : void 0
       }, visit.revision, owner);
       b.relationship(id2, "at", [visit.placeId]);
     }
@@ -3042,7 +3043,7 @@
     const expenses = [], payables = [], categoryBudgets = [];
     for (const row of records2) {
       if (!row.owner) continue;
-      const base = { tripId: as2(row.owner), revision: row.revision, createdAt: new Date(row.createdAt.milliseconds).toISOString(), updatedAt: new Date(row.stamp.wall).toISOString() };
+      const base = { tripId: as2(row.owner), revision: row.revision, createdAt: instantText(row.createdAt.milliseconds), updatedAt: instantText(row.stamp.wall) };
       const category = target(row.id, "in");
       if (row.kind === "budget" && category) categoryBudgets.push({ ...base, id: as2(row.id), categoryId: as2(category), amount: Number(amountToDecimal(row.data.limit)), limit: row.data.limit, ...optional4("span", row.data.span) });
       if (row.kind !== "money") continue;
@@ -3136,7 +3137,7 @@
   init_identity();
   var INTENT_COLLECTIONS = [LEGACY_STORES.workItems, LEGACY_STORES.habits, LEGACY_STORES.habitCheckIns, LEGACY_STORES.itineraryEvents, LEGACY_STORES.encounters];
   var as3 = (value) => value;
-  var iso2 = (milliseconds) => new Date(milliseconds).toISOString();
+  var iso2 = (milliseconds) => instantText(milliseconds);
   var optional5 = (key4, value) => value === void 0 ? {} : { [key4]: value };
   var calendar = (when3) => when3 && ["day", "days", "clock"].includes(when3.type);
   function intentZone(row, records2) {
@@ -3272,7 +3273,7 @@
     }
     if (operation.storeName === "encounters") {
       const meeting2 = value;
-      b.save(id2, "moment", { ...previous?.kind === "moment" ? previous.data : {}, name: meeting2.context, notes: meeting2.notes, occurred: meeting2.occurredAt ? { type: "instant", at: { milliseconds: Date.parse(meeting2.occurredAt), zone } } : previous?.kind === "moment" && previous.data.occurred?.type === "day" ? previous.data.occurred : void 0 }, meeting2.revision, owner);
+      b.save(id2, "moment", { ...previous?.kind === "moment" ? previous.data : {}, name: meeting2.context, notes: meeting2.notes, occurred: meeting2.occurredAt ? { type: "instant", at: { milliseconds: instantMilliseconds(meeting2.occurredAt), zone } } : previous?.kind === "moment" && previous.data.occurred?.type === "day" ? previous.data.occurred : void 0 }, meeting2.revision, owner);
       b.relationship(id2, "with", meeting2.personIds ?? [meeting2.personId]);
       b.relationship(id2, "at", place(meeting2.place));
       b.relationship(id2, "from", meeting2.fromPlanId ? [meeting2.fromPlanId] : []);
@@ -3294,15 +3295,15 @@
     if (operation.storeName === "habits") {
       const habit = item;
       if (!old || projectIntents(b.snapshot).habits.find((row) => row.id === habit.id)?.cadence !== habit.cadence) {
-        const anchorDay = journey2.data.dates?.first ?? clockAt(recordedInstant({ milliseconds: Date.parse(habit.createdAt), zone })).day;
+        const anchorDay = journey2.data.dates?.first ?? clockAt(recordedInstant({ milliseconds: instantMilliseconds(habit.createdAt), zone })).day;
         const rule = habit.cadence === "daily" ? { type: "schedule", scope: journey2.data.dates ? "journey" : "independent", frequency: "day", interval: 1, except: [], also: [], moves: [] } : { type: "quota", scope: journey2.data.dates ? "journey" : "independent", unit: habit.cadence === "weekly" ? "week" : "day", ...habit.cadence === "weekly" ? { target: 1 } : {} };
         data = intentData({ ...data, repeat: rule, ...data.when ? {} : { rhythmStart: { day: anchorDay, zone } } });
       }
     } else {
       const complete = item.completed;
-      const status = complete && (data.status.state === "done" || data.status.state === "reached") ? data.status : complete ? { state: data.end === "state" || "kind" in item && item.kind === "goal" ? "reached" : "done", at: recordedInstant({ milliseconds: Date.parse("completedAt" in item && item.completedAt ? item.completedAt : item.updatedAt), zone }) } : data.status.state === "cancelled" ? data.status : { state: "open" };
+      const status = complete && (data.status.state === "done" || data.status.state === "reached") ? data.status : complete ? { state: data.end === "state" || "kind" in item && item.kind === "goal" ? "reached" : "done", at: recordedInstant({ milliseconds: instantMilliseconds("completedAt" in item && item.completedAt ? item.completedAt : item.updatedAt), zone }) } : data.status.state === "cancelled" ? data.status : { state: "open" };
       if (operation.storeName === "itineraryEvents") {
-        const plan = item, start = clockAt(recordedInstant({ milliseconds: Date.parse(plan.startsAt), zone: timeZone(plan.timeZone ?? zone) }));
+        const plan = item, start = clockAt(recordedInstant({ milliseconds: instantMilliseconds(plan.startsAt), zone: timeZone(plan.timeZone ?? zone) }));
         let when3 = plan.allDay ? plan.endDate ? { type: "days", span: { first: start.day, last: day(plan.endDate) } } : { type: "day", day: start.day } : { type: "clock", start, ...plan.endDate ? { end: clockTime({ ...start, day: plan.endDate }) } : {} };
         const projected = old ? projectIntents(b.snapshot).itineraryEvents.find((row) => String(row.id) === id2) : void 0;
         if (when3.type === "clock" && data.when?.type === "clock" && data.when.end && (plan.endDate === projected?.endDate || String(plan.endDate) === clockAt(recordedInstant({ milliseconds: resolveClock(data.when.end).milliseconds + resolveClock(when3.start).milliseconds - resolveClock(data.when.start).milliseconds, zone: when3.start.zone })).day)) {
@@ -3335,7 +3336,7 @@
         }
       } else {
         const work = item;
-        let when3 = work.kind === "preparation" ? { type: "before-leaving" } : work.kind === "task" && work.dueAt ? work.dueOnDay ? { type: "by-day", day: clockAt(recordedInstant({ milliseconds: Date.parse(work.dueAt), zone })).day } : { type: "by-clock", at: clockAt(recordedInstant({ milliseconds: Date.parse(work.dueAt), zone })) } : data.when?.type === "arrival" ? data.when : void 0;
+        let when3 = work.kind === "preparation" ? { type: "before-leaving" } : work.kind === "task" && work.dueAt ? work.dueOnDay ? { type: "by-day", day: clockAt(recordedInstant({ milliseconds: instantMilliseconds(work.dueAt), zone })).day } : { type: "by-clock", at: clockAt(recordedInstant({ milliseconds: instantMilliseconds(work.dueAt), zone })) } : data.when?.type === "arrival" ? data.when : void 0;
         if (work.kind === "task" && old && (work.dueOnDay ?? false) === (old.data.when?.type === "by-day") && work.dueAt === projectIntents(b.snapshot).workItems.filter((row) => row.kind === "task").find((row) => String(row.id) === id2)?.dueAt) when3 = data.when;
         data = intentData({ ...data, end: work.kind === "goal" ? "state" : "action", status, ...work.kind === "goal" ? {} : { when: when3 }, ...work.kind === "task" ? { important: work.priority === "important", notes: work.note } : {} });
       }
@@ -3371,7 +3372,7 @@
   var libraryName = (name3) => name3.trim().replace(/\s+/g, " ").toLocaleLowerCase();
   var idAs = (id2) => id2;
   var optional6 = (key4, value) => value === void 0 ? {} : { [key4]: value };
-  var metadata = (record) => ({ createdAt: new Date(record.createdAt.milliseconds).toISOString(), updatedAt: new Date(record.stamp.wall).toISOString(), revision: record.revision });
+  var metadata = (record) => ({ createdAt: instantText(record.createdAt.milliseconds), updatedAt: instantText(record.stamp.wall), revision: record.revision });
   function overallBudget(records2, links, owner) {
     return records2.find((record) => record.kind === "budget" && record.owner === owner && record.data.span === void 0 && !links.some((link2) => !link2.deleted && link2.from === record.id && link2.role === "in"));
   }
@@ -3388,7 +3389,7 @@
           trips.push({ ...base, id: idAs(record.id), name: record.data.name, kind: record.data.stay === "long" ? "extended" : "short", ...record.data.dates ? { startDate: idAs(record.data.dates.first), endDate: idAs(record.data.dates.last) } : {}, timeZone: idAs(record.data.zone), ...optional6("parentId", target(record.id, "in")), ...optional6("landscape", record.data.landscape), rates: record.data.rates });
           const trails = records2.filter((row) => row.kind === "trail" && row.owner === record.id);
           const latest = trails.flatMap((row) => unpackTrail(row.data.day, row.data.points).slice(-1).map((point) => ({ point, zone: row.data.zone }))).sort((a, b) => b.point.milliseconds - a.point.milliseconds)[0];
-          if (latest || record.data.landscape) tripWhereabouts.push({ ...base, tripId: idAs(record.id), ...optional6("landscape", record.data.landscape), ...latest ? { latitude: latest.point.latitude, longitude: latest.point.longitude, accuracy: latest.point.accuracy, seenAt: new Date(latest.point.milliseconds).toISOString(), timeZone: idAs(latest.zone) } : {} });
+          if (latest || record.data.landscape) tripWhereabouts.push({ ...base, tripId: idAs(record.id), ...optional6("landscape", record.data.landscape), ...latest ? { latitude: latest.point.latitude, longitude: latest.point.longitude, accuracy: latest.point.accuracy, seenAt: instantText(latest.point.milliseconds), timeZone: idAs(latest.zone) } : {} });
           const budget = overallBudget(records2, links, record.id);
           tripMoneySettings.push({
             ...base,
@@ -4332,7 +4333,7 @@
         const records2 = trails.map((row) => {
           if (!isLive(row) || row.kind !== "trail") throw new ContractError("Expected a trail.");
           owners.add(row.owner);
-          const forgottenThrough = Math.max(Date.now(), row.data.forgottenThrough ?? 0, ...unpackTrail(row.data.day, row.data.points).map((point) => point.milliseconds));
+          const forgottenThrough = Math.max(nowMilliseconds(), row.data.forgottenThrough ?? 0, ...unpackTrail(row.data.day, row.data.points).map((point) => point.milliseconds));
           return { before: row, after: graphRecord({ ...row, stamp: context2.stamp, revision: advanceRevision(row.revision, context2.actor.device), data: { ...row.data, points: "", forgottenThrough } }) };
         });
         count2 = owners.size;
@@ -4364,13 +4365,13 @@
       }, () => [], () => observation);
     }
     /** Recovery lifetime precedes the write lock, as for file publication and sweeping. */
-    compactHistory(now2 = Date.now()) {
+    compactHistory(now3 = nowMilliseconds()) {
       return withRecoveryLock(() => withGraphLock(async () => {
         const result = await snapshotTransaction(await this.database.open(), GRAPH_STORE_NAMES, "readwrite", (rows3, transaction) => {
           const before = snapshotFromRows(rows3), local = installationFromRows(rows3);
           if (!local) return { removed: 0 };
-          const stamp = tickClock(local.device, now2, local.clock, latestStamp(before));
-          const compacted = compactHistory(before, now2, uuid7(), stamp);
+          const stamp = tickClock(local.device, now3, local.clock, latestStamp(before));
+          const compacted = compactHistory(before, now3, uuid7(), stamp);
           if (!compacted.summary) return { removed: 0 };
           for (const id2 of compacted.removed) transaction.objectStore(GRAPH_STORES.events).delete(id2);
           transaction.objectStore(GRAPH_STORES.events).add(compacted.summary);
@@ -4453,8 +4454,8 @@
         const database = await this.database.open();
         const result = await this.writeState(database, (rows3, transaction, before) => {
           const local = installationFromRows(rows3) ?? installation({ key: STORAGE.installation, device: freshDevice, generation: 0 });
-          const now2 = Date.now(), stamp = tickClock(local.device, now2, local.clock, latestStamp(before));
-          const context2 = { id: id2, stamp, at: recordedInstant({ milliseconds: now2, zone: Intl.DateTimeFormat().resolvedOptions().timeZone }), actor: { source: "user", device: local.device } };
+          const now3 = nowMilliseconds(), stamp = tickClock(local.device, now3, local.clock, latestStamp(before));
+          const context2 = { id: id2, stamp, at: recordedInstant({ milliseconds: now3, zone: Temporal.Now.timeZoneId() }), actor: { source: "user", device: local.device } };
           let next = plan(before, context2, rows3);
           const introduced = next.event?.records.filter((delta) => isLive(delta.after) && delta.after.kind === "file" && (!delta.before || !isLive(delta.before))) ?? [];
           if (introduced.length) {
@@ -4532,7 +4533,7 @@
           const events = rows3[GRAPH_STORES.events].map(graphEvent), observations = events.filter((event2) => isObservation(event2)).sort((a, b) => a.id.localeCompare(b.id));
           if (evidence2.observation && !observations.some((row) => row.id === evidence2.observation)) throw new ContractError("The reading evidence has already been forgotten.");
           const local = installationFromRows(rows3) ?? installation({ key: STORAGE.installation, device: freshDevice, generation: 0 });
-          const stamp = tickClock(local.device, Date.now(), local.clock), event = observationEvent({ id: id2, type: "observation", schema: 1, stamp, evidence: evidence2 });
+          const stamp = tickClock(local.device, nowMilliseconds(), local.clock), event = observationEvent({ id: id2, type: "observation", schema: 1, stamp, evidence: evidence2 });
           const store = tx.objectStore(GRAPH_STORES.events);
           store.add(event);
           changed2 = true;
@@ -4963,7 +4964,7 @@
       await this.putRecord(STORES.appMeta, {
         key: key4,
         value,
-        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+        updatedAt: instantText(nowMilliseconds())
       });
     }
     async getMeta(key4) {
@@ -4975,7 +4976,7 @@
     }
     async healthCheckNow() {
       const database = await this.open();
-      const marker = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      const marker = `${nowMilliseconds()}-${Math.random().toString(36).slice(2)}`;
       const key4 = `${STORAGE.healthPrefix}${marker}`;
       const transaction = database.transaction(STORES.appMeta, "readwrite");
       const store = transaction.objectStore(STORES.appMeta);
@@ -4986,7 +4987,7 @@
         transaction.onabort = () => reject(
           transaction.error ?? new Error("IndexedDB health check was aborted.")
         );
-        store.put({ key: key4, value: marker, updatedAt: (/* @__PURE__ */ new Date()).toISOString() });
+        store.put({ key: key4, value: marker, updatedAt: instantText(nowMilliseconds()) });
         const read3 = store.get(key4);
         read3.onsuccess = () => {
           const result = read3.result;
@@ -5046,7 +5047,7 @@
       return this.state;
     }
     context() {
-      const wall = Math.max(Date.now(), ...this.state.records.map((row) => row.stamp.wall));
+      const wall = Math.max(nowMilliseconds(), ...this.state.records.map((row) => row.stamp.wall));
       return { id: uuid7(), stamp: { wall, counter: this.steps++, device: this.device }, at: { milliseconds: wall, zone: "UTC" }, actor: { source: "user", device: this.device } };
     }
     async snapshot() {
@@ -5225,7 +5226,7 @@
           engineVersion: "1",
           modelVersion: "explicit-editor-v1",
           semanticsVersion: "capture-v2/graph-v1",
-          observedAt: { milliseconds: Date.now(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+          observedAt: { milliseconds: Time.now().epochMilliseconds, zone: Time.systemTimeZone() },
           context: { names: [review.removedName, review.keptName] },
           selected: { duplicate: review.duplicate, survivor: review.survivor },
           candidates: [],
@@ -5860,7 +5861,7 @@
         month = 1;
         year += 1;
       }
-      if (new Date(Date.UTC(year, month - 1, day2)).getUTCDate() === day2) return `${year}-${pad(month)}-${pad(day2)}`;
+      if (Time.exists(year, month, day2)) return `${year}-${pad(month)}-${pad(day2)}`;
     }
     return void 0;
   }
@@ -5908,10 +5909,10 @@
     const found = nights ? { ...read3, rest: tidy(read3.rest.replace(/(?:^|\s+)from\s*$/i, "")) } : read3;
     let until2;
     if (lastToken) {
-      const from = { now: new Date(Temporal.localDateTimeToInstant(`${found.date}T12:00`, context2.timeZone)), timeZone: context2.timeZone };
+      const from = { now: Time.instant(Time.localDateTimeToInstant(`${found.date}T12:00`, context2.timeZone)), timeZone: context2.timeZone };
       until2 = findWhen(lastToken, from)?.date;
     } else if (nights && nights > 0) {
-      until2 = Temporal.addDays(found.date, nights);
+      until2 = Time.addDays(found.date, nights);
     }
     return { found, ...until2 && until2 > found.date ? { until: until2 } : {} };
   }
@@ -5924,8 +5925,8 @@
   }
   function readWhen(text2, context2, options) {
     const words2 = options.words ? fixSlips(options.words) : text2;
-    const today = Temporal.dateInTimeZone(context2.now, context2.timeZone);
-    const weekday3 = Temporal.isoDateAtNoon(today).getDay();
+    const today = Time.dateInTimeZone(context2.now, context2.timeZone);
+    const weekday3 = Time.weekday(today) % 7;
     let rest = text2;
     let date;
     let dayFrom;
@@ -5948,12 +5949,12 @@
       const count2 = COUNTS[later[1].toLowerCase()] ?? Number(later[1]);
       const unit = later[2].toLowerCase();
       if (/^(?:min|hour|hr)/.test(unit)) {
-        const instant = new Date(context2.now.getTime() + count2 * (unit.startsWith("min") ? 6e4 : 36e5));
-        const clock2 = Temporal.zonedParts(instant, context2.timeZone);
-        on(Temporal.dateInTimeZone(instant, context2.timeZone));
+        const instant2 = Time.instant(context2.now.epochMilliseconds + count2 * (unit.startsWith("min") ? 6e4 : 36e5));
+        const clock2 = Time.zonedParts(instant2, context2.timeZone);
+        on(Time.dateInTimeZone(instant2, context2.timeZone));
         hour = clock2.hour;
         minute = clock2.minute;
-      } else on(Temporal.addDays(today, unit.startsWith("week") ? count2 * 7 : count2));
+      } else on(Time.addDays(today, unit.startsWith("week") ? count2 * 7 : count2));
     }
     if (hour === void 0) {
       const time12 = take(TIME_12H);
@@ -5971,7 +5972,7 @@
     if (dayWord?.[1]) {
       const word = dayWord[1].toLowerCase();
       const offset = word === "day after tomorrow" ? 2 : word === "day before yesterday" ? -2 : word === "yesterday" || word === "last night" ? -1 : word.startsWith("tom") || word.startsWith("tm") ? 1 : 0;
-      on(Temporal.addDays(today, offset));
+      on(Time.addDays(today, offset));
       evening = word === "tonight" || word === "last night";
     }
     if (!date) {
@@ -5980,11 +5981,11 @@
         const name3 = day2[1].toLowerCase().slice(0, 3);
         const target = WEEKDAYS.findIndex((weekdayName) => weekdayName.startsWith(name3));
         const ahead = (target - weekday3 + 7) % 7;
-        if (/\blast\s/i.test(day2[0])) on(Temporal.addDays(today, -((weekday3 - target + 7) % 7 || 7)));
+        if (/\blast\s/i.test(day2[0])) on(Time.addDays(today, -((weekday3 - target + 7) % 7 || 7)));
         else if (/\bnext\s/i.test(day2[0])) {
-          on(Temporal.addDays(today, ahead || 7));
-          if (ahead > 0) otherDate = Temporal.addDays(today, ahead + 7);
-        } else on(Temporal.addDays(today, ahead), "weekday");
+          on(Time.addDays(today, ahead || 7));
+          if (ahead > 0) otherDate = Time.addDays(today, ahead + 7);
+        } else on(Time.addDays(today, ahead), "weekday");
       }
     }
     if (!date) {
@@ -5993,8 +5994,8 @@
         const word = week[1].toLowerCase().replace(/\s+/g, " ");
         const saturday = weekday3 === 0 ? 0 : 6 - weekday3;
         const offset = word === "next week" ? (1 - weekday3 + 7) % 7 || 7 : word === "next weekend" ? weekday3 === 0 ? 6 : weekday3 === 6 ? 7 : saturday : saturday;
-        on(Temporal.addDays(today, offset));
-        if (word === "next weekend" && weekday3 >= 1 && weekday3 <= 5) otherDate = Temporal.addDays(today, offset + 7);
+        on(Time.addDays(today, offset));
+        if (word === "next weekend" && weekday3 >= 1 && weekday3 <= 5) otherDate = Time.addDays(today, offset + 7);
       }
     }
     if (!date) {
@@ -6006,7 +6007,7 @@
       if (month > 0 && day2 >= 1 && day2 <= 31) {
         const year = Number(today.slice(0, 4));
         let candidate = `${year}-${pad(month)}-${pad(day2)}`;
-        if (candidate < Temporal.addDays(today, -30)) candidate = `${year + 1}-${pad(month)}-${pad(day2)}`;
+        if (candidate < Time.addDays(today, -30)) candidate = `${year + 1}-${pad(month)}-${pad(day2)}`;
         on(candidate);
       }
     }
@@ -6036,10 +6037,10 @@
     return { date, hour: hour ?? 12, minute, hasTime, ...dayFrom ? { dayFrom } : {}, ...otherDate ? { otherDate } : {}, rest: tidy(rest.replace(/(?:^|\s+)(?:at|on|by|around)\s*$/i, "")) };
   }
   function nextClock(hour, minute, context2) {
-    const today = Temporal.dateInTimeZone(context2.now, context2.timeZone);
-    const clock2 = Temporal.zonedParts(context2.now, context2.timeZone);
+    const today = Time.dateInTimeZone(context2.now, context2.timeZone);
+    const clock2 = Time.zonedParts(context2.now, context2.timeZone);
     const passed = hour < clock2.hour || hour === clock2.hour && minute <= clock2.minute;
-    return passed ? Temporal.addDays(today, 1) : today;
+    return passed ? Time.addDays(today, 1) : today;
   }
   function dayIn(text2, context2) {
     const found = findWhen(text2, context2);
@@ -6061,9 +6062,9 @@
   }
   function dayGone(day2, context2) {
     if (!day2.date) return void 0;
-    const today = Temporal.dateInTimeZone(context2.now, context2.timeZone);
+    const today = Time.dateInTimeZone(context2.now, context2.timeZone);
     if (day2.date <= today) return day2.date;
-    return day2.dayFrom === "weekday" ? Temporal.addDays(day2.date, -7) : void 0;
+    return day2.dayFrom === "weekday" ? Time.addDays(day2.date, -7) : void 0;
   }
 
   // src/application/things/knowledge.ts
@@ -6237,11 +6238,11 @@
   }
   function onOtherDay(intent, day2) {
     if (!day2?.otherDate || !day2.date || !intent.when) return intent;
-    const shift = Temporal.dayDistance(day2.date, day2.otherDate);
+    const shift = Time.dayDistance(day2.date, day2.otherDate);
     return orElse(intent, {
       ...intent,
       when: `${day2.otherDate}${intent.when.slice(10)}`,
-      ...intent.until ? { until: Temporal.addDays(intent.until, shift) } : {}
+      ...intent.until ? { until: Time.addDays(intent.until, shift) } : {}
     });
   }
   function orElse(guess, other) {
@@ -9159,7 +9160,7 @@
   var LONGEST_WHEN = 5;
   var remembered2 = memo(1e3);
   function rememberedIn(kind, said, context2, read3) {
-    return remembered2(`${kind}|${context2.timeZone}|${Math.floor(context2.now.getTime() / 6e4)}|${said}`, read3);
+    return remembered2(`${kind}|${context2.timeZone}|${Math.floor(context2.now.epochMilliseconds / 6e4)}|${said}`, read3);
   }
   var UNIT = /^(?:hours?|hrs?|minutes?|mins?|days?|nights?|weeks?|people|persons?|guests?|pax|km|kms|kg|kgs)$/;
   var CLOCK_WORD = /^(?:at|by|around|till|until|from|before|after|@)$/;
@@ -9203,10 +9204,10 @@
   function calendarDate(day2, month, today) {
     if (month < 1 || month > 12 || day2 < 1) return void 0;
     let year = Number(today.slice(0, 4));
-    const check = (y) => new Date(Date.UTC(y, month - 1, day2)).getUTCDate() === day2;
+    const check = (y) => Time.exists(y, month, day2);
     if (!check(year)) return void 0;
     const date = (y) => `${y}-${String(month).padStart(2, "0")}-${String(day2).padStart(2, "0")}`;
-    if (date(year) < Temporal.addDays(today, -30)) year += 1;
+    if (date(year) < Time.addDays(today, -30)) year += 1;
     return check(year) ? date(year) : void 0;
   }
   function scan(text2, context2, tokens = tokenize(text2, lexiconFor(context2))) {
@@ -9249,7 +9250,7 @@
     });
     const { listed, opening: opening2 } = listing(tokens);
     const caselessLine = /\p{Lu}/u.test(text2) && text2 === text2.toUpperCase();
-    const today = Temporal.dateInTimeZone(context2.now, context2.timeZone);
+    const today = Time.dateInTimeZone(context2.now, context2.timeZone);
     const judgesHere = (at2) => {
       if (at2 > 0 && /^\p{Lu}/u.test(tokens[at2]?.text ?? "") && !caselessLine) return false;
       if (grammarOf(word(at2)).length) return false;
@@ -9721,8 +9722,8 @@
       engineVersion: READER_EVIDENCE_VERSION,
       modelVersion: `${context2.weights || context2.temperature !== void 0 ? "experimental-unversioned" : READER_EVIDENCE_VERSION}/${options.correctionsVersion ?? (context2.remembered ? "unversioned-memory" : "none")}`,
       semanticsVersion: "capture-v1/graph-v1",
-      observedAt: recordedInstant({ milliseconds: context2.now.getTime(), zone: context2.timeZone }),
-      context: { ...options.displayed ? { displayed: json2(options.displayed) } : {}, clock: { milliseconds: context2.now.getTime(), zone: context2.timeZone }, ...options.journey ? { journey: options.journey } : {}, screen: options.screen, display: "preview", ranking: ranked ? "diagnostic-lattice-kind-scores" : "unavailable", remembered: !!context2.remembered, meaningsLoaded: !!context2.meaning },
+      observedAt: recordedInstant({ milliseconds: context2.now.epochMilliseconds, zone: context2.timeZone }),
+      context: { ...options.displayed ? { displayed: json2(options.displayed) } : {}, clock: { milliseconds: context2.now.epochMilliseconds, zone: context2.timeZone }, ...options.journey ? { journey: options.journey } : {}, screen: options.screen, display: "preview", ranking: ranked ? "diagnostic-lattice-kind-scores" : "unavailable", remembered: !!context2.remembered, meaningsLoaded: !!context2.meaning },
       selected: json2(selected),
       ...options.previous ? { previous: json2(options.previous) } : {},
       candidates: ranked ? ranked.kinds.slice(0, 20).map((chance) => ({ reading: CAPTURE_KINDS.includes(chance.kind) ? json2(detailsOf(text2, chance.kind, chance.best, chance.best.lattice, context2)) : { kind: chance.kind, frame: chance.best.frame.name }, score: chance.best.cost, probability: chance.probability })) : [{ reading: json2(selected) }],
@@ -9758,14 +9759,14 @@
         let payload;
         if (kind === "note") {
           const note = data, previous = old && isLive(old) && old.kind === "note" ? old.data : void 0;
-          const now2 = { milliseconds: Date.now(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone };
+          const now3 = { milliseconds: nowMilliseconds(), zone: Temporal.Now.timeZoneId() };
           const wrote = !previous || previous.text !== note.text.trim();
           payload = noteData({
             type: note.type ?? previous?.type ?? "note",
             text: note.text,
             pinned: note.pinned ?? previous?.pinned ?? false,
             importantUntil: note.importantUntil === null ? void 0 : note.importantUntil ?? previous?.importantUntil,
-            sessions: writingSessions([...previous?.sessions ?? [], ...wrote ? [note.writing ?? { first: now2, last: now2 }] : []])
+            sessions: writingSessions([...previous?.sessions ?? [], ...wrote ? [note.writing ?? { first: now3, last: now3 }] : []])
           });
         } else payload = momentData(data);
         const owner = input.owner === void 0 && old && isLive(old) ? old.owner : input.owner;
@@ -9911,8 +9912,8 @@
     const owner = input.tripId ? recordId(input.tripId) : void 0, journey2 = owner ? live.find((row) => row.id === owner) : void 0;
     if (owner && journey2?.kind !== "journey") throw new ContractError("Choose a valid journey.");
     if (["packing", "preparation"].includes(destination2) && !owner) throw new ContractError("Choose a journey for this destination.");
-    const zone = journey2?.kind === "journey" ? journey2.data.zone : Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const now2 = recordedInstant({ milliseconds: Date.now(), zone }), today = clockAt(now2).day;
+    const zone = journey2?.kind === "journey" ? journey2.data.zone : Temporal.Now.timeZoneId();
+    const now3 = recordedInstant({ milliseconds: nowMilliseconds(), zone }), today = clockAt(now3).day;
     const words2 = input.content ?? (old.kind === "note" ? old.data.text : "name" in old.data && old.data.name ? old.data.name : old.kind);
     const name3 = destination2 === "note" || destination2 === "keep" ? words2 : text(words2, "name", 500);
     const drafts = [], expect = /* @__PURE__ */ new Map([[id2, input.revision ?? old.revision]]);
@@ -9938,7 +9939,7 @@
       data = {
         ...previous ?? { type: "note", pinned: false },
         text: words2,
-        sessions: writingSessions([...previous?.sessions ?? [], ...!previous || previous.text !== words2.trim() ? [{ first: now2, last: now2 }] : []])
+        sessions: writingSessions([...previous?.sessions ?? [], ...!previous || previous.text !== words2.trim() ? [{ first: now3, last: now3 }] : []])
       };
     } else if (["task", "preparation", "itinerary", "goal", "habit"].includes(destination2)) {
       kind = "intent";
@@ -10017,7 +10018,7 @@
           engineVersion: "1",
           modelVersion: "explicit-editor-v1",
           semanticsVersion: "graph-v1",
-          observedAt: recordedInstant({ milliseconds: Date.now(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+          observedAt: recordedInstant({ milliseconds: nowMilliseconds(), zone: Temporal.Now.timeZoneId() }),
           context: { screen: "inbox", destination: checked.destination },
           selected,
           previous: isLive(source2) ? { kind: source2.kind } : {},
@@ -10055,7 +10056,7 @@
       return (await this.database.graph.owned(recordId(owner), "trail")).flatMap((row) => row.kind === "trail" ? unpackTrail(row.data.day, row.data.points) : []).sort((a, b) => a.milliseconds - b.milliseconds);
     }
     async append(owner, point, zone) {
-      const journeyId = recordId(owner), day2 = new Date(point.milliseconds).toISOString().slice(0, 10);
+      const journeyId = recordId(owner), day2 = utcDay(point.milliseconds);
       const ids = await Promise.all(Array.from({ length: TRAIL_CHUNKS_PER_DAY }, (_, part) => semanticId(journeyId, ["trail", day2, String(part)])));
       let kept2 = false;
       await this.database.graph.editFeatures((snapshot) => {
@@ -10464,12 +10465,12 @@
         if (typeof window !== "undefined") value = localStorage.getItem(STORAGE.local.lastExport) ?? value;
       } catch {
       }
-      return typeof value === "string" && Number.isFinite(Date.parse(value)) ? value : void 0;
+      return typeof value === "string" && Number.isFinite(instantMilliseconds(value)) ? value : void 0;
     }
-    setLastExportedAt(instant) {
-      this.lastExport = instant;
+    setLastExportedAt(instant2) {
+      this.lastExport = instant2;
       try {
-        if (typeof window !== "undefined") localStorage.setItem(STORAGE.local.lastExport, instant);
+        if (typeof window !== "undefined") localStorage.setItem(STORAGE.local.lastExport, instant2);
       } catch {
       }
       return Promise.resolve();
@@ -10509,21 +10510,24 @@
   var hasOwn2 = (value, key4) => Object.prototype.hasOwnProperty.call(value, key4);
   var isText = (value) => typeof value === "string";
   var isNonEmptyText = (value) => isText(value) && value.trim().length > 0;
-  var isInstant = (value) => isText(value) && Number.isFinite(Date.parse(value));
+  var isInstant = (value) => isText(value) && Number.isFinite(instantMilliseconds(value));
   var isDate = (value) => {
     if (!isText(value) || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
       return false;
     }
-    const date = /* @__PURE__ */ new Date(`${value}T00:00:00Z`);
-    return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+    try {
+      Temporal.PlainDate.from(value);
+      return true;
+    } catch {
+      return false;
+    }
   };
   var isTimeZone = (value) => {
     if (!isNonEmptyText(value) || value.length > 64) {
       return false;
     }
     try {
-      new Intl.DateTimeFormat("en-US", { timeZone: value }).format();
-      return true;
+      return Temporal.Instant.fromEpochMilliseconds(0).toZonedDateTimeISO(value).timeZoneId.toLowerCase() === value.toLowerCase();
     } catch {
       return false;
     }
@@ -10760,7 +10764,7 @@
             store.clear();
             for (const record of checked[name3]) store.put(name3 === GRAPH_STORES.records ? storedRecord(record) : record);
           }
-          transaction.objectStore(GRAPH_STORES.settings).put(installation({ key: STORAGE.installation, device, generation: 0, clock: tickClock(device, Date.now(), void 0, latestStamp(checked)) }));
+          transaction.objectStore(GRAPH_STORES.settings).put(installation({ key: STORAGE.installation, device, generation: 0, clock: tickClock(device, nowMilliseconds(), void 0, latestStamp(checked)) }));
         });
         this.database.graphCommitted();
       });
@@ -10876,12 +10880,12 @@
       });
       return await this.get(id2);
     }
-    async state(id2, state, now2 = /* @__PURE__ */ new Date(), expected) {
+    async state(id2, state, now3 = Temporal.Now.instant(), expected) {
       await this.database.graph.editFeatures((snapshot) => {
         const row = requireIntent(snapshot, id2);
         if (expected && JSON.stringify(expected) !== JSON.stringify(row.revision)) throw new ContractError("This intent changed. Open it again before editing.");
         if (row.data.status.state === state) return { writes: [] };
-        const at2 = recordedInstant({ milliseconds: now2.getTime(), zone: timeZone(intentZone(row, snapshot.records.filter(isLive))) });
+        const at2 = recordedInstant({ milliseconds: now3.epochMilliseconds, zone: timeZone(intentZone(row, snapshot.records.filter(isLive))) });
         const data = intentData({ ...row.data, status: state === "open" ? { state } : { state, at: at2 } });
         const old = moments(snapshot, id2), remove = state === "open" && row.data.status.state !== "cancelled" ? old.filter((moment2) => untouchedCompletion(snapshot, moment2, row)) : [];
         const momentId = uuid7(), completed = state === "done" || state === "reached";
@@ -11050,7 +11054,7 @@
   }
 
   // src/application/intents.ts
-  function rhythmProgress(habit, checkIns, date, now2 = /* @__PURE__ */ new Date(), includeMissed = true) {
+  function rhythmProgress(habit, checkIns, date, now3 = Time.now(), includeMissed = true) {
     const data = habit.intent, rule = data?.repeat;
     if (!data || !rule) return void 0;
     const anchor = intentAnchor(data, habit.timeZone ? timeZone(habit.timeZone) : void 0), saved = checkIns.filter((row) => row.habitId === habit.id);
@@ -11070,7 +11074,7 @@
     const keys = new Set(saved.filter((row) => row.nominal).map((row) => occurrenceKey(row.nominal)));
     const kept2 = due.filter((item) => keys.has(item.key)).length;
     const first = rule.scope === "journey" && habit.bounds && habit.bounds.first > anchor.day ? habit.bounds.first : anchor.day;
-    const missed = includeMissed && String(first) <= date ? occurrences(rule, anchor, { first, last: day(date) }, habit.bounds).filter((item) => !keys.has(item.key) && (item.at ? item.at.milliseconds < now2.getTime() : String(item.actual.day) < date)).length : 0;
+    const missed = includeMissed && String(first) <= date ? occurrences(rule, anchor, { first, last: day(date) }, habit.bounds).filter((item) => !keys.has(item.key) && (item.at ? item.at.milliseconds < now3.epochMilliseconds : String(item.actual.day) < date)).length : 0;
     return {
       satisfied: due.length > 0 && kept2 === due.length,
       due: due.length > 0,
@@ -11079,8 +11083,8 @@
       periodLabel: `${kept2} of ${due.length} today${missed ? ` · ${missed} missed` : ""}`
     };
   }
-  function expandPlans(plans, kept2, trip, now2) {
-    const today = day(Temporal.dateInTimeZone(now2, trip.timeZone));
+  function expandPlans(plans, kept2, trip, now3) {
+    const today = day(Time.dateInTimeZone(now3, trip.timeZone));
     const range2 = { first: day(trip.startDate ?? today), last: day(trip.endDate ?? addDays(today, 30)) };
     const bounds = trip.startDate && trip.endDate ? { first: day(trip.startDate), last: day(trip.endDate) } : void 0;
     return plans.flatMap((plan) => {
@@ -11099,39 +11103,39 @@
         const completed = kept2.some((row) => row.habitId === String(plan.id) && row.nominal && occurrenceKey(row.nominal) === item.key);
         return {
           ...plan,
-          startsAt: new Date(start.milliseconds).toISOString(),
+          startsAt: Time.iso(start.milliseconds),
           nominal: item.nominal,
           occurrenceDate: item.actual.day,
           completed,
           ...length ? { endDate: addDays(item.actual.day, length) } : {},
-          ...duration2 ? { endDate: Temporal.dateInTimeZone(new Date(start.milliseconds + duration2), anchor.zone) } : {}
+          ...duration2 ? { endDate: Time.dateInTimeZone(start.milliseconds + duration2, anchor.zone) } : {}
         };
       });
     });
   }
   function reminderWindow(event) {
-    const startMs = new Date(event.startsAt).getTime();
+    const startMs = instantMilliseconds(event.startsAt);
     const minutes = event.reminderMinutesBefore ?? 0;
     const data = event.intent, when3 = data?.when;
     const zone = when3?.type === "clock" ? when3.start.zone : when3?.type === "by-clock" ? when3.at.zone : data?.rhythmStart?.zone;
     const triggerMs = data?.reminder && zone ? reminderAt(clockAt(recordedInstant({ milliseconds: startMs, zone: timeZone(zone) })), data.reminder).milliseconds : startMs - minutes * 6e4;
     return { startMs, triggerMs, visibleUntilMs: data?.reminder?.snoozedUntil ? Math.max(startMs, triggerMs + 15 * 6e4) : (data?.reminder?.lead.value ?? minutes) === 0 ? startMs + 15 * 6e4 : startMs };
   }
-  function reminderIsActive(event, now2) {
+  function reminderIsActive(event, now3) {
     if (event.completed || "cancelled" in event && event.cancelled || !event.intent?.reminder && event.reminderMinutesBefore === void 0) return false;
     const window2 = reminderWindow(event);
-    return now2.getTime() >= window2.triggerMs && now2.getTime() <= window2.visibleUntilMs;
+    return now3.epochMilliseconds >= window2.triggerMs && now3.epochMilliseconds <= window2.visibleUntilMs;
   }
-  function intentReminders(snapshot, trip, now2) {
+  function intentReminders(snapshot, trip, now3) {
     const calendarIds = new Set(snapshot.itineraryEvents.map((row) => String(row.id)));
     const timedHabits = snapshot.habits.flatMap((habit) => {
       const data = habit.intent;
       if (calendarIds.has(habit.id) || !data?.reminder || data.repeat?.type !== "schedule") return [];
       const anchor = intentAnchor(data, timeZone(trip.timeZone));
       if (!anchor.time) return [];
-      return [{ ...habit, id: habit.id, completed: false, startsAt: new Date(resolveClock(clockTime({ ...anchor, disambiguation: "compatible" })).milliseconds).toISOString(), personIds: [], documentIds: [], expenseIds: [], intent: intentData({ ...data, rhythmStart: void 0, when: { type: "clock", start: clockTime({ ...anchor, disambiguation: "compatible" }) } }) }];
+      return [{ ...habit, id: habit.id, completed: false, startsAt: Time.iso(resolveClock(clockTime({ ...anchor, disambiguation: "compatible" })).milliseconds), personIds: [], documentIds: [], expenseIds: [], intent: intentData({ ...data, rhythmStart: void 0, when: { type: "clock", start: clockTime({ ...anchor, disambiguation: "compatible" }) } }) }];
     });
-    const expanded = expandPlans([...snapshot.itineraryEvents, ...timedHabits], snapshot.habitCheckIns, trip, now2);
+    const expanded = expandPlans([...snapshot.itineraryEvents, ...timedHabits], snapshot.habitCheckIns, trip, now3);
     const snoozed = /* @__PURE__ */ new Map();
     for (const row of expanded) {
       const reminder2 = row.intent?.reminder;
@@ -11139,13 +11143,13 @@
       const ordinary = { ...row, intent: { ...row.intent, reminder: { lead: reminder2.lead } } };
       if (reminderWindow(ordinary).triggerMs <= reminder2.snoozedUntil.milliseconds && (!snoozed.has(row.id) || snoozed.get(row.id).startsAt < row.startsAt)) snoozed.set(row.id, row);
     }
-    const calendar2 = expanded.map((row) => row.nominal && row.intent?.reminder?.snoozedUntil && snoozed.get(row.id) !== row ? { ...row, intent: { ...row.intent, reminder: { lead: row.intent.reminder.lead } } } : row).filter((row) => reminderIsActive(row, now2)).map((row) => ({ kind: calendarIds.has(row.id) ? "event" : "habit", id: row.id, title: row.title, at: row.startsAt, timeZone: row.timeZone ?? trip.timeZone, ...row.location ? { location: row.location } : {} }));
-    const tasks = snapshot.tasks.flatMap((row) => row.dueAt && reminderIsActive({ ...row, startsAt: row.dueAt }, now2) ? [{ kind: "task", id: row.id, title: row.title, at: row.dueAt, timeZone: row.intent?.when?.type === "by-clock" ? row.intent.when.at.zone : trip.timeZone }] : []);
+    const calendar2 = expanded.map((row) => row.nominal && row.intent?.reminder?.snoozedUntil && snoozed.get(row.id) !== row ? { ...row, intent: { ...row.intent, reminder: { lead: row.intent.reminder.lead } } } : row).filter((row) => reminderIsActive(row, now3)).map((row) => ({ kind: calendarIds.has(row.id) ? "event" : "habit", id: row.id, title: row.title, at: row.startsAt, timeZone: row.timeZone ?? trip.timeZone, ...row.location ? { location: row.location } : {} }));
+    const tasks = snapshot.tasks.flatMap((row) => row.dueAt && reminderIsActive({ ...row, startsAt: row.dueAt }, now3) ? [{ kind: "task", id: row.id, title: row.title, at: row.dueAt, timeZone: row.intent?.when?.type === "by-clock" ? row.intent.when.at.zone : trip.timeZone }] : []);
     const payments = (snapshot.payables ?? []).flatMap((row) => {
       if (row.paid || !row.dueAt || !row.reminder) return [];
       const deadline = resolveClock(row.dueAt).milliseconds, trigger = reminderAt(row.dueAt, row.reminder).milliseconds;
       const until2 = row.reminder.snoozedUntil || row.reminder.lead.value === 0 ? Math.max(deadline, trigger + 15 * 6e4) : deadline;
-      return now2.getTime() >= trigger && now2.getTime() < until2 ? [{ kind: "payment", id: row.id, title: row.title, at: new Date(deadline).toISOString(), timeZone: row.dueAt.zone }] : [];
+      return now3.epochMilliseconds >= trigger && now3.epochMilliseconds < until2 ? [{ kind: "payment", id: row.id, title: row.title, at: Time.iso(deadline), timeZone: row.dueAt.zone }] : [];
     });
     return [...calendar2, ...tasks, ...payments].sort((a, b) => a.at.localeCompare(b.at));
   }
@@ -11242,14 +11246,14 @@
       }
     };
   }
-  function selectMoneySummary(snapshot, now2, timeZone2 = Temporal.systemTimeZone()) {
+  function selectMoneySummary(snapshot, now3, timeZone2 = Time.systemTimeZone()) {
     if (snapshot.moneyCatalog)
       return snapshot.moneyCatalog;
     const settings2 = snapshot.moneySettings ?? {
       tripId: snapshot.tripId,
       currency: snapshot.defaultCurrency || "INR",
-      createdAt: now2.toISOString(),
-      updatedAt: now2.toISOString()
+      createdAt: Time.iso(now3),
+      updatedAt: Time.iso(now3)
     };
     const categoryById = indexById(snapshot.expenseCategories);
     const expenses = snapshot.expenses.map((expense2) => {
@@ -11275,7 +11279,7 @@
       return { category, budgetCount, expenseCount, payableCount, referenceCount: budgetCount + expenseCount + payableCount };
     }).sort((a, b) => byText(a.category.name, b.category.name));
     const total = totalMoney(snapshot.expenses, settings2), actual = homeDecimal(total);
-    const today = Temporal.dateInTimeZone(now2, timeZone2);
+    const today = Time.dateInTimeZone(now3, timeZone2);
     const outstandingPayables = snapshot.payables.filter((payable) => !payable.paid);
     return {
       tripId: snapshot.tripId,
@@ -11300,21 +11304,21 @@
       }
     };
   }
-  function selectItinerary(snapshot, now2, trip) {
-    const timeZone2 = trip.timeZone ?? Temporal.systemTimeZone();
-    const money2 = selectMoneySummary(snapshot, now2, timeZone2);
+  function selectItinerary(snapshot, now3, trip) {
+    const timeZone2 = trip.timeZone ?? Time.systemTimeZone();
+    const money2 = selectMoneySummary(snapshot, now3, timeZone2);
     const peopleById = indexById(snapshot.people);
     const documentsById = indexById(snapshot.documents);
     const expensesById = new Map(money2.expenses.map((entry) => [entry.expense.id, entry]));
     const events = [...snapshot.itineraryEvents].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
     const entries = events.map((event) => ({
       event,
-      timeZone: Temporal.resolveEventTimeZone(event, trip),
+      timeZone: Time.resolveEventTimeZone(event, trip),
       people: event.personIds.map((id2) => peopleById.get(id2)).filter(present),
       documents: event.documentIds.map((id2) => documentsById.get(id2)).filter(present),
       expenses: (event.expenseIds ?? []).map((id2) => expensesById.get(id2)).filter(present)
     }));
-    const nowIso = now2.toISOString();
+    const nowIso = Time.iso(now3);
     const upcoming = events.filter((event) => !event.completed && event.startsAt >= nowIso);
     const next = upcoming[0];
     return {
@@ -11326,7 +11330,7 @@
         completed: events.filter((event) => Boolean(event.completed)).length,
         upcoming: upcoming.length,
         past: events.filter((event) => event.startsAt < nowIso).length,
-        ...next ? { nextStartsAt: next.startsAt, nextTimeZone: Temporal.resolveEventTimeZone(next, trip) } : {}
+        ...next ? { nextStartsAt: next.startsAt, nextTimeZone: Time.resolveEventTimeZone(next, trip) } : {}
       },
       timeZone: timeZone2
     };
@@ -11347,7 +11351,7 @@
       return place ? { visit, place } : void 0;
     }).filter(present).sort((a, b) => newestFirst(a.visit, b.visit));
     return {
-      timeZone: trip.timeZone ?? Temporal.systemTimeZone(),
+      timeZone: trip.timeZone ?? Time.systemTimeZone(),
       journalEntries,
       encounters,
       places,
@@ -11361,7 +11365,7 @@
     return journalEntries.filter((entry) => entry.type !== "final-reflection" && entry.pinnedToToday && (!entry.importantUntil || entry.importantUntil >= today)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }
   function taskDueDate(task, timeZone2) {
-    return task.dueAt ? Temporal.dateInTimeZone(new Date(task.dueAt), timeZone2) : void 0;
+    return task.dueAt ? Time.dateInTimeZone(task.dueAt, timeZone2) : void 0;
   }
   var dueBy = (task, timeZone2, cutoff) => {
     const due = taskDueDate(task, timeZone2);
@@ -11370,29 +11374,29 @@
   function inHabitPeriod(checkInDate, referenceDate, cadence) {
     if (cadence === "daily" || cadence === "flexible")
       return checkInDate === referenceDate;
-    const start = Temporal.startOfIsoWeek(referenceDate);
-    const end = Temporal.addDays(start, 6);
+    const start = Time.startOfIsoWeek(referenceDate);
+    const end = Time.addDays(start, 6);
     return checkInDate >= start && checkInDate <= end;
   }
-  function habitStatuses(habits, checkIns, today, active, now2 = /* @__PURE__ */ new Date()) {
+  function habitStatuses(habits, checkIns, today, active, now3 = Time.now()) {
     return [...habits].sort((a, b) => CADENCE_RANK[a.cadence] - CADENCE_RANK[b.cadence] || byText(a.title, b.title)).map((habit) => ({
       habit,
       satisfied: checkIns.some((checkIn) => checkIn.habitId === habit.id && inHabitPeriod(checkIn.date, today, habit.cadence)),
       due: active && habit.cadence !== "flexible",
       periodLabel: habit.cadence === "daily" ? "Today" : habit.cadence === "weekly" ? "This week" : "Optional today",
-      ...rhythmProgress(habit, checkIns, today, now2)
+      ...rhythmProgress(habit, checkIns, today, now3)
     }));
   }
-  function selectTripStatus(snapshot, trip, reference = /* @__PURE__ */ new Date()) {
-    const now2 = reference instanceof Date ? reference : Temporal.isoDateAtNoon(reference);
-    const timeZone2 = trip.timeZone ?? Temporal.systemTimeZone();
-    const today = Temporal.dateInTimeZone(now2, timeZone2);
-    const temporal2 = Temporal.classifyTrip(trip, today);
-    const phase = temporal2 === "upcoming" || temporal2 === "unscheduled" ? "departure" : temporal2 === "past" ? "closure" : today === trip.endDate ? "return" : "active";
+  function selectTripStatus(snapshot, trip, reference = Time.now()) {
+    const now3 = typeof reference === "string" ? Time.noon(reference) : reference;
+    const timeZone2 = trip.timeZone ?? Time.systemTimeZone();
+    const today = Time.dateInTimeZone(now3, timeZone2);
+    const temporal = Time.classifyTrip(trip, today);
+    const phase = temporal === "upcoming" || temporal === "unscheduled" ? "departure" : temporal === "past" ? "closure" : today === trip.endDate ? "return" : "active";
     const preparation = selectPreparation(snapshot);
     const tasks = selectTasks(snapshot);
     const packing = selectPacking(snapshot);
-    const money2 = selectMoneySummary(snapshot, now2, timeZone2);
+    const money2 = selectMoneySummary(snapshot, now3, timeZone2);
     const preparationOutstanding = preparation.items.filter((task) => !task.completed && !task.cancelled).length;
     const packingOutstandingByPhase = {
       departure: packing.entries.filter(inStates("need", "ready", "lost")).length,
@@ -11415,8 +11419,8 @@
       return: payables.filter((payable) => !payable.paid && (!payable.dueDate || trip.endDate !== void 0 && payable.dueDate <= trip.endDate)).length,
       closure: payables.filter((payable) => !payable.paid).length
     };
-    const habitsOutstanding = phase === "active" ? habitStatuses(snapshot.habits, snapshot.habitCheckIns, today, true, now2).filter((habit) => habit.due && !habit.satisfied).length : 0;
-    const remindersOutstanding = phase === "active" ? intentReminders(snapshot, trip, now2).length : 0;
+    const habitsOutstanding = phase === "active" ? habitStatuses(snapshot.habits, snapshot.habitCheckIns, today, true, now3).filter((habit) => habit.due && !habit.satisfied).length : 0;
+    const remindersOutstanding = phase === "active" ? intentReminders(snapshot, trip, now3).length : 0;
     const overBudget = phase === "active" && money2.summary.remaining !== void 0 && money2.summary.remaining < 0;
     const packingOutstanding = packingOutstandingByPhase[phase];
     const tasksOutstanding = tasksOutstandingByPhase[phase];
@@ -11468,33 +11472,33 @@
       ...money2.summary.remaining !== void 0 ? { remainingBudget: money2.summary.remaining } : {}
     };
   }
-  function selectTravel(snapshot, trip, now2) {
-    const timeZone2 = trip.timeZone ?? Temporal.systemTimeZone();
-    const today = Temporal.dateInTimeZone(now2, timeZone2);
+  function selectTravel(snapshot, trip, now3) {
+    const timeZone2 = trip.timeZone ?? Time.systemTimeZone();
+    const today = Time.dateInTimeZone(now3, timeZone2);
     const preparation = selectPreparation(snapshot);
     const tasks = selectTasks(snapshot);
     const packing = selectPacking(snapshot);
-    snapshot = { ...snapshot, itineraryEvents: expandPlans(snapshot.itineraryEvents, snapshot.habitCheckIns, trip, now2) };
-    const itinerary = selectItinerary(snapshot, now2, trip);
+    snapshot = { ...snapshot, itineraryEvents: expandPlans(snapshot.itineraryEvents, snapshot.habitCheckIns, trip, now3) };
+    const itinerary = selectItinerary(snapshot, now3, trip);
     const goalsHabits = selectGoalsHabits(snapshot);
-    const money2 = selectMoneySummary(snapshot, now2, timeZone2);
-    const tripStatus = selectTripStatus(snapshot, trip, now2);
+    const money2 = selectMoneySummary(snapshot, now3, timeZone2);
+    const tripStatus = selectTripStatus(snapshot, trip, now3);
     const importantNotes = selectImportantNotes(snapshot.journalEntries, today);
-    const status = Temporal.classifyTrip(trip, today);
+    const status = Time.classifyTrip(trip, today);
     const active = status === "active";
-    const eventDate = (entry) => Temporal.dateInTimeZone(new Date(entry.event.startsAt), entry.timeZone);
+    const eventDate = (entry) => Time.dateInTimeZone(entry.event.startsAt, entry.timeZone);
     const todayEvents = itinerary.entries.filter((entry) => eventDate(entry) === today);
-    const upcoming = itinerary.entries.filter((entry) => !entry.event.completed && !entry.event.cancelled && new Date(entry.event.startsAt).getTime() >= now2.getTime());
+    const upcoming = itinerary.entries.filter((entry) => !entry.event.completed && !entry.event.cancelled && instantMilliseconds(entry.event.startsAt) >= now3.epochMilliseconds);
     const upcomingEvents = upcoming.filter((entry) => eventDate(entry) !== today).slice(0, 4);
-    const habits = habitStatuses(goalsHabits.habits, snapshot.habitCheckIns, today, active, now2);
+    const habits = habitStatuses(goalsHabits.habits, snapshot.habitCheckIns, today, active, now3);
     const packingAttention = packing.entries.filter(inStates("need", "ready", "packed", "lost"));
     const withMe = packing.entries.filter(inStates("with-me"));
-    const activeReminders = itinerary.entries.filter((entry) => reminderIsActive(entry.event, now2)).map((entry) => {
+    const activeReminders = itinerary.entries.filter((entry) => reminderIsActive(entry.event, now3)).map((entry) => {
       const window2 = reminderWindow(entry.event);
       return {
         entry,
-        triggerAt: new Date(window2.triggerMs).toISOString(),
-        minutesUntilStart: Math.max(0, Math.ceil((window2.startMs - now2.getTime()) / 6e4))
+        triggerAt: Time.iso(window2.triggerMs),
+        minutesUntilStart: Math.max(0, Math.ceil((window2.startMs - now3.epochMilliseconds) / 6e4))
       };
     }).sort((a, b) => a.entry.event.startsAt.localeCompare(b.entry.event.startsAt));
     const duePayables = money2.payables.filter(({ payable }) => !payable.paid && Boolean(payable.dueDate) && (payable.dueDate ?? "") <= today);
@@ -11508,8 +11512,8 @@
       context: {
         status,
         today,
-        dayCount: trip.startDate && trip.endDate ? Temporal.dayDistance(trip.startDate, trip.endDate) + 1 : 0,
-        ...active && trip.startDate ? { dayNumber: Temporal.dayDistance(trip.startDate, today) + 1 } : {}
+        dayCount: trip.startDate && trip.endDate ? Time.dayDistance(trip.startDate, trip.endDate) + 1 : 0,
+        ...active && trip.startDate ? { dayNumber: Time.dayDistance(trip.startDate, today) + 1 } : {}
       },
       summary: {
         taskCount: tasksOutstanding.length,
@@ -11558,10 +11562,10 @@
 
   // src/application/memories.ts
   function writingDays(entry, fallbackZone) {
-    const sessions = entry.sessions?.length ? entry.sessions : [{ first: recordedInstant({ milliseconds: Date.parse(entry.occurredAt), zone: fallbackZone }) }];
+    const sessions = entry.sessions?.length ? entry.sessions : [{ first: recordedInstant({ milliseconds: instantMilliseconds(entry.occurredAt), zone: fallbackZone }) }];
     const days = /* @__PURE__ */ new Map();
     for (const session of sessions) {
-      const day2 = clockAt(session.first).day, at2 = new Date(session.first.milliseconds).toISOString();
+      const day2 = clockAt(session.first).day, at2 = Time.iso(session.first.milliseconds);
       const previous = days.get(day2);
       if (!previous || at2 < previous.at) days.set(day2, { day: day2, at: at2, zone: session.first.zone });
     }
@@ -11580,8 +11584,8 @@
     }
     return result;
   }
-  function selectRecordingTrip(trips, now2, focus) {
-    const active = trips.filter((trip) => Temporal.classifyTrip(trip, Temporal.dateInTimeZone(now2, trip.timeZone)) === "active");
+  function selectRecordingTrip(trips, now3, focus) {
+    const active = trips.filter((trip) => Time.classifyTrip(trip, Time.dateInTimeZone(now3, trip.timeZone)) === "active");
     const byId = new Map(trips.map((trip) => [trip.id, trip]));
     const depth = (trip) => {
       let n = 0, parent = trip.parentId;
@@ -11879,11 +11883,11 @@
     { name: "Geminids", peak: [12, 14], width: 4, ra: 112, dec: 33, zhr: 150 }
   ];
   function showerAt(ms) {
-    const year = new Date(ms).getUTCFullYear();
+    const year = Temporal.Instant.fromEpochMilliseconds(Math.trunc(ms)).toZonedDateTimeISO("UTC").year;
     let best;
     for (const shower of SHOWERS) {
       for (const y of [year - 1, year, year + 1]) {
-        const days = (ms - Date.UTC(y, shower.peak[0] - 1, shower.peak[1])) / DAY;
+        const days = (ms - Temporal.PlainDate.from({ year: y, month: shower.peak[0], day: shower.peak[1] }).toZonedDateTime("UTC").epochMilliseconds) / DAY;
         if (Math.abs(days) > shower.width) continue;
         const strength = 1 - Math.abs(days) / shower.width;
         if (!best || strength * shower.zhr > best.strength * best.zhr) best = { ...shower, strength, atPeak: Math.abs(days) < 1 };
@@ -12018,41 +12022,34 @@
     return best?.name;
   }
   var FRESH_MS = 30 * 6e4;
-  function whereFrom(whereabouts, now2) {
+  function whereFrom(whereabouts, now3) {
     const { latitude, longitude, seenAt, timeZone: timeZone2, landscape } = whereabouts ?? {};
-    const seen = seenAt === void 0 ? NaN : Date.parse(seenAt);
+    const seen = seenAt === void 0 ? NaN : instantMilliseconds(seenAt);
     const place = latitude !== void 0 && longitude !== void 0 && Number.isFinite(seen) ? (() => {
       const near = nearPlace(latitude, longitude);
-      return { latitude, longitude, source: now2.getTime() - seen <= FRESH_MS ? "phone" : "last", approximate: false, ...near ? { name: near } : {}, timeZone: Temporal.normalizeTimeZone(timeZone2), seenAt: seen };
+      return { latitude, longitude, source: now3.epochMilliseconds - seen <= FRESH_MS ? "phone" : "last", approximate: false, ...near ? { name: near } : {}, timeZone: Time.normalizeTimeZone(timeZone2), seenAt: seen };
     })() : void 0;
     return { ...place ? { place } : {}, ...landscape ? { land: chosenLand(landscape) } : {} };
   }
   function skyPlace(trip) {
-    const timeZone2 = Temporal.normalizeTimeZone(trip.timeZone);
+    const timeZone2 = Time.normalizeTimeZone(trip.timeZone);
     const city = zoneCity(timeZone2);
     if (city) return { latitude: city.latitude, longitude: city.longitude, source: "zone", approximate: true, name: city.name, timeZone: timeZone2 };
     return { latitude: 0, longitude: zoneOffsetLongitude(timeZone2) ?? 0, source: "zone", approximate: true, timeZone: timeZone2 };
   }
   function zoneOffsetLongitude(timeZone2) {
     try {
-      const local = Date.parse(Temporal.localDateTimeToInstant("2026-01-01T12:00", timeZone2));
-      return (Date.UTC(2026, 0, 1, 12) - local) / 36e5 * 15;
+      return Temporal.PlainDateTime.from("2026-01-01T12:00").toZonedDateTime(Time.normalizeTimeZone(timeZone2)).offsetNanoseconds / 36e11 * 15;
     } catch {
       return void 0;
     }
   }
   function startOfLocalDay(date, timeZone2) {
-    for (const time of ["00:00", "01:00", "02:00"]) {
-      try {
-        return Date.parse(Temporal.localDateTimeToInstant(`${date}T${time}`, timeZone2));
-      } catch {
-      }
-    }
-    return Date.parse(`${date}T00:00:00Z`);
+    return Temporal.PlainDate.from(date).toZonedDateTime(Time.normalizeTimeZone(timeZone2)).epochMilliseconds;
   }
   function lastNightMoon(place, endDate) {
     const evening = startOfLocalDay(endDate, place.timeZone) + 17 * 36e5;
-    const morning = startOfLocalDay(Temporal.addDays(endDate, 1), place.timeZone) + 7 * 36e5;
+    const morning = startOfLocalDay(Time.addDays(endDate, 1), place.timeZone) + 7 * 36e5;
     let best;
     for (let t = evening; t <= morning; t += 10 * 6e4) {
       if (sunAt(t, place.latitude, place.longitude).altitude > -6) continue;
@@ -12061,13 +12058,13 @@
     }
     return best && best.moon.altitude > 2 ? best : void 0;
   }
-  function selectSky(trip, now2, phase, known = {}) {
+  function selectSky(trip, now3, phase, known = {}) {
     const { place, land } = known;
     const where = place ? `${place.latitude},${place.longitude},${place.source},${place.timeZone},${place.seenAt ?? ""}` : "";
-    const memo2 = `${trip.id}|${trip.timeZone ?? ""}|${trip.endDate}|${phase}|${Math.floor(now2.getTime() / 6e4)}|${where}|${land ? JSON.stringify(land) : ""}`;
+    const memo2 = `${trip.id}|${trip.timeZone ?? ""}|${trip.endDate}|${phase}|${Math.floor(now3.epochMilliseconds / 6e4)}|${where}|${land ? JSON.stringify(land) : ""}`;
     const remembered3 = memo2 ? skies.get(memo2) : void 0;
     if (remembered3) return remembered3;
-    const sky = computeSky(trip, now2, phase, known);
+    const sky = computeSky(trip, now3, phase, known);
     if (memo2) {
       skies.set(memo2, sky);
       if (skies.size > 24) skies.delete(skies.keys().next().value ?? "");
@@ -12075,12 +12072,12 @@
     return sky;
   }
   var skies = /* @__PURE__ */ new Map();
-  function computeSky(trip, now2, phase, known) {
+  function computeSky(trip, now3, phase, known) {
     const place = known.place ?? skyPlace(trip);
     const { latitude: lat, longitude: lon } = place;
-    const at2 = now2.getTime();
-    const today = Temporal.dateInTimeZone(now2, place.timeZone);
-    const start = startOfLocalDay(today, place.timeZone), end = startOfLocalDay(Temporal.addDays(today, 1), place.timeZone);
+    const at2 = now3.epochMilliseconds;
+    const today = Time.dateInTimeZone(now3, place.timeZone);
+    const start = startOfLocalDay(today, place.timeZone), end = startOfLocalDay(Time.addDays(today, 1), place.timeZone);
     const sun = sunAt(at2, lat, lon), moon = moonAt(at2, lat, lon);
     const sunToday = sunEvents(start, end, lat, lon), moonToday = moonEvents(start, end, lat, lon);
     const sunrise = sunToday.find((c) => c.rising)?.at, sunset = sunToday.find((c) => !c.rising)?.at;
@@ -12135,20 +12132,20 @@
     return DEFAULT_MODE[phase];
   }
   function planDays(event, timeZone2) {
-    const start = Temporal.dateInTimeZone(new Date(event.startsAt), timeZone2);
+    const start = Time.dateInTimeZone(event.startsAt, timeZone2);
     if (!event.endDate || event.endDate <= start) return [start];
     const days = [];
-    for (let date = start; date <= event.endDate && days.length < 60; date = Temporal.addDays(date, 1)) days.push(date);
+    for (let date = start; date <= event.endDate && days.length < 60; date = Time.addDays(date, 1)) days.push(date);
     return days;
   }
   function selectMemories(entries, trip, timeZone2) {
     if (!trip.startDate || !trip.endDate) return [];
-    const first = trip.startDate, days = Temporal.dayDistance(first, trip.endDate) + 1;
+    const first = trip.startDate, days = Time.dayDistance(first, trip.endDate) + 1;
     return entries.filter((entry) => entry.content.trim()).flatMap((entry) => {
       const dates = writingDays(entry, timeZone2);
       return (entry.type === "final-reflection" ? dates.slice(-1) : dates).map((written) => {
-        const when3 = new Date(written.at), parts2 = Temporal.zonedParts(when3, written.zone);
-        const day2 = Temporal.dayDistance(first, written.day);
+        const parts2 = Time.zonedParts(written.at, written.zone);
+        const day2 = Time.dayDistance(first, written.day);
         const into = Math.min(days, Math.max(0, day2 + (parts2.hour + parts2.minute / 60) / 24));
         return { id: entry.id, content: entry.content, at: written.at, zone: written.zone, final: entry.type === "final-reflection", into };
       });
@@ -12160,7 +12157,7 @@
     const soonest = /* @__PURE__ */ new Map();
     const plans = snapshot.itineraryEvents.filter((event) => !event.completed && !event.cancelled && event.personIds.length).sort((a, b) => a.startsAt.localeCompare(b.startsAt));
     for (const event of plans) {
-      const zone = Temporal.resolveEventTimeZone(event, trip);
+      const zone = Time.resolveEventTimeZone(event, trip);
       for (const personId of event.personIds) {
         const person2 = peopleById.get(personId);
         if (!person2 || met.has(personId) || soonest.has(personId)) continue;
@@ -12182,15 +12179,15 @@
     return [...soonest.values()];
   }
   function selectGlance(snapshot, trip, today, habits) {
-    const zone = trip.timeZone ?? Temporal.systemTimeZone();
-    const dayCount = trip.startDate && trip.endDate ? Math.max(1, Temporal.dayDistance(trip.startDate, trip.endDate) + 1) : 0;
-    const dates = Array.from({ length: Math.min(dayCount, 120) }, (_, index) => Temporal.addDays(trip.startDate, index));
+    const zone = trip.timeZone ?? Time.systemTimeZone();
+    const dayCount = trip.startDate && trip.endDate ? Math.max(1, Time.dayDistance(trip.startDate, trip.endDate) + 1) : 0;
+    const dates = Array.from({ length: Math.min(dayCount, 120) }, (_, index) => Time.addDays(trip.startDate, index));
     const counts = /* @__PURE__ */ new Map();
     const bump = (date) => {
       if (date) counts.set(date, (counts.get(date) ?? 0) + 1);
     };
-    for (const event of snapshot.itineraryEvents) planDays(event, Temporal.resolveEventTimeZone(event, trip)).forEach(bump);
-    for (const task of snapshot.tasks) if (task.dueAt) bump(Temporal.dateInTimeZone(new Date(task.dueAt), zone));
+    for (const event of snapshot.itineraryEvents) planDays(event, Time.resolveEventTimeZone(event, trip)).forEach(bump);
+    for (const task of snapshot.tasks) if (task.dueAt) bump(Time.dateInTimeZone(task.dueAt, zone));
     for (const payable of snapshot.payables ?? []) if (!payable.paid) bump(payable.dueAt?.day ?? payable.dueDate);
     const settings2 = snapshot.moneySettings ?? { currency: snapshot.defaultCurrency ?? "INR" };
     const total = totalMoney(snapshot.expenses, settings2), pending2 = totalMoney((snapshot.payables ?? []).filter((row) => !row.paid), settings2);
@@ -12261,9 +12258,9 @@
     };
   }
   function journeyPhase(trip, today) {
-    const temporal2 = Temporal.classifyTrip(trip, today);
-    if (temporal2 === "upcoming" || temporal2 === "unscheduled") return "before";
-    if (temporal2 === "past") return "after";
+    const temporal = Time.classifyTrip(trip, today);
+    if (temporal === "upcoming" || temporal === "unscheduled") return "before";
+    if (temporal === "past") return "after";
     return today === trip.endDate ? "return" : "away";
   }
   function selectThings(packing, mode) {
@@ -12310,9 +12307,9 @@
     if (state === rule.target) return rule.undo;
     return void 0;
   }
-  function selectTimeline(snapshot, trip, now2, phase) {
-    const timeZone2 = trip.timeZone ?? Temporal.systemTimeZone();
-    const today = Temporal.dateInTimeZone(now2, timeZone2);
+  function selectTimeline(snapshot, trip, now3, phase) {
+    const timeZone2 = trip.timeZone ?? Time.systemTimeZone();
+    const today = Time.dateInTimeZone(now3, timeZone2);
     const byDate = /* @__PURE__ */ new Map();
     const overdue = [];
     const anytime = [];
@@ -12324,7 +12321,7 @@
     const peopleById = new Map((snapshot.people ?? []).map((person2) => [person2.id, person2]));
     const met = new Set((snapshot.encounters ?? []).map((encounter) => encounter.personId));
     for (const event of snapshot.itineraryEvents) {
-      const zone = Temporal.resolveEventTimeZone(event, trip);
+      const zone = Time.resolveEventTimeZone(event, trip);
       const days = planDays(event, zone);
       if ((days[days.length - 1] ?? "") < today) continue;
       const people = event.personIds.flatMap((id2) => {
@@ -12350,7 +12347,7 @@
         });
       });
     }
-    const recentlyDone = (updatedAt) => Temporal.dateInTimeZone(new Date(updatedAt), timeZone2) === today;
+    const recentlyDone = (updatedAt) => Time.dateInTimeZone(updatedAt, timeZone2) === today;
     for (const task of snapshot.tasks) {
       if (task.completed && !recentlyDone(task.updatedAt)) continue;
       const entry = {
@@ -12367,7 +12364,7 @@
         anytime.push(entry);
         continue;
       }
-      const date = Temporal.dateInTimeZone(new Date(task.dueAt), timeZone2);
+      const date = Time.dateInTimeZone(task.dueAt, timeZone2);
       if (date < today && !task.completed && !task.cancelled) overdue.push(entry);
       else if (date >= today) push(date, entry);
     }
@@ -12381,7 +12378,7 @@
         ...payable.sum ? { sum: payable.sum } : {},
         ...payable.amount !== void 0 ? { amount: payable.amount } : {},
         ...payable.currency ? { currency: payable.currency } : {},
-        ...payable.dueAt ? { at: new Date(resolveClock(payable.dueAt).milliseconds).toISOString(), timeZone: payable.dueAt.zone } : {}
+        ...payable.dueAt ? { at: Time.iso(resolveClock(payable.dueAt).milliseconds), timeZone: payable.dueAt.zone } : {}
       };
       const due = payable.dueAt?.day ?? payable.dueDate;
       if (!due) anytime.push(entry);
@@ -12398,8 +12395,8 @@
     if (anytime.length) groups2.push({ key: "anytime", entries: anytime.sort((a, b) => openFirst2(a, b) || Number(Boolean(b.important)) - Number(Boolean(a.important))) });
     return groups2;
   }
-  function isMidnight(instant, timeZone2) {
-    const parts2 = Temporal.zonedParts(new Date(instant), timeZone2);
+  function isMidnight(instant2, timeZone2) {
+    const parts2 = Time.zonedParts(instant2, timeZone2);
     return parts2.hour === 0 && parts2.minute === 0;
   }
   function selectSuggestions(items, allTripItems, tripId, limit = 12) {
@@ -12413,33 +12410,33 @@
     }
     return items.filter((item) => !onTrip.has(item.id)).map((item) => ({ item, reason: item.essential ? "essential" : "frequent", trips: tripsPerItem.get(item.id)?.size ?? 0 })).filter((suggestion) => suggestion.reason === "essential" || suggestion.trips > 0).sort((a, b) => Number(b.reason === "essential") - Number(a.reason === "essential") || b.trips - a.trips || a.item.name.localeCompare(b.item.name)).slice(0, limit);
   }
-  function selectJourney(snapshot, trip, now2, context2) {
-    const timeZone2 = trip.timeZone ?? Temporal.systemTimeZone();
-    const today = Temporal.dateInTimeZone(now2, timeZone2);
-    const temporal2 = Temporal.classifyTrip(trip, today);
+  function selectJourney(snapshot, trip, now3, context2) {
+    const timeZone2 = trip.timeZone ?? Time.systemTimeZone();
+    const today = Time.dateInTimeZone(now3, timeZone2);
+    const temporal = Time.classifyTrip(trip, today);
     const phase = journeyPhase(trip, today);
-    snapshot = { ...snapshot, itineraryEvents: expandPlans(snapshot.itineraryEvents, snapshot.habitCheckIns, trip, now2) };
+    snapshot = { ...snapshot, itineraryEvents: expandPlans(snapshot.itineraryEvents, snapshot.habitCheckIns, trip, now3) };
     const packing = selectPacking(snapshot);
-    const timeline = selectTimeline(snapshot, trip, now2, phase);
-    const nowIso = now2.toISOString();
+    const timeline = selectTimeline(snapshot, trip, now3, phase);
+    const nowIso = Time.iso(now3);
     const open2 = (entry) => !entry.done && !entry.cancelled && entry.at !== void 0 && (entry.kind !== "event" || entry.allDay || (entry.at ?? "") >= nowIso);
     const nextGroup = timeline.find((group) => group.entries.some(open2));
     const nextEntries = nextGroup?.entries.filter(open2) ?? [];
     const next = nextEntries.find((entry) => !entry.allDay) ?? nextEntries[0];
-    const clock2 = Temporal.zonedParts(now2, timeZone2);
-    const habits = habitStatuses(snapshot.habits, snapshot.habitCheckIns, today, temporal2 === "active", now2);
+    const clock2 = Time.zonedParts(now3, timeZone2);
+    const habits = habitStatuses(snapshot.habits, snapshot.habitCheckIns, today, temporal === "active", now3);
     return {
       trip,
-      temporal: temporal2,
+      temporal,
       phase,
       today,
-      dayCount: trip.startDate && trip.endDate ? Temporal.dayDistance(trip.startDate, trip.endDate) + 1 : 0,
-      ...temporal2 === "active" && trip.startDate ? { dayNumber: Temporal.dayDistance(trip.startDate, today) + 1 } : {},
-      ...temporal2 === "upcoming" && trip.startDate ? { daysUntil: Temporal.dayDistance(today, trip.startDate) } : {},
-      ...temporal2 === "past" && trip.endDate ? { daysSince: Temporal.dayDistance(trip.endDate, today) } : {},
+      dayCount: trip.startDate && trip.endDate ? Time.dayDistance(trip.startDate, trip.endDate) + 1 : 0,
+      ...temporal === "active" && trip.startDate ? { dayNumber: Time.dayDistance(trip.startDate, today) + 1 } : {},
+      ...temporal === "upcoming" && trip.startDate ? { daysUntil: Time.dayDistance(today, trip.startDate) } : {},
+      ...temporal === "past" && trip.endDate ? { daysSince: Time.dayDistance(trip.endDate, today) } : {},
       localHour: clock2.hour,
       localMinute: clock2.minute,
-      sky: selectSky(trip, now2, phase, whereFrom(snapshot.whereabouts, now2)),
+      sky: selectSky(trip, now3, phase, whereFrom(snapshot.whereabouts, now3)),
       ...snapshot.whereabouts ? { whereabouts: snapshot.whereabouts } : {},
       ...phase === "after" ? { memories: selectMemories(snapshot.journalEntries, trip, timeZone2) } : {},
       packing,
@@ -12448,11 +12445,11 @@
       timeline,
       ...next ? { next } : {},
       ...phase === "return" ? { leaving: selectLeaving(snapshot, packing) } : {},
-      money: selectMoneySummary(snapshot, now2, timeZone2),
+      money: selectMoneySummary(snapshot, now3, timeZone2),
       notes: [...snapshot.journalEntries].filter((entry) => entry.type !== "final-reflection").sort((a, b) => b.occurredAt.localeCompare(a.occurredAt)).slice(0, 5),
       pinned: snapshot.journalEntries.filter((entry) => entry.type !== "final-reflection" && entry.pinnedToToday && (!entry.importantUntil || entry.importantUntil >= today)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
-      reminders: intentReminders(snapshot, trip, now2),
-      status: selectTripStatus(snapshot, trip, now2),
+      reminders: intentReminders(snapshot, trip, now3),
+      status: selectTripStatus(snapshot, trip, now3),
       suggestions: selectSuggestions(snapshot.items, context2.allTripItems, trip.id),
       habits,
       glance: selectGlance(snapshot, trip, today, habits),
@@ -12466,13 +12463,13 @@
       }
     };
   }
-  function selectFocusTrip(trips, now2, unsettled) {
-    const today = (trip) => Temporal.dateInTimeZone(now2, trip.timeZone ?? Temporal.systemTimeZone());
-    const status = (trip) => Temporal.classifyTrip(trip, today(trip));
-    const recording = selectRecordingTrip(trips, now2);
+  function selectFocusTrip(trips, now3, unsettled) {
+    const today = (trip) => Time.dateInTimeZone(now3, trip.timeZone ?? Time.systemTimeZone());
+    const status = (trip) => Time.classifyTrip(trip, today(trip));
+    const recording = selectRecordingTrip(trips, now3);
     const active = recording ? [recording] : [];
     if (active[0]) return active[0];
-    const recentPast = trips.filter((trip) => status(trip) === "past" && unsettled.has(trip.id) && Temporal.dayDistance(trip.endDate, today(trip)) <= 14).sort((a, b) => (b.endDate ?? "").localeCompare(a.endDate ?? ""));
+    const recentPast = trips.filter((trip) => status(trip) === "past" && unsettled.has(trip.id) && Time.dayDistance(trip.endDate, today(trip)) <= 14).sort((a, b) => (b.endDate ?? "").localeCompare(a.endDate ?? ""));
     if (recentPast[0]) return recentPast[0];
     return trips.filter((trip) => status(trip) === "upcoming").sort((a, b) => (a.startDate ?? "").localeCompare(b.startDate ?? ""))[0];
   }
@@ -12924,7 +12921,7 @@
       if (beforeDay.bareAfter && Number.isInteger(beforeDay.amount) && beforeDay.amount <= 12) {
         const time = withWhen("event", text2, context2, { trailingHour: true });
         const money3 = spentOn(beforeDay.amount, beforeDay.rest, day2, context2);
-        return day2.date >= Temporal.dateInTimeZone(context2.now, context2.timeZone) ? orElse(time, money3) : orElse(money3, time);
+        return day2.date >= Time.dateInTimeZone(context2.now, context2.timeZone) ? orElse(time, money3) : orElse(money3, time);
       }
       return spentOn(beforeDay.amount, beforeDay.rest, day2, context2);
     }
@@ -13160,7 +13157,7 @@
     async normalizeDueAt(tripId, value) {
       if (!value?.trim()) return void 0;
       const trip = await Records.require(this.tripRepository.get(tripId), "Trip not found.");
-      return Dates.optionalLocalDateTimeToIso(value, trip.timeZone ?? Temporal.systemTimeZone(), "Choose a valid task date and time.", (message) => new TaskValidationError(message));
+      return Dates.optionalLocalDateTimeToIso(value, trip.timeZone ?? Time.systemTimeZone(), "Choose a valid task date and time.", (message) => new TaskValidationError(message));
     }
     requireTask(id2) {
       return Records.require(this.repository.get(id2), "Task not found.");
@@ -13210,8 +13207,8 @@
       const existing = await this.requireGoal(id2);
       if (existing.completed === completed)
         return existing;
-      const now2 = Records.now();
-      const goal = Records.patch(existing, { completed, completedAt: completed ? now2 : void 0, updatedAt: now2 });
+      const now3 = Records.now();
+      const goal = Records.patch(existing, { completed, completedAt: completed ? now3 : void 0, updatedAt: now3 });
       await this.goals.save(goal);
       return goal;
     }
@@ -13269,9 +13266,9 @@
   var isTripItemState = (value) => PACKING_STATES.includes(value);
   var lastStamp = 0;
   function stamps(count2) {
-    const base = Math.max(Date.now(), lastStamp + 1);
+    const base = Math.max(Time.now().epochMilliseconds, lastStamp + 1);
     lastStamp = base + Math.max(0, count2 - 1);
-    return Array.from({ length: count2 }, (_, index) => new Date(base + index).toISOString());
+    return Array.from({ length: count2 }, (_, index) => Time.iso(base + index));
   }
   var PackingValidationError = class extends Error {
     constructor(message) {
@@ -13750,7 +13747,7 @@
         this.snapshotLoader.load(tripId, "itinerary"),
         this.tripRepository.get(tripId)
       ]);
-      return TripSelectors.selectItinerary(snapshot, /* @__PURE__ */ new Date(), trip ?? { timeZone: Temporal.systemTimeZone() });
+      return TripSelectors.selectItinerary(snapshot, Time.now(), trip ?? { timeZone: Time.systemTimeZone() });
     }
     get(id2) {
       return this.itineraryRepository.get(id2);
@@ -13791,11 +13788,11 @@
     async reschedule(id2, startsAtLocal, allDay) {
       const existing = await Records.require(this.itineraryRepository.get(id2), "Itinerary event not found.");
       const trip = await Records.require(this.tripRepository.get(existing.tripId), "Trip not found.");
-      const zone = existing.timeZone ?? trip.timeZone ?? Temporal.systemTimeZone();
+      const zone = existing.timeZone ?? trip.timeZone ?? Time.systemTimeZone();
       const fail = (message) => new ItineraryValidationError(message);
       const startsAt = Dates.localDateTimeToIso(allDay ? `${startsAtLocal.slice(0, 10)}T00:00` : startsAtLocal, zone, "Add when it happens.", "Choose a valid date and time.", fail);
-      const shift = Temporal.dayDistance(Temporal.dateInTimeZone(new Date(existing.startsAt), zone), Temporal.dateInTimeZone(new Date(startsAt), zone));
-      const endDate = existing.endDate ? Temporal.addDays(existing.endDate, shift) : void 0;
+      const shift = Time.dayDistance(Time.dateInTimeZone(existing.startsAt, zone), Time.dateInTimeZone(startsAt, zone));
+      const endDate = existing.endDate ? Time.addDays(existing.endDate, shift) : void 0;
       const next = Records.patch(existing, { startsAt, allDay: allDay || void 0, endDate, updatedAt: Records.now() });
       await this.itineraryRepository.save(next);
       return next;
@@ -13813,15 +13810,15 @@
       const fail = (message) => new ItineraryValidationError(message);
       const title = Text.required(input.title, 180, "Add what is happening.", "Keep this under 180 characters.", fail);
       const trip = await Records.require(this.tripRepository.get(tripId), "Trip not found.");
-      const tripTimeZone = trip.timeZone ?? Temporal.systemTimeZone();
+      const tripTimeZone = trip.timeZone ?? Time.systemTimeZone();
       const override = input.timeZone?.trim();
-      if (override && !Temporal.isValidTimeZone(override))
+      if (override && !Time.isValidTimeZone(override))
         throw new ItineraryValidationError("Choose a valid IANA time zone or leave the event on the trip time zone.");
       const effectiveTimeZone = override || tripTimeZone;
       const allDay = Boolean(input.allDay);
       const local = input.startsAtLocal ?? "";
       const startsAt = Dates.localDateTimeToIso(allDay && local.length >= 10 ? `${local.slice(0, 10)}T00:00` : local, effectiveTimeZone, "Add when it happens.", "Choose a valid date and time for the selected time zone.", fail);
-      const startDate = Temporal.dateInTimeZone(new Date(startsAt), effectiveTimeZone);
+      const startDate = Time.dateInTimeZone(startsAt, effectiveTimeZone);
       const rawEnd = input.endDate?.trim();
       if (rawEnd && !Dates.isIsoDate(rawEnd))
         throw new ItineraryValidationError("Choose a valid last day.");
@@ -13890,8 +13887,8 @@
       this.intents = intents;
       this.snapshotLoader = snapshotLoader;
     }
-    async catalog(trip, now2 = /* @__PURE__ */ new Date()) {
-      return TripSelectors.selectTravel(await this.snapshotLoader.load(trip.id, "travel"), trip, now2);
+    async catalog(trip, now3 = Time.now()) {
+      return TripSelectors.selectTravel(await this.snapshotLoader.load(trip.id, "travel"), trip, now3);
     }
     async setHabitSatisfied(habitId, tripId, date, satisfied) {
       const habit = await this.intents.get(habitId);
@@ -13926,7 +13923,7 @@
       return this.writing();
     }
     async saveJournal(entry, creating = false) {
-      const first = { milliseconds: Date.parse(entry.occurredAt), zone: Intl.DateTimeFormat().resolvedOptions().timeZone };
+      const first = { milliseconds: instantMilliseconds(entry.occurredAt), zone: Time.systemTimeZone() };
       const writing = this.writing() ?? (creating ? { first, last: first } : void 0);
       await this.memories.saveNote({ id: entry.id, ...entry.revision ? { revision: entry.revision } : {}, owner: entry.tripId, text: entry.content, type: entry.type, pinned: !!entry.pinnedToToday, importantUntil: entry.importantUntil ?? null, ...writing ? { writing } : {} });
     }
@@ -13948,7 +13945,7 @@
         this.places.list(),
         this.tripRepository.get(tripId)
       ]);
-      return TripSelectors.selectRemember({ journalEntries, encounters, people, placeVisits, places }, trip ?? { timeZone: Temporal.systemTimeZone() });
+      return TripSelectors.selectRemember({ journalEntries, encounters, people, placeVisits, places }, trip ?? { timeZone: Time.systemTimeZone() });
     }
     async createJournalEntry(tripId, input) {
       const { pinnedToToday, importantUntil, ...normalized } = this.normalizeJournal(input, await this.timeZoneForTrip(tripId));
@@ -14112,7 +14109,7 @@
     }
     async timeZoneForTrip(tripId) {
       const trip = await Records.require(this.tripRepository.get(tripId), "Trip not found.");
-      return trip.timeZone ?? Temporal.systemTimeZone();
+      return trip.timeZone ?? Time.systemTimeZone();
     }
     requiredText(value, max, emptyMessage, longMessage, collapseWhitespace) {
       return Text.required(value, max, emptyMessage, longMessage, (message) => new RememberValidationError(message), collapseWhitespace);
@@ -14165,9 +14162,9 @@
     delete(id2) {
       return this.aggregateRepository.delete(id2);
     }
-    classify(trip, reference = /* @__PURE__ */ new Date()) {
-      const today = typeof reference === "string" ? reference : Temporal.dateInTimeZone(reference, trip.timeZone ?? Temporal.systemTimeZone());
-      return Temporal.classifyTrip(trip, today);
+    classify(trip, reference = Time.now()) {
+      const today = typeof reference === "string" ? reference : Time.dateInTimeZone(reference, trip.timeZone ?? Time.systemTimeZone());
+      return Time.classifyTrip(trip, today);
     }
     countTrips(trips) {
       const counts = { all: trips.length, active: 0, upcoming: 0, extended: 0, past: 0, unscheduled: 0 };
@@ -14207,8 +14204,8 @@
       const endDate = input.endDate || void 0;
       if (endDate && startDate && endDate < startDate)
         throw new TripValidationError("End date cannot be before the start date.");
-      const timeZone2 = input.timeZone?.trim() || Temporal.systemTimeZone();
-      if (!Temporal.isValidTimeZone(timeZone2))
+      const timeZone2 = input.timeZone?.trim() || Time.systemTimeZone();
+      if (!Time.isValidTimeZone(timeZone2))
         throw new TripValidationError("Choose a valid IANA time zone, such as Asia/Kolkata or Europe/London.");
       return { name: name3, kind, ...startDate && endDate ? { startDate, endDate } : {}, timeZone: timeZone2, ...input.parentId ? { parentId: input.parentId } : {}, ...input.landscape ? { landscape: input.landscape } : {}, ...input.rates ? { rates: input.rates } : {} };
     }
@@ -14304,7 +14301,7 @@
     constructor(repository) {
       this.repository = repository;
     }
-    async catalog(tripId, now2 = /* @__PURE__ */ new Date()) {
+    async catalog(tripId, now3 = Time.now()) {
       const snapshot = await this.repository.catalog(tripId);
       const budgets = snapshot.budgets.flatMap((record) => {
         if (record.kind !== "budget") return [];
@@ -14315,7 +14312,7 @@
         const remaining = budgetBalance(record.data.limit, total);
         return [{ record, total, ...optional7("category", category), ...remaining === void 0 ? {} : { remaining } }];
       });
-      return { ...TripSelectors.selectMoneySummary(snapshot, now2, snapshot.trip.timeZone), budgets };
+      return { ...TripSelectors.selectMoneySummary(snapshot, now3, snapshot.trip.timeZone), budgets };
     }
     record(id2) {
       return this.moneyRecord(id2);
@@ -14359,12 +14356,12 @@
       const snapshot = tripId ? await this.repository.catalog(tripId) : void 0, old = id2 ? await this.moneyRecord(id2) : void 0;
       if (old && (old.owner !== tripId || old.inbox)) throw new ContractError("This sum belongs elsewhere. Open it again before editing.");
       const home = snapshot?.moneySettings.currency ?? old?.data.homeAmount?.currency ?? await this.repository.defaultCurrency(), currency2 = code(input.currency ?? home);
-      const zone = snapshot?.trip.timeZone ?? Temporal.systemTimeZone();
+      const zone = snapshot?.trip.timeZone ?? Time.systemTimeZone();
       const data = input.state === "planned" ? this.planned(input, home, zone, old?.data) : RECORD_CODECS.money.decode({
         ...old?.data,
         name: name2(input.title),
         value: { state: "done", direction: input.direction ?? "out", amount: input.amount === void 0 ? void 0 : decimal(input.amount, currency2) },
-        on: input.occurredOn || Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone),
+        on: input.occurredOn || Time.dateInTimeZone(Time.now(), zone),
         due: void 0,
         dueAt: void 0,
         reminder: void 0,
@@ -14381,7 +14378,7 @@
       const data = {
         name: name2(input.note, "Expense"),
         value: { state: "done", direction: input.direction ?? "out", amount: sum },
-        on: Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), snapshot.trip.timeZone),
+        on: Time.dateInTimeZone(Time.now(), snapshot.trip.timeZone),
         ...optional7("method", input.paymentMethod?.trim() || void 0),
         ...optional7("notes", input.notes?.trim() || void 0),
         ...optional7("homeAmount", this.homeCost(input.homeCost, snapshot.moneySettings.currency)),
@@ -14428,7 +14425,7 @@
       const data = {
         ...record.data,
         value: { ...record.data.value, state: paid ? "done" : "planned", ...options.amount === void 0 ? {} : { amount: decimal(options.amount, existing.currency) } },
-        on: paid ? Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), snapshot.trip.timeZone) : void 0,
+        on: paid ? Time.dateInTimeZone(Time.now(), snapshot.trip.timeZone) : void 0,
         due: void 0,
         dueAt: void 0,
         reminder: void 0
@@ -14888,7 +14885,7 @@
   var CHECKPOINT_LIMIT = 12;
   var CHECKPOINT_MERGE_MS = 60 * 60 * 1e3;
   var EXPORT_NUDGE_DAYS = 14;
-  var DAY_MS2 = 24 * 60 * 60 * 1e3;
+  var DAY_MS = 24 * 60 * 60 * 1e3;
   function fingerprint2(text2) {
     let hash = 2166136261;
     for (let index = 0; index < text2.length; index += 1) {
@@ -14907,21 +14904,21 @@
     exclusive(work) {
       return withRecoveryLock(work);
     }
-    capture(now2 = /* @__PURE__ */ new Date()) {
-      return this.exclusive(() => this.captureChecked(now2));
+    capture(now3 = Time.now()) {
+      return this.exclusive(() => this.captureChecked(now3));
     }
-    async captureChecked(now2) {
+    async captureChecked(now3) {
       const mark = this.changes?.();
       if (mark !== void 0 && mark === this.capturedAt)
         return "unchanged";
-      const result = await this.captureNow(now2);
+      const result = await this.captureNow(now3);
       this.capturedAt = mark;
       return result;
     }
-    captureBeforeRestore(now2 = /* @__PURE__ */ new Date()) {
-      return this.exclusive(() => this.captureNow(now2, true));
+    captureBeforeRestore(now3 = Time.now()) {
+      return this.exclusive(() => this.captureNow(now3, true));
     }
-    async captureNow(now2, preserveDamagedState = false) {
+    async captureNow(now3, preserveDamagedState = false) {
       const exported = await this.backups.exportBackup();
       const unavailableFiles = preserveDamagedState ? await this.backups.unavailableFiles(exported) : [];
       if (!preserveDamagedState) await this.backups.verifySnapshot(exported);
@@ -14935,10 +14932,10 @@
         return "unchanged";
       await this.checkpoints.save({
         id: Records.createId("checkpoint"),
-        createdAt: now2.toISOString(),
+        createdAt: Time.iso(now3),
         payload: { fingerprint: print, recordCount, tripCount: envelope.graph.records.filter((record) => isLive(record) && record.kind === "journey").length, envelope, ...unavailableFiles.length ? { unavailableFiles } : {} }
       });
-      if (!preserveDamagedState && latest && now2.getTime() - Date.parse(latest.createdAt) < CHECKPOINT_MERGE_MS)
+      if (!preserveDamagedState && latest && now3.epochMilliseconds - instantMilliseconds(latest.createdAt) < CHECKPOINT_MERGE_MS)
         await this.checkpoints.delete(latest.id);
       await this.prune();
       return "saved";
@@ -14947,13 +14944,13 @@
       return (await this.checkpoints.list()).map(summarize2);
     }
     /** Restores a snapshot. The current state is captured first, so a restore can itself be undone. */
-    restore(id2, now2 = /* @__PURE__ */ new Date()) {
-      return this.exclusive(() => this.restoreNow(id2, now2));
+    restore(id2, now3 = Time.now()) {
+      return this.exclusive(() => this.restoreNow(id2, now3));
     }
-    async restoreNow(id2, now2) {
+    async restoreNow(id2, now3) {
       const checkpoint = await Records.require(this.checkpoints.get(id2), "That snapshot is no longer available.");
       await this.backups.verifySnapshot(checkpoint.payload.envelope);
-      await this.captureNow(now2, true);
+      await this.captureNow(now3, true);
       return this.backups.restoreSnapshot(checkpoint.payload.envelope);
     }
     /** Scrub local recovery copies before forgetting the live trail; retries are harmless. */
@@ -14963,7 +14960,7 @@
           const envelope = checkpoint.payload.envelope;
           const records2 = envelope.graph.records.map((record) => {
             if (!isLive(record) || record.kind !== "trail" || owner && record.owner !== owner) return record;
-            return { ...record, data: { ...record.data, points: "", forgottenThrough: Math.max(Date.now(), record.data.forgottenThrough ?? 0, ...unpackTrail(record.data.day, record.data.points).map((point) => point.milliseconds)) } };
+            return { ...record, data: { ...record.data, points: "", forgottenThrough: Math.max(Time.now().epochMilliseconds, record.data.forgottenThrough ?? 0, ...unpackTrail(record.data.day, record.data.points).map((point) => point.milliseconds)) } };
           });
           const next = { ...envelope, graph: { ...envelope.graph, records: records2 } };
           await this.checkpoints.save({ ...checkpoint, payload: { ...checkpoint.payload, envelope: next, fingerprint: fingerprint2(JSON.stringify([next.data, next.graph])) } });
@@ -14983,17 +14980,17 @@
         await work();
       });
     }
-    async markExported(now2 = /* @__PURE__ */ new Date()) {
-      await this.settings.setLastExportedAt(now2.toISOString());
+    async markExported(now3 = Time.now()) {
+      await this.settings.setLastExportedAt(Time.iso(now3));
     }
-    async status(now2 = /* @__PURE__ */ new Date()) {
+    async status(now3 = Time.now()) {
       const [latest, lastExportedAt, summary] = await Promise.all([
         this.checkpoints.latest(),
         this.settings.getLastExportedAt(),
         this.backups.summary()
       ]);
       const recordCount = summary.recordCount;
-      const daysSinceExport = lastExportedAt === void 0 ? void 0 : Math.floor((now2.getTime() - Date.parse(lastExportedAt)) / DAY_MS2);
+      const daysSinceExport = lastExportedAt === void 0 ? void 0 : Math.floor((now3.epochMilliseconds - instantMilliseconds(lastExportedAt)) / DAY_MS);
       const changedSinceExport = lastExportedAt === void 0 || latest !== void 0 && latest.createdAt > lastExportedAt;
       return {
         recordCount,
@@ -15031,13 +15028,13 @@
       this.tripItems = tripItems;
       this.inbox = inbox;
     }
-    async journey(tripId, now2 = /* @__PURE__ */ new Date(), mode) {
+    async journey(tripId, now3 = Time.now(), mode) {
       const trip = await this.trips.get(tripId);
       if (!trip) return void 0;
       const [allTripItems, catalog] = await Promise.all([this.tripItems.list(), this.trips.catalog()]);
-      return this.journeyFor(trip, now2, allTripItems, catalog.items, mode);
+      return this.journeyFor(trip, now3, allTripItems, catalog.items, mode);
     }
-    async home(now2 = /* @__PURE__ */ new Date()) {
+    async home(now3 = Time.now()) {
       const [catalog, allTripItems, items, inboxItems] = await Promise.all([
         this.trips.catalog("all"),
         this.tripItems.list(),
@@ -15045,7 +15042,7 @@
         this.inbox.list()
       ]);
       const unsettled = new Set(allTripItems.filter((entry) => UNSETTLED_STATES.has(entry.state)).map((entry) => entry.tripId));
-      let focusTrip = selectFocusTrip(catalog.items, now2, unsettled);
+      let focusTrip = selectFocusTrip(catalog.items, now3, unsettled);
       const byId = new Map(catalog.items.map((trip) => [trip.id, trip]));
       while (focusTrip?.parentId) {
         const parent = byId.get(focusTrip.parentId);
@@ -15053,13 +15050,13 @@
         focusTrip = parent;
       }
       const itemCounts = countBy(allTripItems, (entry) => entry.tripId);
-      const focus = focusTrip ? await this.journeyFor(focusTrip, now2, allTripItems, catalog.items) : void 0;
+      const focus = focusTrip ? await this.journeyFor(focusTrip, now3, allTripItems, catalog.items) : void 0;
       const others = catalog.items.filter((trip) => trip.id !== focusTrip?.id);
       const shelf = await Promise.all(others.map(async (trip) => {
-        const status = this.trips.classify(trip, now2);
+        const status = this.trips.classify(trip, now3);
         const base = { trip, status, itemCount: itemCounts.get(trip.id) ?? 0 };
         if (status !== "active") return base;
-        const journey2 = await this.journeyFor(trip, now2, allTripItems, catalog.items);
+        const journey2 = await this.journeyFor(trip, now3, allTripItems, catalog.items);
         return { ...base, now: { dayCount: journey2.dayCount, ...journey2.dayNumber ? { dayNumber: journey2.dayNumber } : {}, ...journey2.next ? { next: journey2.next } : {} } };
       }));
       return {
@@ -15070,8 +15067,8 @@
       };
     }
     /** Answers a question from the + bar about one journey. Nothing is changed. */
-    async answer(ask, tripId, now2 = /* @__PURE__ */ new Date()) {
-      const journey2 = await this.journey(tripId, now2);
+    async answer(ask, tripId, now3 = Time.now()) {
+      const journey2 = await this.journey(tripId, now3);
       return journey2 ? answerFrom(journey2, ask) : void 0;
     }
     /** Trips with belongings that can seed another trip, most recent first. */
@@ -15080,11 +15077,11 @@
       const counts = countBy(allTripItems, (entry) => entry.tripId);
       return catalog.items.filter((trip) => trip.id !== tripId && (counts.get(trip.id) ?? 0) > 0).sort((a, b) => (b.startDate ?? "").localeCompare(a.startDate ?? "")).slice(0, 4).map((trip) => ({ trip, status: this.trips.classify(trip), itemCount: counts.get(trip.id) ?? 0 }));
     }
-    async journeyFor(trip, now2, allTripItems, trips, mode) {
+    async journeyFor(trip, now3, allTripItems, trips, mode) {
       const snapshot = await this.loader.load(trip.id, "journey");
-      const model = selectJourney(snapshot, trip, now2, { allTripItems, ...mode ? { mode } : {} });
-      const sideTrips = await Promise.all(trips.filter((child) => child.parentId === trip.id).map((child) => this.journeyFor(child, now2, allTripItems, trips)));
-      const recording = selectRecordingTrip([trip, ...journeyDescendants(trips, trip.id)], now2, trip.id);
+      const model = selectJourney(snapshot, trip, now3, { allTripItems, ...mode ? { mode } : {} });
+      const sideTrips = await Promise.all(trips.filter((child) => child.parentId === trip.id).map((child) => this.journeyFor(child, now3, allTripItems, trips)));
+      const recording = selectRecordingTrip([trip, ...journeyDescendants(trips, trip.id)], now3, trip.id);
       const skyFrom = sideTrips.find((child) => child.trip.id === recording?.id || journeyDescendants(trips, child.trip.id).some((descendant) => descendant.id === recording?.id));
       return { ...model, ...sideTrips.length ? { sideTrips } : {}, ...skyFrom ? { sky: skyFrom.sky, ...skyFrom.whereabouts ? { whereabouts: skyFrom.whereabouts } : {} } : {} };
     }
@@ -15168,26 +15165,26 @@
     executeWith(execute) {
       this.execute = execute;
     }
-    async understand(text2, tripId, kind, now2 = /* @__PURE__ */ new Date()) {
+    async understand(text2, tripId, kind, now3 = Time.now()) {
       const trip = tripId ? await this.trips.get(tripId) : void 0;
       const habits = trip ? (await this.goalsHabits.catalog(trip.id)).habits.map((habit) => habit.title) : [];
-      const context2 = { now: now2, timeZone: trip?.timeZone ?? Temporal.systemTimeZone(), ...trip ? { habits } : { noJourney: true } };
+      const context2 = { now: now3, timeZone: trip?.timeZone ?? Time.systemTimeZone(), ...trip ? { habits } : { noJourney: true } };
       if (!text2.trim()) return void 0;
       return kind ? captureAs(text2, kind, context2) : readIntent(text2, context2);
     }
-    async save(intent, tripId, original, now2 = /* @__PURE__ */ new Date(), execution = {}) {
-      if (this.execute) return this.execute(intent, tripId, original, now2, execution);
+    async save(intent, tripId, original, now3 = Time.now(), execution = {}) {
+      if (this.execute) return this.execute(intent, tripId, original, now3, execution);
       const trip = tripId ? await this.trips.get(tripId) : void 0;
       if (intent.kind === "journey") {
-        const timeZone2 = Temporal.systemTimeZone();
-        const startDate = intent.when?.slice(0, 10) ?? Temporal.dateInTimeZone(now2, timeZone2);
+        const timeZone2 = Time.systemTimeZone();
+        const startDate = intent.when?.slice(0, 10) ?? Time.dateInTimeZone(now3, timeZone2);
         const endDate = intent.until ?? startDate;
         const created = await this.trips.create({
           name: intent.text,
           startDate,
           endDate,
           timeZone: timeZone2,
-          kind: Temporal.dayDistance(startDate, endDate) > 30 ? "extended" : "short"
+          kind: Time.dayDistance(startDate, endDate) > 30 ? "extended" : "short"
         });
         await this.packing.addEssentials(created.id);
         return { kind: "journey", label: `New journey · ${created.name}`, tripId: created.id };
@@ -15238,7 +15235,7 @@
         }
         case "expense":
           if (intent.budget) {
-            const { settings: settings2 } = await this.money.catalog(trip.id, now2);
+            const { settings: settings2 } = await this.money.catalog(trip.id, now3);
             const captured = capturedMoney(original, intent.amount);
             if (captured.currency && captured.currency !== settings2.currency) throw new Error("The whole-journey budget uses its home currency. Use the money editor for a budget in another currency.");
             await this.money.saveSettings(trip.id, { currency: settings2.currency, budgetAmount: captured.amount ?? 0 });
@@ -15255,14 +15252,14 @@
           await this.money.createExpense(trip.id, {
             ...capturedMoney(original, intent.amount),
             note: intent.text,
-            occurredOn: intent.when?.slice(0, 10) ?? Temporal.dateInTimeZone(now2, trip.timeZone),
+            occurredOn: intent.when?.slice(0, 10) ?? Time.dateInTimeZone(now3, trip.timeZone),
             ...intent.category ? { categoryName: intent.category } : {}
           });
           return { kind: "expense", label: `Spent · ${intent.text}`, tripId: trip.id };
         case "event":
           await this.itinerary.create(trip.id, {
             title: intent.text,
-            startsAtLocal: intent.when ?? defaultWhen(trip, now2),
+            startsAtLocal: intent.when ?? defaultWhen(trip, now3),
             allDay: !intent.hasTime,
             ...intent.until ? { endDate: intent.until } : {},
             ...intent.remind && intent.hasTime ? { reminderMinutesBefore: intent.remind } : {}
@@ -15282,7 +15279,7 @@
           if (intent.checkIn) {
             const { habits } = await this.goalsHabits.catalog(trip.id);
             const habit = habits.find((entry) => entry.title === intent.text) ?? await this.goalsHabits.createHabit(trip.id, { title: intent.text, cadence: "flexible" });
-            await this.travel.setHabitSatisfied(habit.id, trip.id, intent.when?.slice(0, 10) ?? Temporal.dateInTimeZone(now2, trip.timeZone), true);
+            await this.travel.setHabitSatisfied(habit.id, trip.id, intent.when?.slice(0, 10) ?? Time.dateInTimeZone(now3, trip.timeZone), true);
             return { kind: "rhythm", label: `Kept · ${habit.title}`, tripId: trip.id };
           }
           if (intent.cadence && intent.cadence !== "flexible") {
@@ -15314,7 +15311,7 @@
           const personIds = await this.people.idsFor(names);
           await this.itinerary.create(trip.id, {
             title: intent.planTitle ?? `Meet ${names.join(" and ")}`,
-            startsAtLocal: intent.when ?? `${defaultWhen(trip, now2).slice(0, 10)}T00:00`,
+            startsAtLocal: intent.when ?? `${defaultWhen(trip, now3).slice(0, 10)}T00:00`,
             allDay: !intent.hasTime,
             ...intent.until ? { endDate: intent.until } : {},
             personIds,
@@ -15327,8 +15324,8 @@
       }
     }
   };
-  function defaultWhen(trip, now2) {
-    const today = Temporal.dateInTimeZone(now2, trip.timeZone);
+  function defaultWhen(trip, now3) {
+    const today = Time.dateInTimeZone(now3, trip.timeZone);
     const date = trip.startDate && today < trip.startDate ? trip.startDate : today;
     return `${date}T12:00`;
   }
@@ -15381,23 +15378,23 @@
      * The records an act could mean, best matches only; none when nothing of yours fits. With
      * `targets` (record ids a reader has already chosen, likeliest first), exactly those, in that order.
      */
-    async candidates(act, tripId, now2 = /* @__PURE__ */ new Date(), targets) {
-      if (this.review) return this.review(act, tripId, now2, targets);
-      const journey2 = await this.journeys.journey(tripId, now2);
+    async candidates(act, tripId, now3 = Time.now(), targets) {
+      if (this.review) return this.review(act, tripId, now3, targets);
+      const journey2 = await this.journeys.journey(tripId, now3);
       const resolved = targets?.flatMap((id2) => [id2, ...journey2?.glance.company.expected.filter((person2) => person2.id === id2).map((person2) => person2.planId) ?? []]);
       const found = journey2 ? candidatesIn(journey2, act, resolved) : [];
       return resolved ? found.sort((a, b) => resolved.indexOf(a.id) - resolved.indexOf(b.id)) : found;
     }
     /** The journey's records by name, for the reader's records index. */
-    async kept(tripId, now2 = /* @__PURE__ */ new Date()) {
-      const journey2 = await this.journeys.journey(tripId, now2);
+    async kept(tripId, now3 = Time.now()) {
+      const journey2 = await this.journeys.journey(tripId, now3);
       const kept2 = journey2 ? keptIn(journey2) : [];
       return this.names ? [...new Map([...kept2, ...await this.names()].map((row) => [`${row.kind}:${row.id}`, row])).values()] : kept2;
     }
-    async apply(candidate, tripId, now2 = /* @__PURE__ */ new Date(), execution = {}) {
-      if (this.execute) return this.execute(candidate, tripId, now2, execution);
+    async apply(candidate, tripId, now3 = Time.now(), execution = {}) {
+      if (this.execute) return this.execute(candidate, tripId, now3, execution);
       const { change, name: name3 } = candidate;
-      const journey2 = await this.journeys.journey(tripId, now2);
+      const journey2 = await this.journeys.journey(tripId, now3);
       if (!journey2) throw new Error("Journey not found.");
       switch (candidate.record) {
         case "thing": {
@@ -15496,8 +15493,8 @@
           const id2 = candidate.id;
           const task = await this.tasks.get(id2);
           if (!task) throw new Error(`${name3} is no longer on your list.`);
-          const zone = journey2.trip.timeZone ?? Temporal.systemTimeZone();
-          const fields = { title: task.title, priority: task.priority ?? "normal", ...task.dueAt ? { dueAtLocal: Temporal.instantToTripLocal(task.dueAt, zone) } : {}, ...task.note ? { note: task.note } : {} };
+          const zone = journey2.trip.timeZone ?? Time.systemTimeZone();
+          const fields = { title: task.title, priority: task.priority ?? "normal", ...task.dueAt ? { dueAtLocal: Time.instantToTripLocal(task.dueAt, zone) } : {}, ...task.note ? { note: task.note } : {} };
           if (change.kind === "done") {
             await this.tasks.setCompleted(id2, true);
             return { label: `${name3} · done`, undo: async () => {
@@ -15555,7 +15552,7 @@
       return options.filter((option) => targets.includes(idOf(option))).sort((a, b) => targets.indexOf(idOf(a)) - targets.indexOf(idOf(b)));
     };
     const currency2 = journey2.money.settings.currency;
-    const zone = journey2.trip.timeZone ?? Temporal.systemTimeZone();
+    const zone = journey2.trip.timeZone ?? Time.systemTimeZone();
     const things = journey2.packing.entries.map((entry) => ({ name: entry.item.name, entry }));
     const expenses = journey2.money.expenses.map((entry) => ({ name: entry.expense.note || entry.category?.name || "", entry }));
     const payables = journey2.money.payables.map((entry) => ({ name: entry.payable.title, entry }));
@@ -15596,7 +15593,7 @@
         const timed2 = [...best(act.target, plans, (option) => option.entry.id), ...best(act.target, todos.filter(({ entry }) => entry.kind === "task"), (option) => option.entry.id)];
         return timed2.flatMap(({ entry }) => {
           const tz = entry.timeZone ?? zone;
-          const from = entry.at ? Temporal.instantToTripLocal(entry.at, tz) : "";
+          const from = entry.at ? Time.instantToTripLocal(entry.at, tz) : "";
           const date = when3.date ?? (from.slice(0, 10) || journey2.today);
           const allDay = when3.hour === void 0 && Boolean(entry.allDay || !entry.at);
           const time = when3.hour !== void 0 ? `${String(when3.hour).padStart(2, "0")}:${String(when3.minute ?? 0).padStart(2, "0")}` : from.slice(11, 16) || "00:00";
@@ -15657,12 +15654,12 @@
     async feedback(id2, action, picked = []) {
       const previous = (await this.observations()).find((row) => row.id === id2);
       if (!previous) return void 0;
-      return this.observe({ ...previous.evidence, observation: previous.id, action, picked: picked.map(recordId), sampling: "explicit-feedback-v1", observedAt: { milliseconds: Date.now(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone } });
+      return this.observe({ ...previous.evidence, observation: previous.id, action, picked: picked.map(recordId), sampling: "explicit-feedback-v1", observedAt: { milliseconds: Time.now().epochMilliseconds, zone: Time.systemTimeZone() } });
     }
     /** Direct explicit feedback. UI capture supplies the fuller evidence through observe(). */
     async record(input) {
       if (!input.text.trim() || input.kind === input.guessed || !isKind(input.kind) || !isKind(input.guessed)) return void 0;
-      const event = await this.observe({ utterance: input.text, engine: "explicit-feedback", engineVersion: "1", modelVersion: "explicit-editor-v1", semanticsVersion: "capture-v1/graph-v1", observedAt: { milliseconds: Date.now(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone }, context: {}, selected: { kind: input.kind }, previous: { kind: input.guessed }, candidates: [], spans: [], offered: [], picked: [], uncertainty: { scope: "unavailable" }, sampling: "explicit-feedback-v1", action: "changed-kind" });
+      const event = await this.observe({ utterance: input.text, engine: "explicit-feedback", engineVersion: "1", modelVersion: "explicit-editor-v1", semanticsVersion: "capture-v1/graph-v1", observedAt: { milliseconds: Time.now().epochMilliseconds, zone: Time.systemTimeZone() }, context: {}, selected: { kind: input.kind }, previous: { kind: input.guessed }, candidates: [], spans: [], offered: [], picked: [], uncertainty: { scope: "unavailable" }, sampling: "explicit-feedback-v1", action: "changed-kind" });
       return event ? this.repository.get(event) : void 0;
     }
     async remove(id2) {
@@ -15682,7 +15679,7 @@
   var MOVED_KM = 0.25;
   var KEEP_EVERY_MS = 10 * 6e4;
   var REDRAW_KM = 1;
-  var positionOf = (whereabouts) => whereabouts?.latitude !== void 0 && whereabouts.longitude !== void 0 && whereabouts.seenAt !== void 0 ? { latitude: whereabouts.latitude, longitude: whereabouts.longitude, seen: Date.parse(whereabouts.seenAt), timeZone: whereabouts.timeZone } : void 0;
+  var positionOf = (whereabouts) => whereabouts?.latitude !== void 0 && whereabouts.longitude !== void 0 && whereabouts.seenAt !== void 0 ? { latitude: whereabouts.latitude, longitude: whereabouts.longitude, seen: instantMilliseconds(whereabouts.seenAt), timeZone: whereabouts.timeZone } : void 0;
   var WhereaboutsService = class {
     constructor(repository, forgetSafely = (work) => work()) {
       this.repository = repository;
@@ -15704,18 +15701,18 @@
      */
     async note(tripId, reading2) {
       const { latitude, longitude, accuracy, at: at2 } = reading2;
-      if (![latitude, longitude, accuracy, at2.getTime()].every(Number.isFinite) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180 || accuracy < 0 || accuracy > 1e3) {
+      if (![latitude, longitude, accuracy, at2.epochMilliseconds].every(Number.isFinite) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180 || accuracy < 0 || accuracy > 1e3) {
         return { kept: false, redraw: false };
       }
       const existing = await this.repository.get(tripId);
       const last = positionOf(existing);
-      const timeZone2 = canonicalZone(Temporal.normalizeTimeZone(reading2.timeZone));
+      const timeZone2 = canonicalZone(Time.normalizeTimeZone(reading2.timeZone));
       const km = last ? distanceKm(last.latitude, last.longitude, latitude, longitude) : Infinity;
-      const since = last ? at2.getTime() - last.seen : Infinity;
-      if (last && at2.getTime() <= last.seen) return { kept: false, redraw: false };
+      const since = last ? at2.epochMilliseconds - last.seen : Infinity;
+      if (last && at2.epochMilliseconds <= last.seen) return { kept: false, redraw: false };
       if (!reading2.opening && km < MOVED_KM && since < KEEP_EVERY_MS && last?.timeZone === timeZone2) return { kept: false, redraw: false };
-      const kept2 = await this.repository.append({ milliseconds: at2.getTime(), latitude, longitude, accuracy }, tripId, timeZone2);
-      const wasFresh = last !== void 0 && at2.getTime() - last.seen <= FRESH_MS;
+      const kept2 = await this.repository.append({ milliseconds: at2.epochMilliseconds, latitude, longitude, accuracy }, tripId, timeZone2);
+      const wasFresh = last !== void 0 && at2.epochMilliseconds - last.seen <= FRESH_MS;
       return { kept: kept2, redraw: kept2 && (km >= REDRAW_KM || !wasFresh || last?.timeZone !== timeZone2) };
     }
     /** The landscape its traveller chose for a journey, or none: back to Automatic. */
@@ -15991,8 +15988,8 @@
     const start = /* @__PURE__ */ new Map();
     elements.forEach((element, index) => {
       const key4 = element.dataset.key;
-      const now2 = after[index];
-      if (!key4 || !now2) return;
+      const now3 = after[index];
+      if (!key4 || !now3) return;
       const parent = element.parentElement?.closest("[data-key]");
       const carried = (parent && root.contains(parent) ? start.get(parent) : void 0) ?? STILL;
       const previous = before.get(key4);
@@ -16000,13 +15997,13 @@
       if (entering) delete element.dataset.entering;
       if (!previous) {
         start.set(element, carried);
-        if (entering && !offscreen(now2)) element.animate([{ opacity: 0, transform: "translateY(6px) scale(.98)" }, { opacity: 1, transform: "none" }], { duration: MOTION.enter, easing: MOTION.spring });
+        if (entering && !offscreen(now3)) element.animate([{ opacity: 0, transform: "translateY(6px) scale(.98)" }, { opacity: 1, transform: "none" }], { duration: MOTION.enter, easing: MOTION.spring });
         return;
       }
-      const x = previous.left - now2.left;
-      const y = previous.top - now2.top;
+      const x = previous.left - now3.left;
+      const y = previous.top - now3.top;
       const own = { x: x - carried.x, y: y - carried.y };
-      if (Math.abs(own.x) < 1 && Math.abs(own.y) < 1 || offscreen(previous) && offscreen(now2)) {
+      if (Math.abs(own.x) < 1 && Math.abs(own.y) < 1 || offscreen(previous) && offscreen(now3)) {
         start.set(element, carried);
         return;
       }
@@ -16072,7 +16069,7 @@
   }
 
   // src/presentation/format.ts
-  var noon = (date) => Temporal.isoDateAtNoon(date);
+  var noon = (date) => Time.noon(date, "UTC").epochMilliseconds;
   var numberFormats = /* @__PURE__ */ new Map();
   function numberFormat(options) {
     const key4 = JSON.stringify(options);
@@ -16100,7 +16097,7 @@
   }
   function dateRange(start, end) {
     if (!start || !end) return "Dates open";
-    const format = Temporal.formatter(void 0, { day: "numeric", month: "short", year: "numeric" });
+    const format = Time.formatter(void 0, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
     try {
       const ranged = format;
       return start === end ? format.format(noon(start)) : ranged.formatRange(noon(start), noon(end));
@@ -16109,22 +16106,22 @@
     }
   }
   function dayName(date, today) {
-    const distance = Temporal.dayDistance(today, date);
+    const distance = Time.dayDistance(today, date);
     if (distance === 0) return "Today";
     if (distance === 1) return "Tomorrow";
     if (distance === -1) return "Yesterday";
     const options = distance > 0 && distance < 7 ? { weekday: "long" } : { weekday: "short", day: "numeric", month: "short" };
-    return Temporal.formatter(void 0, options).format(noon(date));
+    return Time.formatDay(date, options);
   }
-  function clock(instant, timeZone2) {
-    return Temporal.formatter(void 0, { hour: "numeric", minute: "2-digit", timeZone: timeZone2 }).format(new Date(instant));
+  function clock(instant2, timeZone2) {
+    return Time.format(instant2, timeZone2, { hour: "numeric", minute: "2-digit" });
   }
   function localClock(hour, minute) {
-    const date = new Date(2e3, 0, 1, hour, minute);
-    return Temporal.formatter(void 0, { hour: "numeric", minute: "2-digit" }).format(date);
+    const at2 = Temporal.PlainDate.from("2000-01-01").toZonedDateTime({ timeZone: "UTC", plainTime: { hour, minute } });
+    return Time.format(at2.toInstant(), "UTC", { hour: "numeric", minute: "2-digit" });
   }
-  function until(instant, now2 = /* @__PURE__ */ new Date()) {
-    const minutes = Math.round((new Date(instant).getTime() - now2.getTime()) / 6e4);
+  function until(instant2, now3 = Time.now()) {
+    const minutes = Math.round((instantMilliseconds(instant2) - now3.epochMilliseconds) / 6e4);
     if (minutes < -1) return "now";
     if (minutes < 1) return "now";
     if (minutes < 60) return `in ${minutes} min`;
@@ -16135,8 +16132,8 @@
     }
     return "";
   }
-  function ago(instant, now2 = /* @__PURE__ */ new Date()) {
-    const minutes = Math.round((now2.getTime() - new Date(instant).getTime()) / 6e4);
+  function ago(instant2, now3 = Time.now()) {
+    const minutes = Math.round((now3.epochMilliseconds - instantMilliseconds(instant2)) / 6e4);
     if (minutes < 1) return "just now";
     if (minutes < 60) return `${minutes} min ago`;
     const hours = Math.round(minutes / 60);
@@ -16144,7 +16141,7 @@
     const days = Math.round(hours / 24);
     if (days === 1) return "yesterday";
     if (days < 7) return `${days} days ago`;
-    return Temporal.formatter(void 0, { day: "numeric", month: "short" }).format(new Date(instant));
+    return Time.format(instant2, Time.systemTimeZone(), { day: "numeric", month: "short" });
   }
   function plural2(count2, one, many = `${one}s`) {
     return `${count2} ${count2 === 1 ? one : many}`;
@@ -16412,13 +16409,13 @@
     if (!row) return;
     const data = row.data, when3 = data.when, repeat2 = data.repeat;
     const trip = row.owner ? await context2.deps.trips.get(row.owner) : void 0;
-    const zone = when3?.type === "clock" ? when3.start.zone : when3?.type === "by-clock" ? when3.at.zone : data.rhythmStart?.zone ?? data.zone ?? trip?.timeZone ?? Temporal.systemTimeZone();
+    const zone = when3?.type === "clock" ? when3.start.zone : when3?.type === "by-clock" ? when3.at.zone : data.rhythmStart?.zone ?? data.zone ?? trip?.timeZone ?? Time.systemTimeZone();
     const anchor = when3?.type === "clock" ? when3.start : when3?.type === "by-clock" ? when3.at : data.rhythmStart;
     const date = anchor?.day ?? (when3?.type === "days" ? when3.span.first : when3?.type === "day" || when3?.type === "by-day" ? when3.day : "");
     const mode = when3?.type ?? "anytime";
     const last = when3?.type === "days" ? when3.span.last : when3?.type === "clock" ? when3.end?.day ?? "" : "";
     const places = trip ? (await context2.deps.packing.relationshipChoices(trip.id)).places : (await context2.deps.everyday.catalog()).places.map((row2) => ({ id: row2.id, name: row2.data.name }));
-    const today = clockAt(recordedInstant({ milliseconds: Date.now(), zone })).day;
+    const today = clockAt(recordedInstant({ milliseconds: Time.now().epochMilliseconds, zone })).day;
     const kept2 = repeat2 ? await context2.deps.intents.kept(id2) : [];
     const bounds = trip?.startDate && trip.endDate ? { first: day(trip.startDate), last: day(trip.endDate) } : void 0;
     const due = repeat2?.type === "schedule" ? occurrences(repeat2, intentAnchor(data, timeZone(zone)), { first: today, last: today }, bounds) : [];
@@ -16476,7 +16473,7 @@
           important: formChecked(form2, "important"),
           when: when4,
           repeat: rule,
-          ...rule && !when4 ? { rhythmStart: { day: start || day(clockAt(recordedInstant({ milliseconds: Date.now(), zone: zone2 })).day), zone: zone2, ...time ? { time } : {} } } : {},
+          ...rule && !when4 ? { rhythmStart: { day: start || day(clockAt(recordedInstant({ milliseconds: Time.now().epochMilliseconds, zone: zone2 })).day), zone: zone2, ...time ? { time } : {} } } : {},
           ...rule && (mode2 === "day" || mode2 === "days") ? { zone: zone2 } : {},
           notes: formValue(form2, "notes") || void 0,
           ...lead !== "" ? { reminder: { lead: { unit: formValue(form2, "reminder-unit"), value: Number(lead) }, ...snooze ? { snoozedUntil: resolveClock(clockTime({ day: snooze.slice(0, 10), time: snooze.slice(11), zone: zone2, disambiguation: "compatible" })) } : {} } } : {}
@@ -16500,7 +16497,7 @@
           const moment2 = kept2.find((moment3) => moment3.data.nominal && occurrenceKey(moment3.data.nominal) === item.key);
           if (moment2) await context2.deps.intents.unkeep(moment2.id);
           else await context2.deps.intents.keep(id2, today, 1, item.nominal);
-        } else if (action.dataset.act === "state") await context2.deps.intents.state(id2, data.status.state === "open" ? "cancelled" : "open", /* @__PURE__ */ new Date(), row.revision);
+        } else if (action.dataset.act === "state") await context2.deps.intents.state(id2, data.status.state === "open" ? "cancelled" : "open", Time.now(), row.revision);
         else if (action.dataset.act === "delete") {
           const keep2 = sheet.element.querySelector("[name=keep-moments]")?.checked !== false;
           const remove = await confirmSheet("Delete this intent?", keep2 ? "Its recorded moments will stay as history." : "Its recorded moments will be deleted too.", "Delete", true);
@@ -16546,7 +16543,7 @@
     const entry = everyday?.money.find((row) => row.record.id === id2);
     const categories = catalog?.categories ?? everyday.categories.map((row) => ({ id: row.id, name: row.data.name }));
     const homeCurrency = catalog?.settings.currency ?? sum?.data.homeAmount?.currency ?? everyday.currency;
-    const zone = trip?.timeZone ?? Temporal.systemTimeZone();
+    const zone = trip?.timeZone ?? Time.systemTimeZone();
     const data = sum?.data, amount2 = data?.value.amount;
     const category = categories.find((row) => row.id === projected?.categoryId)?.name ?? entry?.category;
     const forId = projected?.forId ?? entry?.forId;
@@ -16556,7 +16553,7 @@
       amount: amount2 ? amountToDecimal(amount2) : "",
       currency: amount2?.currency ?? homeCurrency,
       direction: data?.value.direction ?? "out",
-      date: (data && "on" in data ? data.on : void 0) ?? Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone),
+      date: (data && "on" in data ? data.on : void 0) ?? Time.dateInTimeZone(Time.now(), zone),
       due: data && "due" in data ? data.due ?? "" : "",
       clock: data?.dueAt ? `${data.dueAt.day}T${data.dueAt.time}` : "",
       zone: data?.dueAt?.zone ?? zone,
@@ -16756,7 +16753,7 @@
         action.setAttribute("disabled", "");
         try {
           if (entry.record.data.repeat) await this.context.deps.intents.keep(id2, entry.today, 1, entry.next?.nominal);
-          else await this.context.deps.intents.state(id2, entry.record.data.status.state === "open" ? entry.record.data.end === "action" ? "done" : "reached" : "open", /* @__PURE__ */ new Date(), entry.record.revision);
+          else await this.context.deps.intents.state(id2, entry.record.data.status.state === "open" ? entry.record.data.end === "action" ? "done" : "reached" : "open", Time.now(), entry.record.revision);
           this.context.changed();
         } finally {
           this.pending.delete(id2);
@@ -17059,7 +17056,7 @@
   }
   var seeded = (scene, what) => rng(seedOf(`${scene.seed}·${what}`));
   function clockDelay(duration2, offset = 0) {
-    const t = Date.now() / 1e3 + offset;
+    const t = Time.now().epochMilliseconds / 1e3 + offset;
     return (-((t % duration2 + duration2) % duration2)).toFixed(2);
   }
   function buildScene(journey2, options) {
@@ -17219,7 +17216,7 @@
   function markerUnit(days) {
     return days <= 14 ? 1 : days <= 120 ? 7 : 30;
   }
-  var shortDate = (date) => Temporal.formatter("en-US", { timeZone: "UTC", month: "short", day: "numeric" }).format(/* @__PURE__ */ new Date(`${date}T12:00:00Z`));
+  var shortDate = (date) => Time.formatDay(date, { month: "short", day: "numeric" }, "en-US");
   function bowGeometry(scene) {
     const { W, yH, s } = scene;
     const x0 = -W * 0.04, x1 = W * 1.04;
@@ -17250,7 +17247,7 @@
       const r = (units > 10 ? 1.5 : 1.9) * Math.max(0.7, s) * 0.85;
       for (let i = 0; i < units; i += 1) {
         const mid = Math.min(days, (i + 0.5) * unit) / days, pt = atT(jt(Math.min(mid, 1)));
-        markers.push({ x: pt.x, y: pt.y, unit, date: Temporal.addDays(journey2.trip.startDate, i * unit), current: i === nowUnit });
+        markers.push({ x: pt.x, y: pt.y, unit, date: Time.addDays(journey2.trip.startDate, i * unit), current: i === nowUnit });
         if (i === nowUnit) continue;
         const past = i < nowUnit;
         out.push(`<circle cx="${f1(pt.x)}" cy="${f1(pt.y)}" r="${f1(r)}" fill="${past ? line : ink}" fill-opacity="${past ? 0.85 * q : 0.3 * q}"/>`);
@@ -18106,9 +18103,9 @@
   var SEASONS = { wet: "The wet season", snow: "The snowy season", hot: "The hot season", autumn: "Autumn", spring: "Spring" };
   function skyTime(sky, ms) {
     if (ms === void 0) return "—";
-    return `${sky.place.approximate ? "≈ " : ""}${Temporal.formatTripDateTime(new Date(ms), sky.place.timeZone, { hour: "numeric", minute: "2-digit" })}`;
+    return `${sky.place.approximate ? "≈ " : ""}${Time.format(ms, sky.place.timeZone, { hour: "numeric", minute: "2-digit" })}`;
   }
-  var dayOf = (sky, ms) => Temporal.formatTripDateTime(new Date(ms), sky.place.timeZone, { month: "short", day: "numeric" });
+  var dayOf = (sky, ms) => Time.format(ms, sky.place.timeZone, { month: "short", day: "numeric" });
   function moonName(sky, names, at2 = sky.at, moon = sky.moon) {
     if (names === "tithi") return at2 === sky.at ? sky.tithi.name : astronomy_exports.tithiAt(at2).name;
     const phase = astronomy_exports.englishPhase(moon);
@@ -18121,7 +18118,7 @@
   function source(sky) {
     const lines2 = [];
     if (sky.place.source === "zone") lines2.push(sky.place.name ? `From the time zone's city, ${sky.place.name}` : "From the time zone");
-    if (sky.place.source === "last" && sky.place.seenAt !== void 0) lines2.push(`From where the journey last was, ${ago(new Date(sky.place.seenAt).toISOString(), new Date(sky.at))}`);
+    if (sky.place.source === "last" && sky.place.seenAt !== void 0) lines2.push(`From where the journey last was, ${ago(Time.iso(sky.place.seenAt), Time.instant(sky.at))}`);
     if (sky.land.imagined) lines2.push("The land is imagined");
     if (sky.land.chosen) lines2.push("The land as you chose it");
     return lines2.length ? [lines2.join(" · ")] : [];
@@ -18145,7 +18142,7 @@
   function hitLabel(kind, sky, names, memory, marker) {
     if (kind === "sun") return `The sun. ${sunTimes(sky)}`;
     if (kind === "moon") return `The moon. ${memory && sky.lastNight ? moonName(sky, names, sky.lastNight.at, sky.lastNight.moon) : moonName(sky, names)}`;
-    const date = Temporal.formatTripDateTime(/* @__PURE__ */ new Date(`${marker?.date ?? ""}T12:00:00Z`), "UTC", { weekday: "long", month: "short", day: "numeric" });
+    const date = Time.formatDay(marker?.date ?? "", { weekday: "long", month: "short", day: "numeric" });
     return marker?.unit === 7 ? `Open the week from ${date} in Days` : marker?.unit === 30 ? `Open the month from ${date} in Days` : `Open ${date} in Days`;
   }
   function heroDescription(journey2, names) {
@@ -18162,12 +18159,12 @@
     const star = memoryStars(memories, journey2.dayCount).stars[index];
     if (!star) return "A memory";
     if (star.group && journey2.trip.startDate) {
-      const from = Temporal.formatTripDateTime(/* @__PURE__ */ new Date(`${Temporal.addDays(journey2.trip.startDate, star.group.index * star.group.days)}T12:00:00Z`), "UTC", { month: "short", day: "numeric" });
+      const from = Time.formatDay(Time.addDays(journey2.trip.startDate, star.group.index * star.group.days), { month: "short", day: "numeric" });
       return `${star.group.days === 7 ? "The week" : "The month"} from ${from}: ${star.entries.length} ${star.entries.length === 1 ? "entry" : "entries"}. Read them`;
     }
     const memory = memories[star.entries[0] ?? 0];
     if (!memory) return "A memory";
-    const day2 = Temporal.formatTripDateTime(new Date(memory.at), memory.zone ?? journey2.trip.timeZone ?? journey2.sky.place.timeZone, { weekday: "long", month: "short", day: "numeric" });
+    const day2 = Time.format(memory.at, memory.zone ?? journey2.trip.timeZone ?? journey2.sky.place.timeZone, { weekday: "long", month: "short", day: "numeric" });
     return `${memory.final ? "Your final reflection" : `A memory from ${day2}`}. Read it`;
   }
 
@@ -18189,12 +18186,12 @@
     el.querySelectorAll(".hero__layer[data-at]:not([data-live-in])").forEach((layer) => {
       const at2 = Number(layer.dataset.at);
       if (at2 > upTo) return;
-      layer.style.setProperty("--late", `${Math.max(0, Date.now() - built) / 1e3}s`);
+      layer.style.setProperty("--late", `${Math.max(0, Time.now().epochMilliseconds - built) / 1e3}s`);
       layer.setAttribute("data-live-in", "");
       if (fade) layer.animate([{ opacity: 0 }, { opacity: 1 }], { duration: end - at2 * BEAT, easing: MOTION.settle });
     });
   }
-  var showDue = (el) => show(el, beatOf(el), Date.now());
+  var showDue = (el) => show(el, beatOf(el), Time.now().epochMilliseconds);
   function arrive(el, options) {
     if (reducedMotion()) {
       nextFrame(() => show(el, Infinity, options.built));
@@ -18259,21 +18256,21 @@
   function opening(el, scene) {
     const arrival = arrivals.get(el);
     if (!arrival?.first) return;
-    const { sky } = scene, { latitude: lat, longitude: lon } = sky.place, now2 = sky.at;
+    const { sky } = scene, { latitude: lat, longitude: lon } = sky.place, now3 = sky.at;
     const sunLayer = [...el.querySelectorAll(".hero__sun > *")];
     const moon = el.querySelector(".sk-moon");
-    const sunFrom = scene.sunVisible ? astronomy_exports.sunEvents(now2 - DAY3, now2, lat, lon).filter((c) => c.rising).pop()?.at : void 0;
-    const moonFrom = moon && !scene.memory ? astronomy_exports.moonEvents(now2 - DAY3, now2, lat, lon).filter((c) => c.rising).pop()?.at : void 0;
+    const sunFrom = scene.sunVisible ? astronomy_exports.sunEvents(now3 - DAY3, now3, lat, lon).filter((c) => c.rising).pop()?.at : void 0;
+    const moonFrom = moon && !scene.memory ? astronomy_exports.moonEvents(now3 - DAY3, now3, lat, lon).filter((c) => c.rising).pop()?.at : void 0;
     const moonFinal = moon?.getAttribute("transform") ?? "";
     const frame2 = (time) => {
       const t = Math.min(1, Math.max(0, time - arrival.t0) / arrival.end), e = ease(t);
       if (sunFrom !== void 0) {
-        const sun = astronomy_exports.sunAt(sunFrom + (now2 - sunFrom) * e, lat, lon);
+        const sun = astronomy_exports.sunAt(sunFrom + (now3 - sunFrom) * e, lat, lon);
         const dx = scene.X(sun.hourAngle) - scene.sunPos.x, dy = scene.bodyY(sun.altitude, scene.sunR) - scene.sunPos.y;
         for (const part of sunLayer) part.style.transform = t < 1 ? `translate(${f1(dx)}px, ${f1(dy)}px)` : "";
       }
       if (moon && moonFrom !== void 0) {
-        const m = astronomy_exports.moonAt(moonFrom + (now2 - moonFrom) * e, lat, lon);
+        const m = astronomy_exports.moonAt(moonFrom + (now3 - moonFrom) * e, lat, lon);
         moon.setAttribute("transform", t < 1 ? `translate(${f1(scene.X(m.hourAngle))} ${f1(scene.bodyY(m.altitude, scene.moonR))})` : moonFinal);
       }
       if (t < 1) requestAnimationFrame(frame2);
@@ -18422,7 +18419,7 @@
   var lastReading;
   var observedPosition;
   function writingObservation() {
-    const milliseconds = Date.now(), first = recordedInstant({ milliseconds, zone: Temporal.systemTimeZone() });
+    const milliseconds = Time.now().epochMilliseconds, first = recordedInstant({ milliseconds, zone: Time.systemTimeZone() });
     const observed2 = observedPosition;
     return { first, last: first, ...locationState() === "on" && observed2 && milliseconds >= observed2.at && milliseconds - observed2.at <= 6e4 ? { position: observed2.position } : {} };
   }
@@ -18472,8 +18469,8 @@
   }
   async function underWay() {
     if (!needs) return void 0;
-    const now2 = /* @__PURE__ */ new Date();
-    return selectRecordingTrip((await needs.trips.catalog("all")).items, now2, needs.focus());
+    const now3 = Time.now();
+    return selectRecordingTrip((await needs.trips.catalog("all")).items, now3, needs.focus());
   }
   var mayRead = () => canRead() && locationOn() && !document.hidden && (permission === "granted" || permission === "unknown" && read2(ASKED) === "yes");
   async function update() {
@@ -18508,7 +18505,7 @@
   }
   async function reading(position2) {
     if (!mayRead()) return;
-    lastReading = Date.now();
+    lastReading = Time.now().epochMilliseconds;
     try {
       observedPosition = { at: position2.timestamp, position: position({ latitude: position2.coords.latitude, longitude: position2.coords.longitude, accuracy: position2.coords.accuracy }) };
     } catch {
@@ -18518,7 +18515,7 @@
     const trip = await underWay();
     if (trip && needs && mayRead()) {
       const { latitude, longitude, accuracy } = position2.coords;
-      const { kept: kept2, redraw } = await needs.whereabouts.note(trip.id, { latitude, longitude, accuracy, at: new Date(position2.timestamp || Date.now()), timeZone: Temporal.systemTimeZone(), opening: firstReading });
+      const { kept: kept2, redraw } = await needs.whereabouts.note(trip.id, { latitude, longitude, accuracy, at: Time.instant(position2.timestamp || Time.now().epochMilliseconds), timeZone: Time.systemTimeZone(), opening: firstReading });
       if (kept2) firstReading = false;
       if (redraw) needs.redraw();
     }
@@ -18645,11 +18642,11 @@
     const memories = journey2.memories ?? [], star = memoryStars(memories, journey2.dayCount).stars[index];
     if (!star) return "";
     const zone = journey2.trip.timeZone ?? journey2.sky.place.timeZone;
-    const when3 = (at2, observerZone = zone) => Temporal.formatTripDateTime(new Date(at2), observerZone, { weekday: "long", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+    const when3 = (at2, observerZone = zone) => Time.format(at2, observerZone, { weekday: "long", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
     const link2 = html`<a class="hero__card-link" href="${Routes.tripSection(journey2.trip.id, "journal")}">Open the journal</a>`;
     if (star.group && journey2.trip.startDate) {
       const entries = star.entries.map((i) => memories[i]).filter((m) => !!m);
-      const from = Temporal.formatTripDateTime(/* @__PURE__ */ new Date(`${Temporal.addDays(journey2.trip.startDate, star.group.index * star.group.days)}T12:00:00Z`), "UTC", { month: "short", day: "numeric" });
+      const from = Time.formatDay(Time.addDays(journey2.trip.startDate, star.group.index * star.group.days), { month: "short", day: "numeric" });
       return html`<b id="${id2}">${star.group.days === 7 ? "The week" : "The month"} from ${from}</b><span class="hero__card-line">${entries.length} ${entries.length === 1 ? "entry" : "entries"}</span>${entries.slice(0, 3).map((m) => html`<span class="hero__card-quote">“${m.content}”</span>`)}${link2}`.value;
     }
     const memory = memories[star.entries[0] ?? 0];
@@ -18920,7 +18917,7 @@
   }
   var kept = /* @__PURE__ */ new Map();
   var KEEP = 8;
-  function keep(key4, sig, scene, at2 = Date.now()) {
+  function keep(key4, sig, scene, at2 = Time.now().epochMilliseconds) {
     kept.delete(key4);
     kept.set(key4, { sig, scene, at: at2 });
     while (kept.size > KEEP) kept.delete(kept.keys().next().value ?? "");
@@ -18947,7 +18944,7 @@
         draw(hero2, false);
         return;
       }
-      entry.scene.style.setProperty("--late", `${Math.max(0, Date.now() - entry.at) / 1e3}s`);
+      entry.scene.style.setProperty("--late", `${Math.max(0, Time.now().epochMilliseconds - entry.at) / 1e3}s`);
       entry.scene.removeAttribute("data-morph-skip");
       entry.scene.querySelectorAll("[data-live-in]").forEach((layer) => layer.removeAttribute("data-live-in"));
       place.replaceWith(entry.scene);
@@ -18987,10 +18984,10 @@
     models.set(`${size2}:${journey2.trip.id}`, freshest(journey2, `${size2}:${journey2.trip.id}`));
   }
   var simple = (el) => el.dataset.look === "simple";
-  function now(journey2) {
-    const at2 = /* @__PURE__ */ new Date();
+  function now2(journey2) {
+    const at2 = Time.now();
     const sky = selectSky(journey2.trip, at2, journey2.phase, whereFrom(journey2.whereabouts, at2));
-    const clock2 = Temporal.zonedParts(at2, sky.place.timeZone);
+    const clock2 = Time.zonedParts(at2, sky.place.timeZone);
     return { ...journey2, sky, localHour: clock2.hour, localMinute: clock2.minute };
   }
   function draw(el, fresh) {
@@ -18999,7 +18996,7 @@
     let journey2 = models.get(key4);
     if (!journey2) return;
     if (fresh) {
-      journey2 = now(journey2);
+      journey2 = now2(journey2);
       models.set(key4, journey2);
     }
     if (simple(el)) {
@@ -19059,18 +19056,18 @@
     }
     if (darkEnough(scene)) {
       const meteor = () => {
-        const now2 = scenes.get(el);
-        if (now2 && darkEnough(now2) && !quiet(el)) shootingStar(el, now2);
-        list2.push(window.setTimeout(meteor, now2 ? meteorGap(now2) : 6e4));
+        const now3 = scenes.get(el);
+        if (now3 && darkEnough(now3) && !quiet(el)) shootingStar(el, now3);
+        list2.push(window.setTimeout(meteor, now3 ? meteorGap(now3) : 6e4));
       };
       list2.push(window.setTimeout(meteor, 4e3 + Math.random() * 18e3));
     }
     const flyers = flyersNow(scene);
     if (flyers.length) {
       const cross = () => {
-        const now2 = scenes.get(el), kinds = now2 ? flyersNow(now2) : [];
+        const now3 = scenes.get(el), kinds = now3 ? flyersNow(now3) : [];
         const kind = kinds[Math.floor(Math.random() * kinds.length)];
-        if (now2 && kind && !quiet(el)) fly(el, now2, kind);
+        if (now3 && kind && !quiet(el)) fly(el, now3, kind);
         list2.push(window.setTimeout(cross, 25e3 + Math.random() * 2e4));
       };
       list2.push(window.setTimeout(cross, 6e3 + Math.random() * 1e4));
@@ -19088,7 +19085,7 @@
   }
   function builtAt(el) {
     const scene = el.querySelector(".hero__scene"), entry = kept.get(el.dataset.hero ?? "");
-    return entry && entry.scene === scene ? entry.at : Date.now();
+    return entry && entry.scene === scene ? entry.at : Time.now().epochMilliseconds;
   }
   var quiet = (el) => !el.isConnected || el.classList.contains("is-still") || document.hidden || reducedMotion();
   function birds(el) {
@@ -19238,9 +19235,9 @@
           if (!simple(el)) prepareCounterpart(el.dataset.hero ?? "");
         }
       });
-      window.setTimeout(tick, 6e4 - Date.now() % 6e4 + 50);
+      window.setTimeout(tick, 6e4 - Time.now().epochMilliseconds % 6e4 + 50);
     };
-    window.setTimeout(tick, 6e4 - Date.now() % 6e4 + 50);
+    window.setTimeout(tick, 6e4 - Time.now().epochMilliseconds % 6e4 + 50);
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) stage.querySelectorAll(".hero[data-stale]").forEach((el) => {
         if (!el.classList.contains("is-still")) draw(el, true);
@@ -19351,7 +19348,7 @@
   var ASK_LOADING = { icon: "help", label: "Ask", body: html`<strong>…</strong>` };
   var few = (titles, count2 = 3) => titles.slice(0, count2).join(", ") + (titles.length > count2 ? `, +${titles.length - count2}` : "");
   function when2(entry) {
-    return entry.at && !entry.allDay ? `${clock(entry.at, entry.timeZone ?? Temporal.systemTimeZone())} ${entry.title}` : entry.title;
+    return entry.at && !entry.allDay ? `${clock(entry.at, entry.timeZone ?? Time.systemTimeZone())} ${entry.title}` : entry.title;
   }
   function answerView(answer, today) {
     switch (answer.kind) {
@@ -19370,8 +19367,8 @@
       case "next": {
         const entry = answer.entry;
         if (!entry) return { icon: "clock", label: "Next", body: html`<strong>Nothing coming up</strong>` };
-        const day2 = entry.at ? dayName(Temporal.dateInTimeZone(new Date(entry.at), entry.timeZone ?? Temporal.systemTimeZone()), today) : "";
-        return { icon: "clock", label: "Next", body: html`<strong>${entry.title}</strong><small>${[day2, entry.at && !entry.allDay ? clock(entry.at, entry.timeZone ?? Temporal.systemTimeZone()) : ""].filter(Boolean).join(" · ")}</small>` };
+        const day2 = entry.at ? dayName(Time.dateInTimeZone(entry.at, entry.timeZone ?? Time.systemTimeZone()), today) : "";
+        return { icon: "clock", label: "Next", body: html`<strong>${entry.title}</strong><small>${[day2, entry.at && !entry.allDay ? clock(entry.at, entry.timeZone ?? Time.systemTimeZone()) : ""].filter(Boolean).join(" · ")}</small>` };
       }
       case "left": {
         const label2 = LEFT_LABELS[answer.mode];
@@ -19387,7 +19384,7 @@
       case "meeting": {
         const [first] = answer.people;
         if (!first) return { icon: "pin", label: "Expecting", body: html`<strong>No one expected</strong>` };
-        const soonest = `${dayName(Temporal.dateInTimeZone(new Date(first.at), first.timeZone), today)} · ${first.plan}`;
+        const soonest = `${dayName(Time.dateInTimeZone(first.at, first.timeZone), today)} · ${first.plan}`;
         return { icon: "pin", label: "Expecting", body: html`<strong>${few(answer.people.map((person2) => person2.name))}</strong><small>${soonest}</small>` };
       }
     }
@@ -19440,7 +19437,7 @@
     </header>`;
   }
   var WEEKDAY2 = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-  var weekday2 = (date) => WEEKDAY2[(/* @__PURE__ */ new Date(`${date}T12:00:00Z`)).getUTCDay()] ?? "";
+  var weekday2 = (date) => WEEKDAY2[Time.weekday(date) % 7] ?? "";
   function defaultDay(journey2) {
     const days = ribbonDays(journey2);
     return days.find((day2) => day2.isToday)?.date ?? days.find((day2) => day2.count > 0)?.date ?? days[0]?.date ?? journey2.today;
@@ -19486,7 +19483,7 @@
   }
   function rail(journey2, date, entries, currency2) {
     const isToday = date === journey2.today;
-    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    const nowIso = Time.iso(Time.now());
     const nowIndex = isToday ? entries.findIndex((entry) => !entry.allDay && entry.at !== void 0 && entry.at > nowIso) : -1;
     const rows3 = entries.map((entry) => momentRow(entry, currency2, true));
     if (isToday && entries.length) rows3.splice(nowIndex === -1 ? rows3.length : nowIndex, 0, html`<li class="rail__now" data-key="now" aria-label="Now"><span>now</span></li>`);
@@ -19539,7 +19536,7 @@
   function journalCard(journey2) {
     const entries = [...journey2.pinned, ...journey2.notes.filter((note) => !journey2.pinned.some((pinned) => pinned.id === note.id))].slice(0, 2);
     const count2 = journey2.more.journal;
-    const when3 = (instant) => dayName(Temporal.instantToTripLocal(instant, journey2.trip.timeZone).slice(0, 10), journey2.today);
+    const when3 = (instant2) => dayName(Time.instantToTripLocal(instant2, journey2.trip.timeZone).slice(0, 10), journey2.today);
     const sub = count2 ? plural2(count2, "entry", "entries") : journey2.phase === "after" ? "How was it?" : "A line a day is plenty";
     return html`<section class="card chapter chapter--journal" id="chapter-journal" aria-labelledby="chapter-journal-title">
         ${chapterHead("journal", "Journal", sub, html`<a class="icon-btn icon-btn--sm" href="${Routes.tripSection(journey2.trip.id, "journal")}" aria-label="Open journal">${icon("arrow", "icon icon--sm")}</a>`)}
@@ -19609,7 +19606,7 @@
       days: tile(
         "days",
         next ? html`<span class="tile__title">${next.title}</span>` : g.days.some((day2) => day2.count) ? "Caught up" : "Open",
-        next?.at ? `${next.allDay ? dayName(Temporal.instantToTripLocal(next.at, journey2.trip.timeZone).slice(0, 10), journey2.today) : `${clock(next.at, next.timeZone ?? journey2.trip.timeZone)} · ${until(next.at) || "now"}`}` : journey2.phase === "away" ? `${plural2(g.days.filter((day2) => !day2.isPast && !day2.isToday).length, "day")} left` : "Nothing planned",
+        next?.at ? `${next.allDay ? dayName(Time.instantToTripLocal(next.at, journey2.trip.timeZone).slice(0, 10), journey2.today) : `${clock(next.at, next.timeZone ?? journey2.trip.timeZone)} · ${until(next.at) || "now"}`}` : journey2.phase === "away" ? `${plural2(g.days.filter((day2) => !day2.isPast && !day2.isToday).length, "day")} left` : "Nothing planned",
         html`<span class="tile__days">${g.days.slice(0, 14).map((day2) => html`<i class="${day2.isToday ? "is-today" : day2.isPast ? "is-past" : ""} ${day2.count ? "has" : ""}"></i>`)}</span>`
       ),
       money: tile(
@@ -19756,7 +19753,7 @@
         ${candidates.length > most ? html`<p class="capture-hint__more">${String(candidates.length - most)} more match; add a word to say which</p>` : ""}
     </div>`;
   }
-  var todayIn = (timeZone2) => Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), timeZone2 ?? Temporal.systemTimeZone());
+  var todayIn = (timeZone2) => Time.dateInTimeZone(Time.now(), timeZone2 ?? Time.systemTimeZone());
 
   // src/presentation/kinds.ts
   var KIND_WORDS = {
@@ -19835,8 +19832,8 @@
       const target = this.activeTarget();
       const records2 = target ? this.recordsIndex(target.id) : void 0;
       return {
-        now: /* @__PURE__ */ new Date(),
-        timeZone: target?.timeZone ?? Temporal.systemTimeZone(),
+        now: Time.now(),
+        timeZone: target?.timeZone ?? Time.systemTimeZone(),
         ...target ? { habits: this.habits.get(target.id) ?? [] } : { noJourney: true },
         ...records2 ? { records: records2 } : {},
         ...this.meaning ? { meaning: this.meaning } : {},
@@ -19960,7 +19957,7 @@
         }, () => void 0);
         return ASK_LOADING;
       }
-      return this.answered.answer ? answerView(this.answered.answer, Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), target.timeZone ?? Temporal.systemTimeZone())) : ASK_WITHOUT_JOURNEY;
+      return this.answered.answer ? answerView(this.answered.answer, Time.dateInTimeZone(Time.now(), target.timeZone ?? Time.systemTimeZone())) : ASK_WITHOUT_JOURNEY;
     }
     /** The records an act could mean, found once per line and journey. */
     async candidatesFor(key4, act, targets) {
@@ -19978,7 +19975,7 @@
         const offered = this.acting?.candidates?.map((row) => row.id) ?? [candidate.id];
         const evidence2 = this.evidence(candidate, offered.length > 1 ? "changed-record" : "kept", void 0, offered, [candidate.id]);
         const prepared = evidence2 ? await this.deps.corrections.prepare(evidence2) : void 0;
-        const outcome = await this.deps.acts.apply(candidate, target.id, /* @__PURE__ */ new Date(), { ...prepared ? { prepared } : {}, engine: readerChoice() });
+        const outcome = await this.deps.acts.apply(candidate, target.id, Time.now(), { ...prepared ? { prepared } : {}, engine: readerChoice() });
         haptic([6, 30, 10]);
         this.learnRecords();
         this.closeCapture();
@@ -20051,7 +20048,7 @@
     }
     describe(intent) {
       const target = this.activeTarget();
-      const zone = target?.timeZone ?? Temporal.systemTimeZone();
+      const zone = target?.timeZone ?? Time.systemTimeZone();
       switch (intent.kind) {
         case "thing": {
           const into = intent.group ? void 0 : this.groupsLine(intent);
@@ -20064,33 +20061,33 @@
         case "expense":
           if (intent.budget) return html`<strong>${new Intl.NumberFormat(void 0, { maximumFractionDigits: 2 }).format(intent.amount ?? 0)}</strong><small>for the whole journey</small>`;
           if (intent.planned) {
-            const today = Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone);
+            const today = Time.dateInTimeZone(Time.now(), zone);
             return html`<strong>${intent.text}</strong>${intent.amount !== void 0 ? html`<small>${new Intl.NumberFormat(void 0, { maximumFractionDigits: 2 }).format(intent.amount)}</small>` : ""}${intent.when ? html`<small>by ${dayName(intent.when.slice(0, 10), today)}</small>` : ""}`;
           }
-          return html`<strong>${intent.amount !== void 0 ? new Intl.NumberFormat(void 0, { maximumFractionDigits: 2 }).format(intent.amount) : "?"}</strong> ${intent.text}${intent.category ? html`<small>${intent.category}</small>` : ""}${intent.when ? html`<small>${dayName(intent.when.slice(0, 10), Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone))}</small>` : ""}`;
+          return html`<strong>${intent.amount !== void 0 ? new Intl.NumberFormat(void 0, { maximumFractionDigits: 2 }).format(intent.amount) : "?"}</strong> ${intent.text}${intent.category ? html`<small>${intent.category}</small>` : ""}${intent.when ? html`<small>${dayName(intent.when.slice(0, 10), Time.dateInTimeZone(Time.now(), zone))}</small>` : ""}`;
         case "event":
         case "task": {
           if (!intent.when) return html`<strong>${intent.text}</strong>${intent.kind === "event" ? html`<small>add a time, e.g. “8pm”</small>` : ""}`;
           const [date = "", time = "12:00"] = intent.when.split("T");
           const [hour = 12, minute = 0] = time.split(":").map(Number);
-          const today = Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone);
+          const today = Time.dateInTimeZone(Time.now(), zone);
           return html`<strong>${intent.text}</strong><small>${dayName(date, today)}${intent.until ? ` – ${dayName(intent.until, today)}` : ""}${intent.hasTime ? ` · ${localClock(hour, minute)}` : intent.kind === "event" && !intent.until ? " · all day" : ""}</small>${intent.remind ? html`<small>reminder ${reminderWords(intent.remind)} before</small>` : ""}`;
         }
         case "note":
           return html`<strong>${intent.text.length > 48 ? `${intent.text.slice(0, 48)}…` : intent.text}</strong>`;
         case "rhythm":
-          if (intent.checkIn) return html`<strong>${intent.text}</strong><small>${dayName(intent.when ?? Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone), Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone))}</small>`;
+          if (intent.checkIn) return html`<strong>${intent.text}</strong><small>${dayName(intent.when ?? Time.dateInTimeZone(Time.now(), zone), Time.dateInTimeZone(Time.now(), zone))}</small>`;
           return html`<strong>${intent.text}</strong>${intent.cadence && intent.cadence !== "flexible" ? html`<small>${intent.cadence}</small>` : html`<small>for this journey</small>`}`;
         case "journey":
           return html`<strong>${intent.text}</strong><small>${intent.when ? dateRange(intent.when, intent.until ?? intent.when) : "from today · add its days, e.g. “12-18 oct”"}</small>`;
         case "document":
           return html`<strong>${intent.text}</strong>${intent.reference ? html`<small>${intent.reference}</small>` : ""}${intent.expires ? html`<small>expires ${intent.expires}</small>` : ""}`;
         case "person": {
-          if (intent.visited) return html`<strong>${intent.place ?? intent.text}</strong>${intent.when ? html`<small>${dayName(intent.when.slice(0, 10), Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone))}</small>` : ""}`;
+          if (intent.visited) return html`<strong>${intent.place ?? intent.text}</strong>${intent.when ? html`<small>${dayName(intent.when.slice(0, 10), Time.dateInTimeZone(Time.now(), zone))}</small>` : ""}`;
           const names = (intent.names ?? [intent.text]).join(" and ");
           if (intent.contactOnly) return html`<strong>${names}</strong><small>${[intent.phone, intent.email].filter(Boolean).join(" · ")}</small>${intent.detail ? html`<small>${intent.detail}</small>` : ""}`;
-          if (!intent.expected) return html`<strong>${names}</strong>${intent.when ? html`<small>${dayName(intent.when.slice(0, 10), Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone))}</small>` : ""}${intent.place ? html`<small>at ${intent.place}</small>` : ""}${intent.detail ? html`<small>${intent.detail}</small>` : ""}`;
-          const today = Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), zone);
+          if (!intent.expected) return html`<strong>${names}</strong>${intent.when ? html`<small>${dayName(intent.when.slice(0, 10), Time.dateInTimeZone(Time.now(), zone))}</small>` : ""}${intent.place ? html`<small>at ${intent.place}</small>` : ""}${intent.detail ? html`<small>${intent.detail}</small>` : ""}`;
+          const today = Time.dateInTimeZone(Time.now(), zone);
           const [date = "", time = "00:00"] = (intent.when ?? "").split("T");
           const [hour = 0, minute = 0] = time.split(":").map(Number);
           return html`<strong>${names}</strong>${date ? html`<small>${dayName(date, today)}${intent.until ? ` – ${dayName(intent.until, today)}` : ""}${intent.hasTime ? ` · ${localClock(hour, minute)}` : ""}</small>` : ""}${intent.place ? html`<small>at ${intent.place}</small>` : ""}${intent.remind ? html`<small>reminder ${reminderWords(intent.remind)} before</small>` : ""}`;
@@ -20106,10 +20103,10 @@
     }
     /** The hint after a pause in typing (or, in a long run of it, every few beats). */
     paintSoon() {
-      const now2 = performance.now();
-      this.typingSince ?? (this.typingSince = now2);
+      const now3 = performance.now();
+      this.typingSince ?? (this.typingSince = now3);
       window.clearTimeout(this.pending);
-      const longest = this.typingSince + LONGEST_WAIT_MS - now2;
+      const longest = this.typingSince + LONGEST_WAIT_MS - now3;
       const paused = PAUSE_MS <= longest;
       this.pending = window.setTimeout(() => {
         this.paused = paused;
@@ -20339,7 +20336,7 @@
       try {
         const evidence2 = this.evidence(intent, guessed && guessed !== intent.kind ? "changed-kind" : this.chosenReading ? "changed-reading" : "kept", own?.as === "keep" ? own.intent : void 0, intent.links?.map((row) => row.id));
         const prepared = evidence2 ? await this.deps.corrections.prepare(evidence2) : void 0;
-        const outcome = await this.deps.capture.save(intent, target?.id, original, /* @__PURE__ */ new Date(), { ...prepared ? { prepared } : {}, engine: readerChoice() });
+        const outcome = await this.deps.capture.save(intent, target?.id, original, Time.now(), { ...prepared ? { prepared } : {}, engine: readerChoice() });
         haptic([6, 30, 10]);
         this.learnRecords();
         if (this.input.value === original) {
@@ -21403,7 +21400,7 @@
   function timeZones(including) {
     if (!zones2) {
       const supported = Intl.supportedValuesOf;
-      zones2 = [...new Set((supported ? supported("timeZone") : [Temporal.systemTimeZone()]).map(canonicalZone))].sort();
+      zones2 = [...new Set((supported ? supported("timeZone") : [Time.systemTimeZone()]).map(canonicalZone))].sort();
     }
     return zones2.includes(including) ? zones2 : [...zones2, including].sort();
   }
@@ -21422,7 +21419,7 @@
   }
   function editor(context2, existing, onSaved, trips, currency2) {
     const landscape = existing?.landscape;
-    const zone = canonicalZone(existing?.timeZone ?? Temporal.systemTimeZone());
+    const zone = canonicalZone(existing?.timeZone ?? Time.systemTimeZone());
     const body = (message = "") => html`
         <form class="form" data-trip-form novalidate>
             <label class="field field--hero">
@@ -21552,7 +21549,7 @@
     paint() {
       if (!this.root || !this.model) return;
       const model = this.model;
-      const now2 = /* @__PURE__ */ new Date();
+      const now3 = Time.now();
       const family = /* @__PURE__ */ new Set();
       const includeChildren = (journey2) => {
         for (const child of journey2.sideTrips ?? []) {
@@ -21570,7 +21567,7 @@
                         <a class="icon-btn" href="#/settings" aria-label="Settings">${icon("settings")}</a>
                     </span>
                 </header>
-                ${model.focus ? this.focus(model.focus) : this.welcome(now2)}
+                ${model.focus ? this.focus(model.focus) : this.welcome(now3)}
                 ${model.focus ? "" : tip("welcome", html`New here? <a href="#/guide">See how Ayana works</a>: every part, with examples to try.`)}
                 ${model.libraryCount === 0 ? this.libraryInvite() : ""}
                 ${model.inboxCount ? html`<a class="card card--link inbox-note" href="#/inbox">${icon("inbox")}<span>${plural2(model.inboxCount, "thing")} waiting in your inbox</span>${icon("arrow", "icon icon--sm")}</a>` : ""}
@@ -21578,8 +21575,8 @@
                 ${this.shelf(model.shelf.filter((entry) => !family.has(entry.trip.id)), Boolean(model.focus))}
             </div>`);
     }
-    welcome(now2) {
-      const hour = now2.getHours();
+    welcome(now3) {
+      const hour = Time.zonedParts(now3, Time.systemTimeZone()).hour;
       return html`<section class="hero hero--full hero--welcome" data-sky="${skyFor(hour)}" style="--hue:168">
             <div class="hero__sky" aria-hidden="true"></div>
             <div class="hero__text">
@@ -21676,7 +21673,7 @@
     { cadence: "flexible", label: "When it fits" }
   ];
   var LETTERS = ["S", "M", "T", "W", "T", "F", "S"];
-  var letter = (date) => LETTERS[(/* @__PURE__ */ new Date(`${date}T12:00:00Z`)).getUTCDay()] ?? "";
+  var letter = (date) => LETTERS[Time.weekday(date) % 7] ?? "";
   function habitRow(status, marks2, days, active) {
     const keptDays = marks2.filter(Boolean).length;
     return html`<li class="habit-row ${status.satisfied ? "is-kept" : ""}" data-key="${status.habit.id}">
@@ -21747,7 +21744,7 @@
       if (!this.root || !this.trip || !this.catalog) return;
       const trip = this.trip;
       const catalog = this.catalog;
-      const today = Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), trip.timeZone);
+      const today = Time.dateInTimeZone(Time.now(), trip.timeZone);
       const phase = this.journey?.phase ?? (trip.endDate && trip.endDate < today ? "after" : !trip.startDate || trip.startDate > today ? "before" : "away");
       const composer = html`<form class="card composer" data-form="entry">
                 <textarea name="content" rows="3" maxlength="1000000" placeholder="${phase === "before" ? "What are you looking forward to?" : "What stayed with you today?"}" aria-label="Write an entry"></textarea>
@@ -21843,11 +21840,11 @@
         </section>`;
     }
     /** "Day 3 · Tuesday": when something happened, in the journey's own days. */
-    dayOfJourney(instant, today = Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), this.trip?.timeZone)) {
+    dayOfJourney(instant2, today = Time.dateInTimeZone(Time.now(), this.trip?.timeZone)) {
       const trip = this.trip;
       if (!trip) return "";
-      const date = Temporal.instantToTripLocal(instant, trip.timeZone).slice(0, 10);
-      const number2 = trip.startDate ? Temporal.dayDistance(trip.startDate, date) + 1 : 0;
+      const date = Time.instantToTripLocal(instant2, trip.timeZone).slice(0, 10);
+      const number2 = trip.startDate ? Time.dayDistance(trip.startDate, date) + 1 : 0;
       const name3 = dayName(date, today);
       return number2 >= 1 && trip.endDate && date <= trip.endDate ? `Day ${number2} · ${name3}` : name3;
     }
@@ -21858,10 +21855,10 @@
       const pinned = entries.filter((entry) => entry.pinnedToToday);
       const byDay = /* @__PURE__ */ new Map();
       for (const entry of [...entries].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))) {
-        for (const { day: day2 } of writingDays(entry, trip.timeZone ?? Temporal.systemTimeZone())) byDay.set(day2, [...byDay.get(day2) ?? [], entry]);
+        for (const { day: day2 } of writingDays(entry, trip.timeZone ?? Time.systemTimeZone())) byDay.set(day2, [...byDay.get(day2) ?? [], entry]);
       }
       const dayOf2 = (date) => {
-        const number2 = trip.startDate ? Temporal.dayDistance(trip.startDate, date) + 1 : 0;
+        const number2 = trip.startDate ? Time.dayDistance(trip.startDate, date) + 1 : 0;
         return number2 >= 1 && trip.endDate && date <= trip.endDate ? `Day ${number2}` : !trip.startDate ? "" : date < trip.startDate ? "Before" : "After";
       };
       return html`<div class="memories">
@@ -21876,7 +21873,7 @@
         </div>`;
     }
     memory(entry, today, withDay = true) {
-      const local = Temporal.instantToTripLocal(entry.occurredAt, this.trip?.timeZone);
+      const local = Time.instantToTripLocal(entry.occurredAt, this.trip?.timeZone);
       const type = TYPES.find((candidate) => candidate.type === entry.type)?.label ?? "Entry";
       return html`<button class="memory ${entry.pinnedToToday ? "is-pinned" : ""}" type="button" data-act="edit" data-id="${entry.id}" data-key="${entry.id}">
             <span class="memory__meta">${type}${withDay ? ` · ${dayName(local.slice(0, 10), today)}` : ""}${entry.pinnedToToday ? html` · ${icon("sparkle", "icon icon--xs")} in view` : ""}</span>
@@ -21940,7 +21937,7 @@
             <fieldset class="choices"><legend class="field__label">Kind</legend>
                 ${TYPES.map((option) => html`<button class="chip ${type === option.type ? "is-on" : ""}" type="button" data-act="type" data-type="${option.type}">${option.label}</button>`)}
             </fieldset>
-            <p class="field__label">First written ${Temporal.instantToTripLocal(entry.occurredAt, zone)}. New writing keeps its own time.</p>
+            <p class="field__label">First written ${Time.instantToTripLocal(entry.occurredAt, zone)}. New writing keeps its own time.</p>
             <label class="toggle"><input type="checkbox" name="pinned" ${entry.pinnedToToday ? "checked" : ""}><span>Keep in view on the journey and home</span></label>
             <label class="field"><span class="field__label">Until (optional)</span><input type="date" name="until" value="${entry.importantUntil ?? ""}"></label>
             <p class="form__error" role="alert">${message}</p>
@@ -22023,7 +22020,7 @@
           try {
             await this.saveInTurn(async () => {
               if (action.dataset.act === "goal-done") await this.context.deps.goalsHabits.setGoalCompleted(id2, done);
-              else await this.context.deps.travel.setHabitSatisfied(id2, this.tripId, this.journey?.today ?? Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), this.trip?.timeZone), done);
+              else await this.context.deps.travel.setHabitSatisfied(id2, this.tripId, this.journey?.today ?? Time.dateInTimeZone(Time.now(), this.trip?.timeZone), done);
             });
             this.context.changed();
             await this.refresh();
@@ -22062,7 +22059,7 @@
   async function openTaskSheet(context2, trip, id2, done) {
     const task = await context2.deps.tasks.get(id2);
     if (!task) return;
-    const due = task.dueAt ? splitLocal(Temporal.instantToTripLocal(task.dueAt, trip.timeZone)) : { date: "", time: "" };
+    const due = task.dueAt ? splitLocal(Time.instantToTripLocal(task.dueAt, trip.timeZone)) : { date: "", time: "" };
     const allDay = task.dueOnDay ?? (!task.intent && due.time === "00:00");
     const body = (message = "") => html`<form class="form">
         <label class="field field--hero"><span class="field__label">To do</span><input name="title" maxlength="180" required value="${task.title}"></label>
@@ -22148,7 +22145,7 @@
     ]);
     if (!event) return;
     const zone = event.timeZone ?? trip.timeZone;
-    const when3 = splitLocal(Temporal.instantToTripLocal(event.startsAt, zone));
+    const when3 = splitLocal(Time.instantToTripLocal(event.startsAt, zone));
     let reminder2 = event.reminderMinutesBefore ?? "";
     const chosenPeople = new Set(event.personIds);
     const chosenExpenses = new Set(event.expenseIds);
@@ -22300,8 +22297,8 @@
     }
     paint() {
       if (!this.root || !this.trip || !this.catalog) return;
-      const today = Temporal.dateInTimeZone(/* @__PURE__ */ new Date(), this.trip.timeZone);
-      const when3 = (instant) => instant ? dayName(Temporal.instantToTripLocal(instant, this.trip?.timeZone).slice(0, 10), today) : "";
+      const today = Time.dateInTimeZone(Time.now(), this.trip.timeZone);
+      const when3 = (instant2) => instant2 ? dayName(Time.instantToTripLocal(instant2, this.trip?.timeZone).slice(0, 10), today) : "";
       const head = (glyph, title, sub) => html`<header class="chapter__head">
             <span class="chapter__medal" aria-hidden="true">${icon(glyph, "icon icon--sm")}</span>
             <div class="chapter__titles"><h2 class="card__title">${title}</h2><p class="card__sub">${sub}</p></div>
@@ -22343,7 +22340,7 @@
     }
     /** Someone from your plans, not met yet: the plan's when and where, and one tap to say you've met. */
     expectedCard(person2, today) {
-      const date = Temporal.instantToTripLocal(person2.at, person2.timeZone).slice(0, 10);
+      const date = Time.instantToTripLocal(person2.at, person2.timeZone).slice(0, 10);
       const when3 = `${dayName(date, today)}${person2.until ? ` – ${dayName(person2.until, today)}` : ""}${person2.allDay ? "" : ` · ${clock(person2.at, person2.timeZone)}`}`;
       return html`<div class="face-card face-card--expected" data-key="expected-${person2.id}">
             <button class="face-card__open" type="button" data-act="plan" data-id="${person2.planId}">
@@ -22379,7 +22376,7 @@
       const body = (message = "") => html`<form class="form">
             <p class="sheet__lead">${person2.phone || person2.email ? [person2.phone, person2.email].filter(Boolean).join(" · ") : "Contact details live in People."}</p>
             <div class="field-row">
-                <label class="field"><span class="field__label">When</span><input type="datetime-local" name="when" value="${Temporal.instantToTripLocal(encounter.occurredAt, zone)}"></label>
+                <label class="field"><span class="field__label">When</span><input type="datetime-local" name="when" value="${Time.instantToTripLocal(encounter.occurredAt, zone)}"></label>
                 <label class="field"><span class="field__label">Where</span><input name="place" maxlength="180" value="${encounter.place ?? ""}"></label>
             </div>
             <label class="field"><span class="field__label">How you met</span><input name="context" maxlength="500" value="${encounter.context ?? ""}"></label>
@@ -22444,7 +22441,7 @@
     openVisit(visit, place) {
       const zone = this.trip?.timeZone;
       const body = (message = "") => html`<form class="form">
-            <label class="field"><span class="field__label">When</span><input type="datetime-local" name="when" value="${Temporal.instantToTripLocal(visit.occurredAt, zone)}"></label>
+            <label class="field"><span class="field__label">When</span><input type="datetime-local" name="when" value="${Time.instantToTripLocal(visit.occurredAt, zone)}"></label>
             <label class="field"><span class="field__label">Why it mattered</span><input name="context" maxlength="500" value="${visit.context ?? ""}"></label>
             <label class="field"><span class="field__label">Notes</span><textarea name="notes" rows="3" maxlength="1500">${visit.notes ?? ""}</textarea></label>
             <p class="form__error" role="alert">${message}</p>
@@ -22554,7 +22551,7 @@
     paint() {
       if (!this.root || !this.trip || !this.catalog) return;
       const trip = this.trip;
-      const active = Temporal.classifyTrip(trip, this.today) === "active";
+      const active = Time.classifyTrip(trip, this.today) === "active";
       const days = this.glance?.days ?? [];
       const head = (glyph, title, sub) => html`<header class="chapter__head">
             <span class="chapter__medal" aria-hidden="true">${icon(glyph, "icon icon--sm")}</span>
@@ -22757,7 +22754,7 @@
       const item = this.catalog?.items.find((row) => row.id === id2);
       let tripId = item?.owner ?? trips[0]?.id;
       let reviewed;
-      const guess = readIntent(content2, { now: /* @__PURE__ */ new Date(), timeZone: trips[0]?.timeZone ?? Temporal.systemTimeZone() });
+      const guess = readIntent(content2, { now: Time.now(), timeZone: trips[0]?.timeZone ?? Time.systemTimeZone() });
       let money2 = {};
       try {
         money2 = capturedMoney(content2, guess?.amount);
@@ -23145,7 +23142,7 @@
     /** Settings → Location (HERO.md §5): the state as it really is, and always a way forward. */
     locationCard() {
       const state = locationState(), on = locationOn(), latest = this.latest;
-      const seen = latest?.seenAt ?? (lastReadingAt() ? new Date(lastReadingAt() ?? 0).toISOString() : void 0);
+      const seen = latest?.seenAt ?? (lastReadingAt() ? Time.iso(lastReadingAt() ?? 0) : void 0);
       const near = latest?.latitude !== void 0 && latest.longitude !== void 0 ? nearPlace(latest.latitude, latest.longitude) : void 0;
       const status = state === "on" ? html`<p class="location__state is-on"><strong>On</strong>${seen ? ` · updated ${ago(seen)}` : " · read while a journey is under way"}${near ? ` · near ${near}` : ""}</p>` : state === "off" ? html`<p class="location__state"><strong>Off.</strong> Each journey's sky comes from where it last was, or its time zone.</p>` : state === "blocked" ? html`<div class="location__state is-blocked"><p><strong>Blocked in this browser.</strong> Browsers don't let a site ask again once it's blocked. To allow it:</p><ol class="location__steps">${unblockSteps().map((step) => html`<li>${step}</li>`)}</ol><p class="card__sub">Ayana notices as soon as it's allowed.</p></div>` : state === "unavailable" ? html`<p class="location__state">This browser can't share where it is. Each journey's sky comes from its time zone.</p>` : html`<div class="location__state"><p><strong>Not asked yet,</strong> or the browser's question was closed without an answer.</p><button class="btn btn--soft btn--small" type="button" data-act="location-ask">Allow location</button></div>`;
       return html`<section class="card location" id="location" aria-labelledby="location-title">
@@ -24565,7 +24562,7 @@
         this.openAt = void 0;
       }
       root.addEventListener("contextmenu", (event) => {
-        if (this.held && Date.now() - this.held.at < 1200) {
+        if (this.held && Time.now().epochMilliseconds - this.held.at < 1200) {
           event.preventDefault();
           return;
         }
@@ -24651,7 +24648,7 @@
             this.showHoldHint = false;
             rememberHint();
           }
-          this.held = { key: element.dataset.thing ?? element.dataset.groupName ?? "", at: Date.now() };
+          this.held = { key: element.dataset.thing ?? element.dataset.groupName ?? "", at: Time.now().epochMilliseconds };
           if (element.dataset.groupName) {
             reset();
             renamedByHold = true;
@@ -24702,7 +24699,7 @@
         const carried = Boolean(ghost);
         reset();
         if (!thing2) return;
-        if (carried) this.held = { key: thing2, at: Date.now() };
+        if (carried) this.held = { key: thing2, at: Time.now().epochMilliseconds };
         if (carried || !byMouse) swallowNextClick();
         if (carried && group) void this.moveToGroup(thing2, group);
         else if (!carried && !byMouse) this.openThing(thing2);
@@ -24741,7 +24738,7 @@
     }
     /** Reads the journey as it is stored now, without painting it. */
     async load() {
-      const journey2 = await this.context.deps.journeys.journey(this.tripId, /* @__PURE__ */ new Date(), this.view === "things" ? this.mode : void 0);
+      const journey2 = await this.context.deps.journeys.journey(this.tripId, Time.now(), this.view === "things" ? this.mode : void 0);
       this.journey = journey2;
       this.sidePictures = this.view === "journey" ? prepareSideTrips(journey2?.sideTrips) : [];
       if (!journey2) {
@@ -24820,7 +24817,7 @@
             break;
           }
           case "company": {
-            const intent = readIntent(text2, { now: /* @__PURE__ */ new Date(), timeZone: journey2.trip.timeZone });
+            const intent = readIntent(text2, { now: Time.now(), timeZone: journey2.trip.timeZone });
             if (intent?.kind === "person") {
               const outcome = await deps.capture.save(intent, tripId, text2);
               toast(outcome.label, void 0, "good");
@@ -24844,7 +24841,7 @@
     /** A typed line as things: a written list ("Toiletries: paste, razor?") or one thing ("3 towels"). */
     draftsFrom(text2, journey2) {
       const line = parseThingsLine(text2);
-      return line?.items ?? [captureAs(text2, "thing", { now: /* @__PURE__ */ new Date(), timeZone: journey2.trip.timeZone })].map((intent) => ({
+      return line?.items ?? [captureAs(text2, "thing", { now: Time.now(), timeZone: journey2.trip.timeZone })].map((intent) => ({
         name: intent.text,
         ...intent.quantity ? { quantity: intent.quantity } : {},
         ...intent.maybe ? { maybe: true } : {},
@@ -25150,7 +25147,7 @@
         return;
       }
       const heldKey = action.dataset.id ?? action.dataset.groupName;
-      if (this.held && action.matches("[data-thing], [data-group-name]") && heldKey === this.held.key && Date.now() - this.held.at < 1e3) {
+      if (this.held && action.matches("[data-thing], [data-group-name]") && heldKey === this.held.key && Time.now().epochMilliseconds - this.held.at < 1e3) {
         this.held = void 0;
         return;
       }
@@ -25566,7 +25563,7 @@
       this.recent = null;
       try {
         const { items } = await this.deps.trips.catalog("all");
-        const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+        const today = Time.iso(Time.now()).slice(0, 10);
         const begun = items.filter((trip) => trip.startDate && trip.startDate <= today);
         const pick2 = (begun.length ? begun : items).sort((a, b) => (b.startDate ?? "").localeCompare(a.startDate ?? ""))[0];
         this.recent = pick2 ? { id: pick2.id, name: pick2.name, timeZone: pick2.timeZone } : null;
@@ -25632,6 +25629,25 @@
       else window.setTimeout(run, 0);
     }
   };
+
+  // src/presentation/temporal-loader.ts
+  var NEEDED = ["Now", "Instant", "ZonedDateTime", "PlainDate", "PlainDateTime", "PlainTime", "Duration"];
+  function hasTemporal() {
+    const api = globalThis.Temporal;
+    return api !== void 0 && NEEDED.every((name3) => api[name3] !== void 0);
+  }
+  function withTemporal(start, source2 = "temporal.js") {
+    if (hasTemporal()) {
+      start();
+      return;
+    }
+    delete globalThis.Temporal;
+    const script = document.createElement("script");
+    script.src = source2;
+    script.addEventListener("load", () => start(), { once: true });
+    script.addEventListener("error", () => start(), { once: true });
+    document.head.append(script);
+  }
 
   // src/presentation/backup-destination.ts
   var BrowserDownloadBackupDestination = class {
@@ -25758,22 +25774,22 @@
     const actService = new ActService(journeyService, packingService, itemLibraryService, moneyService, itineraryService, taskService, preparationService);
     actService.namesFrom(async () => (await Promise.all([database.graph.byKind("person"), database.graph.byKind("place")])).flat().flatMap((row) => row.kind === "person" || row.kind === "place" ? [{ id: row.id, kind: row.kind, name: row.data.name, aliases: row.data.aliases }] : []));
     if (!drafting) {
-      actService.reviewWith(async (act, tripId, now2, targets) => {
+      actService.reviewWith(async (act, tripId, now3, targets) => {
         const base = await database.graph.snapshot();
-        const found = await composeServices(new CommandDraft(base, false), true, grouping2).acts.candidates(act, tripId, now2, targets);
+        const found = await composeServices(new CommandDraft(base, false), true, grouping2).acts.candidates(act, tripId, now3, targets);
         return found.map((candidate) => {
           const row = base.records.find((row2) => row2.id === candidate.id);
           const ids = /* @__PURE__ */ new Set([candidate.id, tripId, ...row && isLive(row) && row.kind === "carried" ? [row.data.thing] : []]);
           return { ...candidate, revisions: base.records.filter((row2) => ids.has(row2.id)).map((row2) => ({ id: row2.id, revision: row2.revision })) };
         });
       });
-      captureService.executeWith(async (intent, tripId, original, now2, execution) => {
+      captureService.executeWith(async (intent, tripId, original, now3, execution) => {
         intent = detachGraphAction(intent);
         const base = await database.graph.snapshot(), draft3 = new CommandDraft(base);
         const command = composeServices(draft3, true, grouping2);
         command.remember.observeWritingWith(() => rememberService.writingObservation());
         const resolved = resolveCaptureNames(draft3.readSet.snapshot(base), intent);
-        const outcome = await command.capture.save(resolved, tripId, original, now2);
+        const outcome = await command.capture.save(resolved, tripId, original, now3);
         await finishCapture(draft3, draft3.readSet.snapshot(base), resolved);
         const planned = draft3.finish();
         const prepared = execution.prepared ? { ...execution.prepared, evidence: executionEvidence(execution.prepared.evidence, base, planned) } : void 0;
@@ -25782,12 +25798,12 @@
           await database.graph.undo(result.event.id);
         } } : {} };
       });
-      actService.executeWith(async (candidate, tripId, now2, execution) => {
+      actService.executeWith(async (candidate, tripId, now3, execution) => {
         candidate = detachGraphAction(candidate);
         const base = await database.graph.snapshot(), draft3 = new CommandDraft(base);
         const command = composeServices(draft3, true, grouping2);
         for (const expected of candidate.revisions ?? []) if (JSON.stringify(draft3.readSet.snapshot(base).records.find((row) => row.id === expected.id)?.revision) !== JSON.stringify(expected.revision)) throw new StaleGraphAction();
-        const outcome = await command.acts.apply(candidate, tripId, now2);
+        const outcome = await command.acts.apply(candidate, tripId, now3);
         const planned = draft3.finish();
         const prepared = execution.prepared ? { ...execution.prepared, evidence: executionEvidence(execution.prepared.evidence, base, planned) } : void 0;
         const result = await database.graph.commitDraft(base, planned, { engine: execution.engine ?? prepared?.evidence.engine ?? "capture", version: execution.version ?? READER_EVIDENCE_VERSION }, prepared, draft3.readSet);
@@ -25837,17 +25853,24 @@
       backupDestination: new BrowserDownloadBackupDestination()
     });
   }
-  function renderFatalStartupError(error) {
+  function renderFatalStartupError(error, explanation = "The application shell could not be initialized in this browser.") {
     console.error("Application failed to start.", error);
     const root = document.querySelector("#app");
     if (!root) return;
     root.innerHTML = `
     <main class="fatal-error">
       <h1>Ayana could not start</h1>
-      <p>The application shell could not be initialized in this browser.</p>
+      <p>${explanation}</p>
     </main>`;
   }
   function installAyana() {
+    if (!hasTemporal()) {
+      renderFatalStartupError(
+        new Error("Temporal is missing and temporal.js did not load."),
+        "This browser has no Temporal for dates and times, and temporal.js, which should sit beside app.js, did not load."
+      );
+      return;
+    }
     kernel.start();
     const mount = () => {
       try {
@@ -25864,5 +25887,5 @@
   }
 
   // src/main.ts
-  installAyana();
+  withTemporal(installAyana);
 })();

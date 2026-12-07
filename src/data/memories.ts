@@ -7,6 +7,7 @@ import type { Revision } from "../domain/graph/clocks";
 import { isLive } from "../domain/graph/persistence";
 import { momentData, noteData, writingSessions, type MomentData, type WritingSession } from "../domain/graph/temporal-payloads";
 import type { Role } from "../domain/graph/schema";
+import { nowMilliseconds } from "../domain/graph/record-values";
 
 export interface MemoryEdit {
     readonly id?: string; readonly revision?: Revision; readonly inbox?: boolean; readonly owner?: string | null;
@@ -34,7 +35,7 @@ export class MemoryRepository {
             let payload: object;
             if (kind === "note") {
                 const note = data as NoteEdit, previous = old && isLive(old) && old.kind === "note" ? old.data : undefined;
-                const now = { milliseconds: Date.now(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone };
+                const now = { milliseconds: nowMilliseconds(), zone: Temporal.Now.timeZoneId() };
                 const wrote = !previous || previous.text !== note.text.trim();
                 payload = noteData({ type: note.type ?? previous?.type ?? "note", text: note.text, pinned: note.pinned ?? previous?.pinned ?? false,
                     importantUntil: note.importantUntil === null ? undefined : note.importantUntil ?? previous?.importantUntil,

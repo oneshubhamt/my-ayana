@@ -1,5 +1,5 @@
 import { slipsBetween } from "./words";
-import { Temporal } from "../foundation";
+import { Time } from "../foundation";
 import { pad, tidy } from "./text";
 import { COUNTS, MONTHS, SHORT_MONTHS, SHORT_WEEKDAYS, WEEKDAYS } from "./vocabulary";
 
@@ -12,7 +12,7 @@ import { COUNTS, MONTHS, SHORT_MONTHS, SHORT_WEEKDAYS, WEEKDAYS } from "./vocabu
 
 /** Now, and where: what a day or time is read against. */
 export interface Clock {
-    readonly now: Date;
+    readonly now: Temporal.Instant;
     readonly timeZone: string;
 }
 
@@ -103,7 +103,7 @@ function nextDayOfMonth(today: string, day: number): string | undefined {
     let month = Number(today.slice(5, 7)) + (day < Number(today.slice(8, 10)) ? 1 : 0);
     for (let tries = 0; tries < 3; tries += 1, month += 1) {
         if (month > 12) { month = 1; year += 1; }
-        if (new Date(Date.UTC(year, month - 1, day)).getUTCDate() === day) return `${year}-${pad(month)}-${pad(day)}`;
+        if (Time.exists(year, month, day)) return `${year}-${pad(month)}-${pad(day)}`;
     }
     return undefined;
 }
@@ -185,11 +185,11 @@ function spanIn(fixed: string, context: Clock, options: WhenOptions): { found: F
     let until: string | undefined;
     if (lastToken) {
         // The last day is read from the first: "fri to mon" is the Monday after that Friday.
-        const from = { now: new Date(Temporal.localDateTimeToInstant(`${found.date}T12:00`, context.timeZone)), timeZone: context.timeZone };
+        const from = { now: Time.instant(Time.localDateTimeToInstant(`${found.date}T12:00`, context.timeZone)), timeZone: context.timeZone };
         until = findWhen(lastToken, from)?.date;
     }
     else if (nights && nights > 0) {
-        until = Temporal.addDays(found.date, nights);
+        until = Time.addDays(found.date, nights);
     }
     return { found, ...(until && until > found.date ? { until } : {}) };
 }
@@ -205,8 +205,8 @@ export function findWhen(input: string, context: Clock, options: WhenOptions = {
 
 function readWhen(text: string, context: Clock, options: WhenOptions): FoundWhen | undefined {
     const words = options.words ? fixSlips(options.words) : text;
-    const today = Temporal.dateInTimeZone(context.now, context.timeZone);
-    const weekday = Temporal.isoDateAtNoon(today).getDay();
+    const today = Time.dateInTimeZone(context.now, context.timeZone);
+    const weekday = Time.weekday(today) % 7; // 0 for Sunday to 6 for Saturday
     let rest = text;
     let date: string | undefined;
     let dayFrom: FoundWhen["dayFrom"];
@@ -227,13 +227,13 @@ function readWhen(text: string, context: Clock, options: WhenOptions): FoundWhen
         const count = COUNTS[later[1].toLowerCase()] ?? Number(later[1]);
         const unit = later[2].toLowerCase();
         if (/^(?:min|hour|hr)/.test(unit)) {
-            const instant = new Date(context.now.getTime() + count * (unit.startsWith("min") ? 60_000 : 3_600_000));
-            const clock = Temporal.zonedParts(instant, context.timeZone);
-            on(Temporal.dateInTimeZone(instant, context.timeZone));
+            const instant = Time.instant(context.now.epochMilliseconds + count * (unit.startsWith("min") ? 60_000 : 3_600_000));
+            const clock = Time.zonedParts(instant, context.timeZone);
+            on(Time.dateInTimeZone(instant, context.timeZone));
             hour = clock.hour;
             minute = clock.minute;
         }
-        else on(Temporal.addDays(today, unit.startsWith("week") ? count * 7 : count));
+        else on(Time.addDays(today, unit.startsWith("week") ? count * 7 : count));
     }
 
     if (hour === undefined) {
@@ -257,7 +257,7 @@ function readWhen(text: string, context: Clock, options: WhenOptions): FoundWhen
         const word = dayWord[1].toLowerCase();
         const offset = word === "day after tomorrow" ? 2 : word === "day before yesterday" ? -2
             : word === "yesterday" || word === "last night" ? -1 : word.startsWith("tom") || word.startsWith("tm") ? 1 : 0;
-        on(Temporal.addDays(today, offset));
+        on(Time.addDays(today, offset));
         evening = word === "tonight" || word === "last night";
     }
     if (!date) {
@@ -266,13 +266,13 @@ function readWhen(text: string, context: Clock, options: WhenOptions): FoundWhen
             const name = day[1].toLowerCase().slice(0, 3);
             const target = WEEKDAYS.findIndex((weekdayName) => weekdayName.startsWith(name));
             const ahead = (target - weekday + 7) % 7;
-            if (/\blast\s/i.test(day[0])) on(Temporal.addDays(today, -((weekday - target + 7) % 7 || 7)));
+            if (/\blast\s/i.test(day[0])) on(Time.addDays(today, -((weekday - target + 7) % 7 || 7)));
             else if (/\bnext\s/i.test(day[0])) {
                 // "next friday" said on a Tuesday: this Friday, or the one after.
-                on(Temporal.addDays(today, ahead || 7));
-                if (ahead > 0) otherDate = Temporal.addDays(today, ahead + 7);
+                on(Time.addDays(today, ahead || 7));
+                if (ahead > 0) otherDate = Time.addDays(today, ahead + 7);
             }
-            else on(Temporal.addDays(today, ahead), "weekday");
+            else on(Time.addDays(today, ahead), "weekday");
         }
     }
     if (!date) {
@@ -284,9 +284,9 @@ function readWhen(text: string, context: Clock, options: WhenOptions): FoundWhen
             const offset = word === "next week" ? (1 - weekday + 7) % 7 || 7
                 : word === "next weekend" ? (weekday === 0 ? 6 : weekday === 6 ? 7 : saturday)
                 : saturday;
-            on(Temporal.addDays(today, offset));
+            on(Time.addDays(today, offset));
             // On a weekday, "next weekend" may be the coming one or the one after.
-            if (word === "next weekend" && weekday >= 1 && weekday <= 5) otherDate = Temporal.addDays(today, offset + 7);
+            if (word === "next weekend" && weekday >= 1 && weekday <= 5) otherDate = Time.addDays(today, offset + 7);
         }
     }
     if (!date) {
@@ -298,7 +298,7 @@ function readWhen(text: string, context: Clock, options: WhenOptions): FoundWhen
         if (month > 0 && day >= 1 && day <= 31) {
             const year = Number(today.slice(0, 4));
             let candidate = `${year}-${pad(month)}-${pad(day)}`;
-            if (candidate < Temporal.addDays(today, -30)) candidate = `${year + 1}-${pad(month)}-${pad(day)}`;
+            if (candidate < Time.addDays(today, -30)) candidate = `${year + 1}-${pad(month)}-${pad(day)}`;
             on(candidate);
         }
     }
@@ -335,10 +335,10 @@ function readWhen(text: string, context: Clock, options: WhenOptions): FoundWhen
 
 /** The next time a clock time comes round: today if it is still to come, else tomorrow. */
 export function nextClock(hour: number, minute: number, context: Clock): string {
-    const today = Temporal.dateInTimeZone(context.now, context.timeZone);
-    const clock = Temporal.zonedParts(context.now, context.timeZone);
+    const today = Time.dateInTimeZone(context.now, context.timeZone);
+    const clock = Time.zonedParts(context.now, context.timeZone);
     const passed = hour < clock.hour || (hour === clock.hour && minute <= clock.minute);
-    return passed ? Temporal.addDays(today, 1) : today;
+    return passed ? Time.addDays(today, 1) : today;
 }
 
 /** A day named in the words ("tomorrow", "on friday", "the 12th"), and the words without it. For questions to the + bar. */
@@ -368,8 +368,8 @@ export function daysIn(text: string, context: Clock): { readonly date: string; r
 /** The day money was spent or someone was met: a bare weekday is the last one; a day still to come is not a past day. */
 export function dayGone(day: { readonly date?: string; readonly dayFrom?: "weekday" | "named" }, context: Clock): string | undefined {
     if (!day.date) return undefined;
-    const today = Temporal.dateInTimeZone(context.now, context.timeZone);
+    const today = Time.dateInTimeZone(context.now, context.timeZone);
     if (day.date <= today) return day.date;
-    return day.dayFrom === "weekday" ? Temporal.addDays(day.date, -7) : undefined;
+    return day.dayFrom === "weekday" ? Time.addDays(day.date, -7) : undefined;
 }
 

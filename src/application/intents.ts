@@ -3,10 +3,10 @@ import { intentAnchor, intentData } from "../domain/graph/temporal-payloads";
 import { occurrences, occurrenceKey, quotaSpan } from "../domain/graph/recurrence";
 import { day, addDays, daysBetween } from "../domain/graph/values";
 import { clockTime, resolveClock, clockAt, reminderAt } from "../domain/graph/time";
-import { timeZone, recordedInstant } from "../domain/graph/record-values";
-import { Temporal } from "./foundation";
+import { instantMilliseconds, recordedInstant, timeZone } from "../domain/graph/record-values";
+import { Time } from "./foundation";
 
-export function rhythmProgress(habit: Habit, checkIns: readonly HabitCheckIn[], date: ISODate, now = new Date(), includeMissed = true) {
+export function rhythmProgress(habit: Habit, checkIns: readonly HabitCheckIn[], date: ISODate, now: Temporal.Instant = Time.now(), includeMissed = true) {
     const data = habit.intent, rule = data?.repeat;
     if (!data || !rule) return undefined;
     const anchor = intentAnchor(data, habit.timeZone ? timeZone(habit.timeZone) : undefined), saved = checkIns.filter((row) => row.habitId === habit.id);
@@ -21,14 +21,14 @@ export function rhythmProgress(habit: Habit, checkIns: readonly HabitCheckIn[], 
     const keys = new Set(saved.filter((row) => row.nominal).map((row) => occurrenceKey(row.nominal!)));
     const kept = due.filter((item) => keys.has(item.key)).length;
     const first = rule.scope === "journey" && habit.bounds && habit.bounds.first > anchor.day ? habit.bounds.first : anchor.day;
-    const missed = includeMissed && String(first) <= date ? occurrences(rule, anchor, { first, last: day(date) }, habit.bounds).filter((item) => !keys.has(item.key) && (item.at ? item.at.milliseconds < now.getTime() : String(item.actual.day) < date)).length : 0;
+    const missed = includeMissed && String(first) <= date ? occurrences(rule, anchor, { first, last: day(date) }, habit.bounds).filter((item) => !keys.has(item.key) && (item.at ? item.at.milliseconds < now.epochMilliseconds : String(item.actual.day) < date)).length : 0;
     return { satisfied: due.length > 0 && kept === due.length, due: due.length > 0, kept, missed,
         periodLabel: `${kept} of ${due.length} today${missed ? ` · ${missed} missed` : ""}` };
 }
 
 /** Calendar occurrences retain the intent id and their nominal key when moved. */
-export function expandPlans(plans: readonly ItineraryEvent[], kept: readonly HabitCheckIn[], trip: Trip, now: Date): ItineraryEvent[] {
-    const today = day(Temporal.dateInTimeZone(now, trip.timeZone));
+export function expandPlans(plans: readonly ItineraryEvent[], kept: readonly HabitCheckIn[], trip: Trip, now: Temporal.Instant): ItineraryEvent[] {
+    const today = day(Time.dateInTimeZone(now, trip.timeZone));
     const range = { first: day(trip.startDate ?? today), last: day(trip.endDate ?? addDays(today, 30)) };
     const bounds = trip.startDate && trip.endDate ? { first: day(trip.startDate), last: day(trip.endDate) } : undefined;
     return plans.flatMap((plan) => {
@@ -45,9 +45,9 @@ export function expandPlans(plans: readonly ItineraryEvent[], kept: readonly Hab
         return [...selected.values()].map((item) => {
             const start = item.at ?? resolveClock(clockTime({ day: item.actual.day, time: "00:00", zone: anchor.zone, disambiguation: "compatible" }));
             const completed = kept.some((row) => row.habitId === String(plan.id) && row.nominal && occurrenceKey(row.nominal) === item.key);
-            return { ...plan, startsAt: new Date(start.milliseconds).toISOString() as ISOInstant, nominal: item.nominal, occurrenceDate: item.actual.day as unknown as ISODate, completed,
+            return { ...plan, startsAt: Time.iso(start.milliseconds), nominal: item.nominal, occurrenceDate: item.actual.day as unknown as ISODate, completed,
                 ...(length ? { endDate: addDays(item.actual.day, length) as unknown as ISODate } : {}),
-                ...(duration ? { endDate: Temporal.dateInTimeZone(new Date(start.milliseconds + duration), anchor.zone) } : {}) };
+                ...(duration ? { endDate: Time.dateInTimeZone(start.milliseconds + duration, anchor.zone) } : {}) };
         });
     });
 }
@@ -60,7 +60,7 @@ interface ReminderWindow {
 
 /** When a reminder shows: from its trigger until the event starts (or 15 minutes after, for "at event time"). */
 export function reminderWindow(event: { readonly startsAt: string; readonly reminderMinutesBefore?: number; readonly intent?: import("../domain/graph/temporal-payloads").IntentData }): ReminderWindow {
-    const startMs = new Date(event.startsAt).getTime();
+    const startMs = instantMilliseconds(event.startsAt);
     const minutes = event.reminderMinutesBefore ?? 0;
     const data = event.intent, when = data?.when;
     const zone = when?.type === "clock" ? when.start.zone : when?.type === "by-clock" ? when.at.zone : data?.rhythmStart?.zone;
@@ -68,10 +68,10 @@ export function reminderWindow(event: { readonly startsAt: string; readonly remi
     return { startMs, triggerMs, visibleUntilMs: data?.reminder?.snoozedUntil ? Math.max(startMs, triggerMs + 15 * 60000) : (data?.reminder?.lead.value ?? minutes) === 0 ? startMs + 15 * 60000 : startMs };
 }
 
-export function reminderIsActive(event: { readonly completed: boolean; readonly cancelled?: boolean; readonly startsAt: string; readonly reminderMinutesBefore?: number; readonly intent?: import("../domain/graph/temporal-payloads").IntentData }, now: Date): boolean {
+export function reminderIsActive(event: { readonly completed: boolean; readonly cancelled?: boolean; readonly startsAt: string; readonly reminderMinutesBefore?: number; readonly intent?: import("../domain/graph/temporal-payloads").IntentData }, now: Temporal.Instant): boolean {
     if (event.completed || ("cancelled" in event && event.cancelled) || (!event.intent?.reminder && event.reminderMinutesBefore === undefined)) return false;
     const window = reminderWindow(event);
-    return now.getTime() >= window.triggerMs && now.getTime() <= window.visibleUntilMs;
+    return now.epochMilliseconds >= window.triggerMs && now.epochMilliseconds <= window.visibleUntilMs;
 }
 
 
@@ -84,14 +84,14 @@ export interface IntentReminder {
     readonly timeZone: string;
 }
 /** Reminders use actual clock occurrences; a day-only intent never invents a trigger. */
-export function intentReminders(snapshot: Pick<import("./contracts").TripSnapshot, "itineraryEvents" | "tasks" | "habits" | "habitCheckIns"> & Partial<Pick<import("./contracts").TripSnapshot, "payables">>, trip: Trip, now: Date): IntentReminder[] {
+export function intentReminders(snapshot: Pick<import("./contracts").TripSnapshot, "itineraryEvents" | "tasks" | "habits" | "habitCheckIns"> & Partial<Pick<import("./contracts").TripSnapshot, "payables">>, trip: Trip, now: Temporal.Instant): IntentReminder[] {
     const calendarIds = new Set(snapshot.itineraryEvents.map((row) => String(row.id)));
     const timedHabits: ItineraryEvent[] = snapshot.habits.flatMap((habit) => {
         const data = habit.intent;
         if (calendarIds.has(habit.id) || !data?.reminder || data.repeat?.type !== "schedule") return [];
         const anchor = intentAnchor(data, timeZone(trip.timeZone));
         if (!anchor.time) return [];
-        return [{ ...habit, id: habit.id as unknown as ItineraryEvent["id"], completed: false, startsAt: new Date(resolveClock(clockTime({ ...anchor, disambiguation: "compatible" })).milliseconds).toISOString() as ISOInstant, personIds: [], documentIds: [], expenseIds: [], intent: intentData({ ...data, rhythmStart: undefined, when: { type: "clock", start: clockTime({ ...anchor, disambiguation: "compatible" }) } }) }];
+        return [{ ...habit, id: habit.id as unknown as ItineraryEvent["id"], completed: false, startsAt: Time.iso(resolveClock(clockTime({ ...anchor, disambiguation: "compatible" })).milliseconds), personIds: [], documentIds: [], expenseIds: [], intent: intentData({ ...data, rhythmStart: undefined, when: { type: "clock", start: clockTime({ ...anchor, disambiguation: "compatible" }) } }) }];
     });
     const expanded = expandPlans([...snapshot.itineraryEvents, ...timedHabits], snapshot.habitCheckIns, trip, now);
     const snoozed = new Map<string, ItineraryEvent>();
@@ -107,7 +107,7 @@ export function intentReminders(snapshot: Pick<import("./contracts").TripSnapsho
         if (row.paid || !row.dueAt || !row.reminder) return [];
         const deadline = resolveClock(row.dueAt).milliseconds, trigger = reminderAt(row.dueAt, row.reminder).milliseconds;
         const until = row.reminder.snoozedUntil || row.reminder.lead.value === 0 ? Math.max(deadline, trigger + 15 * 60000) : deadline;
-        return now.getTime() >= trigger && now.getTime() < until ? [{ kind: "payment", id: row.id, title: row.title, at: new Date(deadline).toISOString() as ISOInstant, timeZone: row.dueAt.zone }] : [];
+        return now.epochMilliseconds >= trigger && now.epochMilliseconds < until ? [{ kind: "payment", id: row.id, title: row.title, at: Time.iso(deadline), timeZone: row.dueAt.zone }] : [];
     });
     return [...calendar, ...tasks, ...payments].sort((a, b) => a.at.localeCompare(b.at));
 }

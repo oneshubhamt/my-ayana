@@ -15,6 +15,10 @@ Built as part of the data work (DATA.md §10), listed so they are not looked for
 - **Sync between devices, by checkpoint handoff.** As Study Director does it: saves kept like a repository (backups as saves, for example in your Google Drive); one device active at a time for one profile; you finish on one and the next takes in its latest save. Not continuous sync with several devices writing at once. Study Director's conflict rules to be learned from its code. The data is shaped for it from the data programme's phase 3 (stamps, remembered deletions, name-based ids, merges remembered with where they went, each device's stamp of what it last took in), and combining two devices' saves is a join with a fixed repair, a real conflict kept as *two versions* for a quiet choice (DATA.md §7). How many checkpoints, and the rules in full, are decided when it is built.
 - **Backups, as Study Director keeps them.** Its backup subsystem (chunked, compressed, optionally encrypted, carrying files) copied and adapted once the new data layer stands. Until then a plain backup of the stores keeps working (DATA.md §10, phase 3).
 
+## The platform
+
+- **Retire `temporal.js` once Safari has Temporal.** Safari is testing it (Technology Preview); iOS does not have it yet. Where a browser has Temporal, Ayana already never loads `temporal.js`. Once the Safari versions people use have it, removing the fallback is deleting `temporal.js`, `presentation/temporal-loader.ts`, the `temporal-polyfill` dev dependency and the second test run (`npm run test:without-temporal`, `qa/browser/temporal.mjs`). DATA-LOG.md, 7 December 2026.
+
 ## Reminders
 
 The data holds a reminder on any intent, on a planned sum before its day and on a document before it expires, with snoozing; a reminder with no plan ("remind me at 6 to call home") is an intent with a time (DATA.md §2.3, §2.5, §2.7). Left:

@@ -7,6 +7,7 @@ import type { ReadingEvidence } from "../../domain/graph/observations";
 import type { SafetyNetService } from "./safety-net";
 import { isKind } from "../reading/corrections";
 import type { CaptureKind } from "../reading/intent";
+import { Time } from "../foundation";
 export { MAX_OBSERVATIONS as MOST_CORRECTIONS } from "../../data/observations";
 
 export interface PreparedObservation { readonly evidence: ReadingEvidence; readonly lease: ObservationLease }
@@ -26,12 +27,12 @@ export class CorrectionService {
     async feedback(id: string, action: "undo" | "merge", picked: readonly string[] = []) {
         const previous = (await this.observations()).find((row) => row.id === id);
         if (!previous) return undefined;
-        return this.observe({ ...previous.evidence, observation: previous.id, action, picked: picked.map(recordId), sampling: "explicit-feedback-v1", observedAt: { milliseconds: Date.now(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone as ReadingEvidence["observedAt"]["zone"] } });
+        return this.observe({ ...previous.evidence, observation: previous.id, action, picked: picked.map(recordId), sampling: "explicit-feedback-v1", observedAt: { milliseconds: Time.now().epochMilliseconds, zone: Time.systemTimeZone() as string as ReadingEvidence["observedAt"]["zone"] } });
     }
     /** Direct explicit feedback. UI capture supplies the fuller evidence through observe(). */
     async record(input: { readonly text: string; readonly kind: CaptureKind; readonly guessed: CaptureKind }): Promise<Correction | undefined> {
         if (!input.text.trim() || input.kind === input.guessed || !isKind(input.kind) || !isKind(input.guessed)) return undefined;
-        const event = await this.observe({ utterance: input.text, engine: "explicit-feedback", engineVersion: "1", modelVersion: "explicit-editor-v1", semanticsVersion: "capture-v1/graph-v1", observedAt: { milliseconds: Date.now(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone as ReadingEvidence["observedAt"]["zone"] }, context: {}, selected: { kind: input.kind }, previous: { kind: input.guessed }, candidates: [], spans: [], offered: [], picked: [], uncertainty: { scope: "unavailable" }, sampling: "explicit-feedback-v1", action: "changed-kind" });
+        const event = await this.observe({ utterance: input.text, engine: "explicit-feedback", engineVersion: "1", modelVersion: "explicit-editor-v1", semanticsVersion: "capture-v1/graph-v1", observedAt: { milliseconds: Time.now().epochMilliseconds, zone: Time.systemTimeZone() as string as ReadingEvidence["observedAt"]["zone"] }, context: {}, selected: { kind: input.kind }, previous: { kind: input.guessed }, candidates: [], spans: [], offered: [], picked: [], uncertainty: { scope: "unavailable" }, sampling: "explicit-feedback-v1", action: "changed-kind" });
         return event ? this.repository.get(event) : undefined;
     }
     async remove(id: CorrectionId): Promise<Correction | undefined> {

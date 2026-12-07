@@ -1,6 +1,6 @@
 import { parseAct } from "../reading/act";
 import { journeyIn, jumpIn, normalize, spentAsk, type Ask, type AskContext } from "../reading/ask";
-import { Temporal } from "../foundation";
+import { Time } from "../foundation";
 import { guessItemCategory } from "../things/knowledge";
 import { anyAmount, CURRENCY_WORD } from "../language/money";
 import { meaningful, sentence, tidy } from "../language/text";
@@ -176,7 +176,7 @@ function readCapture(input: string, context: CaptureContext): CaptureIntent | un
             // after a day gone ("taxi 8 yesterday"), money.
             const time = withWhen("event", text, context, { trailingHour: true });
             const money = spentOn(beforeDay.amount, beforeDay.rest, day, context);
-            return day.date >= Temporal.dateInTimeZone(context.now, context.timeZone) ? orElse(time, money) : orElse(money, time);
+            return day.date >= Time.dateInTimeZone(context.now, context.timeZone) ? orElse(time, money) : orElse(money, time);
         }
         return spentOn(beforeDay.amount, beforeDay.rest, day, context);
     }

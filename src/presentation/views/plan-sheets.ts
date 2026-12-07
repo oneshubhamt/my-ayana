@@ -1,6 +1,6 @@
 import { openMoneyEntrySheet } from "./money-entry-sheet";
 import { openIntentSheet, openIntentDeleteSheet } from "./intent-sheet";
-import { Temporal } from "../../application";
+import { Time } from "../../application";
 import type { ExpenseId, ItineraryEventId, PayableId, PersonId, ReminderMinutesBefore, Trip, WorkItemId } from "../../domain";
 import type { ScreenContext } from "../contracts";
 import { errorMessage, formChecked, formValue, haptic, html } from "../dom";
@@ -28,7 +28,7 @@ function splitLocal(local: string): { date: string; time: string } {
 export async function openTaskSheet(context: ScreenContext, trip: Trip, id: WorkItemId, done: Done): Promise<void> {
     const task = await context.deps.tasks.get(id);
     if (!task) return;
-    const due = task.dueAt ? splitLocal(Temporal.instantToTripLocal(task.dueAt, trip.timeZone)) : { date: "", time: "" };
+    const due = task.dueAt ? splitLocal(Time.instantToTripLocal(task.dueAt, trip.timeZone)) : { date: "", time: "" };
     const allDay = task.dueOnDay ?? (!task.intent && due.time === "00:00");
     const body = (message = "") => html`<form class="form">
         <label class="field field--hero"><span class="field__label">To do</span><input name="title" maxlength="180" required value="${task.title}"></label>
@@ -121,7 +121,7 @@ export async function openEventSheet(context: ScreenContext, trip: Trip, id: Iti
     ]);
     if (!event) return;
     const zone = event.timeZone ?? trip.timeZone;
-    const when = splitLocal(Temporal.instantToTripLocal(event.startsAt, zone));
+    const when = splitLocal(Time.instantToTripLocal(event.startsAt, zone));
     let reminder: ReminderMinutesBefore | "" = event.reminderMinutesBefore ?? "";
     const chosenPeople = new Set<PersonId>(event.personIds);
     const chosenExpenses = new Set<ExpenseId>(event.expenseIds);

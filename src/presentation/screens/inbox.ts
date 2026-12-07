@@ -1,6 +1,6 @@
 import { openFile } from "../views/files-sheet";
 import { capturedMoney } from "../../application/money";
-import { Temporal, guessDocumentKind, readIntent, type InboxCatalog, type InboxDestination, type InboxOrganizeInput } from "../../application";
+import { Time, guessDocumentKind, readIntent, type InboxCatalog, type InboxDestination, type InboxOrganizeInput } from "../../application";
 import type { HabitCadence, InboxItemId, TripId } from "../../domain";
 import type { Screen, ScreenContext } from "../contracts";
 import { closestAction, errorMessage, formValue, haptic, html, morph, type SafeHtml } from "../dom";
@@ -70,7 +70,7 @@ export class InboxScreen implements Screen {
         const item = this.catalog?.items.find((row) => row.id === id);
         let tripId: string | undefined = item?.owner ?? trips[0]?.id;
         let reviewed: string | undefined;
-        const guess = readIntent(content, { now: new Date(), timeZone: trips[0]?.timeZone ?? Temporal.systemTimeZone() });
+        const guess = readIntent(content, { now: Time.now(), timeZone: trips[0]?.timeZone ?? Time.systemTimeZone() });
         let money: ReturnType<typeof capturedMoney> = {};
         try { money = capturedMoney(content, guess?.amount); } catch { /* Ambiguous sums need explicit editor values; other destinations remain available. */ }
         const fromKind: Record<string, InboxDestination> = { thing: "packing", task: "task", event: "itinerary", expense: "expense", note: "note" };

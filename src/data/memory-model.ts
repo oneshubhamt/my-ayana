@@ -5,10 +5,11 @@ import { isLive, type GraphSnapshot } from "../domain/graph/persistence";
 import { writingSessions } from "../domain/graph/temporal-payloads";
 import type { LibraryBuilder } from "./intent-model";
 import type { LibraryWrite } from "./library-model";
+import { instantText, instantMilliseconds, nowMilliseconds } from "../domain/graph/record-values";
 
 export const MEMORY_COLLECTIONS = ["journalEntries", "placeVisits", "inboxItems"] as const;
 const as = <T extends string>(value: string): T => value as T;
-const iso = (milliseconds: number) => new Date(milliseconds).toISOString() as ISOInstant;
+const iso = (milliseconds: number) => instantText(milliseconds) as ISOInstant;
 const optional = <K extends string, T>(key: K, value: T | undefined) => value === undefined ? {} : { [key]: value } as { [P in K]: T };
 
 /** Meetings and visits select the same moment; the inbox selects a flag on any record. */
@@ -42,7 +43,7 @@ export function writeMemoryCollection(operation: LibraryWrite, b: LibraryBuilder
     if (operation.storeName === "inboxItems") {
         const value = operation.record as InboxItem;
         if (old && old.kind !== "note") throw new ContractError("Open this record's editor to change its words.");
-        const at = { milliseconds: old ? Date.now() : Date.parse(value.createdAt), zone: Intl.DateTimeFormat().resolvedOptions().timeZone };
+        const at = { milliseconds: old ? nowMilliseconds() : instantMilliseconds(value.createdAt), zone: Temporal.Now.timeZoneId() };
         b.save(id, "note", { ...(old?.kind === "note" ? old.data : { type: "note", pinned: false }), text: value.content,
             sessions: writingSessions([...(old?.kind === "note" ? old.data.sessions : []), ...(old?.kind !== "note" || old.data.text !== value.content.trim() ? [{ first: at, last: at }] : [])]) }, value.revision, old?.owner);
         b.markInbox(id, true); return true;
@@ -51,14 +52,14 @@ export function writeMemoryCollection(operation: LibraryWrite, b: LibraryBuilder
     if (journey?.kind !== "journey") throw new ContractError("The journey no longer exists.");
     if (operation.storeName === "journalEntries") {
         const note = value as JournalEntry;
-        const at = { milliseconds: old ? Date.now() : Date.parse(note.occurredAt), zone: Intl.DateTimeFormat().resolvedOptions().timeZone };
+        const at = { milliseconds: old ? nowMilliseconds() : instantMilliseconds(note.occurredAt), zone: Temporal.Now.timeZoneId() };
         const previous = old?.kind === "note" ? old.data : undefined;
         const sessions = writingSessions([...(previous?.sessions ?? []), ...(!previous || previous.text !== note.content ? [{ first: at, last: at }] : [])]);
         b.save(id, "note", { type: note.type, text: note.content, pinned: !!note.pinnedToToday, ...optional("importantUntil", note.importantUntil), sessions }, note.revision, owner);
     } else {
         const visit = value as PlaceVisit;
         b.save(id, "moment", { ...(old?.kind === "moment" ? old.data : {}), name: visit.context, notes: visit.notes,
-            occurred: visit.occurredAt ? { type: "instant", at: { milliseconds: Date.parse(visit.occurredAt), zone: journey.data.zone } } : old?.kind === "moment" && old.data.occurred?.type === "day" ? old.data.occurred : undefined }, visit.revision, owner);
+            occurred: visit.occurredAt ? { type: "instant", at: { milliseconds: instantMilliseconds(visit.occurredAt), zone: journey.data.zone } } : old?.kind === "moment" && old.data.occurred?.type === "day" ? old.data.occurred : undefined }, visit.revision, owner);
         b.relationship(id, "at", [visit.placeId]);
     }
     return true;

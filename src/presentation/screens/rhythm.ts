@@ -1,7 +1,7 @@
 import { openIntentSheet, openIntentDeleteSheet } from "../views/intent-sheet";
 import { marksFor } from "../shortcut";
 import { anticipate, inTurn } from "../anticipate";
-import { Temporal, parseHabit, type GoalsHabitsCatalog, type JourneyGlance, type HabitStatus } from "../../application";
+import { Time, parseHabit, type GoalsHabitsCatalog, type JourneyGlance, type HabitStatus } from "../../application";
 import type { Habit, HabitCadence, HabitId, ISODate, Trip, TripId, WorkItemId } from "../../domain";
 import type { Screen, ScreenContext } from "../contracts";
 import { closestAction, errorMessage, formValue, haptic, html, morph } from "../dom";
@@ -59,7 +59,7 @@ export class RhythmScreen implements Screen {
     private paint(): void {
         if (!this.root || !this.trip || !this.catalog) return;
         const trip = this.trip;
-        const active = Temporal.classifyTrip(trip, this.today) === "active";
+        const active = Time.classifyTrip(trip, this.today) === "active";
         const days = this.glance?.days ?? [];
         const head = (glyph: "sparkle" | "check", title: string, sub: string) => html`<header class="chapter__head">
             <span class="chapter__medal" aria-hidden="true">${icon(glyph, "icon icon--sm")}</span>

@@ -19,44 +19,20 @@ export function clockTime(value: unknown): ClockTime {
         disambiguation: member(fields["disambiguation"], ["compatible"], "DST disambiguation") });
 }
 
-// The project targets ES2020; these are the narrow native Temporal surfaces we use.
-// Keep the platform boundary here, without global declarations or a heuristic fallback.
-interface NativeDate {
-    readonly year: number; readonly month: number; readonly day: number;
-    add(duration: { months: number }, options: { overflow: "constrain" | "reject" }): NativeDate;
-    toString(): string;
-}
-interface NativeZoned {
-    readonly epochMilliseconds: number;
-    readonly year: number; readonly month: number; readonly day: number;
-    readonly hour: number; readonly minute: number; readonly second: number; readonly millisecond: number;
-}
-interface NativeTemporal {
-    readonly PlainDate: { from(value: string): NativeDate };
-    readonly ZonedDateTime: { from(value: Record<string, string | number>, options: { overflow: "reject"; disambiguation: "compatible" }): NativeZoned };
-    readonly Instant: { fromEpochMilliseconds(value: number): { toZonedDateTimeISO(zone: string): NativeZoned } };
-}
-
-function temporal(): NativeTemporal {
-    const api = (globalThis as typeof globalThis & { Temporal?: NativeTemporal }).Temporal;
-    if (!api?.ZonedDateTime || !api.PlainDate || !api.Instant) throw new ContractError("Native Temporal is required for zoned time.");
-    return api;
-}
-
 /** Compatible: the earlier occurrence in a fold; shift forward by the gap's size. */
 export function resolveClock(value: ClockTime): RecordedInstant {
     const checked = clockTime(value);
     const [year, month, date] = checked.day.split("-").map(Number);
     const [hour, minute, seconds] = checked.time.split(":");
     const [second, millisecond] = seconds!.split(".").map(Number);
-    const zoned = temporal().ZonedDateTime.from({ year: year!, month: month!, day: date!, hour: Number(hour), minute: Number(minute),
+    const zoned = Temporal.ZonedDateTime.from({ year: year!, month: month!, day: date!, hour: Number(hour), minute: Number(minute),
         second: second!, millisecond: millisecond!, timeZone: checked.zone, calendar: "iso8601" }, { overflow: "reject", disambiguation: checked.disambiguation });
     return recordedInstant({ milliseconds: zoned.epochMilliseconds, zone: checked.zone });
 }
 
 /** Projection into an explicit zone, not an inverse across a fold: retain the observed instant. */
 export function clockAt(value: RecordedInstant): ClockTime {
-    const checked = recordedInstant(value), zoned = temporal().Instant.fromEpochMilliseconds(checked.milliseconds).toZonedDateTimeISO(checked.zone);
+    const checked = recordedInstant(value), zoned = Temporal.Instant.fromEpochMilliseconds(checked.milliseconds).toZonedDateTimeISO(checked.zone);
     const pad = (n: number, width = 2) => String(n).padStart(width, "0");
     return clockTime({ day: `${pad(zoned.year, 4)}-${pad(zoned.month)}-${pad(zoned.day)}`,
         time: `${pad(zoned.hour)}:${pad(zoned.minute)}:${pad(zoned.second)}.${pad(zoned.millisecond, 3)}`, zone: checked.zone, disambiguation: "compatible" });
@@ -68,8 +44,7 @@ export function addMonths(value: Day, months: number, overflow: "constrain" | "r
     integer(months, "calendar months", -120_000);
     if (months > 120_000) throw new ContractError("Calendar month count is out of range.");
     member(overflow, ["constrain", "reject"], "month overflow");
-    const api = temporal();
-    try { return day(api.PlainDate.from(value).add({ months }, { overflow }).toString()); }
+    try { return day(Temporal.PlainDate.from(value).add({ months }, { overflow }).toString()); }
     catch { throw new ContractError("Calendar month result is out of range."); }
 }
 

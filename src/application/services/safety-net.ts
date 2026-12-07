@@ -1,11 +1,12 @@
 import { withRecoveryLock } from "../../data/recovery-lock";
 import { unpackTrail } from "../../domain/graph/trail";
 import type { AppSettingsRepository, BackupEnvelope } from "../../data";
-import type { Checkpoint, CheckpointRepository, ISOInstant } from "../../domain";
-import { Records } from "../foundation";
+import type { Checkpoint, CheckpointRepository } from "../../domain";
+import { Records, Time } from "../foundation";
 import type { BackupService } from "./backup";
 import type { BackupRestoreResult } from "./models";
 import { isLive, isObservation } from "../../domain/graph/persistence";
+import { instantMilliseconds } from "../../domain/graph/record-values";
 
 export interface CheckpointPayload {
     readonly unavailableFiles?: readonly string[];
@@ -68,8 +69,8 @@ export class SafetyNetService {
     private capturedAt: number | undefined;
 
     private exclusive<T>(work: () => Promise<T>): Promise<T> { return withRecoveryLock(work); }
-    capture(now: Date = new Date()): Promise<CaptureResult> { return this.exclusive(() => this.captureChecked(now)); }
-    private async captureChecked(now: Date): Promise<CaptureResult> {
+    capture(now: Temporal.Instant = Time.now()): Promise<CaptureResult> { return this.exclusive(() => this.captureChecked(now)); }
+    private async captureChecked(now: Temporal.Instant): Promise<CaptureResult> {
         const mark = this.changes?.();
         if (mark !== undefined && mark === this.capturedAt)
             return "unchanged";
@@ -78,8 +79,8 @@ export class SafetyNetService {
         return result;
     }
 
-    captureBeforeRestore(now: Date = new Date()): Promise<CaptureResult> { return this.exclusive(() => this.captureNow(now, true)); }
-    private async captureNow(now: Date, preserveDamagedState = false): Promise<CaptureResult> {
+    captureBeforeRestore(now: Temporal.Instant = Time.now()): Promise<CaptureResult> { return this.exclusive(() => this.captureNow(now, true)); }
+    private async captureNow(now: Temporal.Instant, preserveDamagedState = false): Promise<CaptureResult> {
         const exported = await this.backups.exportBackup();
         const unavailableFiles = preserveDamagedState ? await this.backups.unavailableFiles(exported) : [];
         if (!preserveDamagedState) await this.backups.verifySnapshot(exported);
@@ -94,10 +95,10 @@ export class SafetyNetService {
             return "unchanged";
         await this.checkpoints.save({
             id: Records.createId("checkpoint"),
-            createdAt: now.toISOString(),
+            createdAt: Time.iso(now),
             payload: { fingerprint: print, recordCount, tripCount: envelope.graph.records.filter((record) => isLive(record) && record.kind === "journey").length, envelope, ...(unavailableFiles.length ? { unavailableFiles } : {}) },
         });
-        if (!preserveDamagedState && latest && now.getTime() - Date.parse(latest.createdAt) < CHECKPOINT_MERGE_MS)
+        if (!preserveDamagedState && latest && now.epochMilliseconds - instantMilliseconds(latest.createdAt) < CHECKPOINT_MERGE_MS)
             await this.checkpoints.delete(latest.id);
         await this.prune();
         return "saved";
@@ -108,10 +109,10 @@ export class SafetyNetService {
     }
 
     /** Restores a snapshot. The current state is captured first, so a restore can itself be undone. */
-    restore(id: string, now: Date = new Date()): Promise<BackupRestoreResult> {
+    restore(id: string, now: Temporal.Instant = Time.now()): Promise<BackupRestoreResult> {
         return this.exclusive(() => this.restoreNow(id, now));
     }
-    private async restoreNow(id: string, now: Date): Promise<BackupRestoreResult> {
+    private async restoreNow(id: string, now: Temporal.Instant): Promise<BackupRestoreResult> {
         const checkpoint = await Records.require(this.checkpoints.get(id), "That snapshot is no longer available.");
         await this.backups.verifySnapshot(checkpoint.payload.envelope);
         await this.captureNow(now, true);
@@ -125,7 +126,7 @@ export class SafetyNetService {
                 const envelope = checkpoint.payload.envelope;
                 const records = envelope.graph.records.map((record) => {
                     if (!isLive(record) || record.kind !== "trail" || (owner && record.owner !== owner)) return record;
-                    return { ...record, data: { ...record.data, points: "", forgottenThrough: Math.max(Date.now(), record.data.forgottenThrough ?? 0, ...unpackTrail(record.data.day, record.data.points).map((point) => point.milliseconds)) } };
+                    return { ...record, data: { ...record.data, points: "", forgottenThrough: Math.max(Time.now().epochMilliseconds, record.data.forgottenThrough ?? 0, ...unpackTrail(record.data.day, record.data.points).map((point) => point.milliseconds)) } };
                 });
                 const next = { ...envelope, graph: { ...envelope.graph, records } };
                 await this.checkpoints.save({ ...checkpoint, payload: { ...checkpoint.payload, envelope: next, fingerprint: fingerprint(JSON.stringify([next.data, next.graph])) } });
@@ -147,18 +148,18 @@ export class SafetyNetService {
         });
     }
 
-    async markExported(now: Date = new Date()): Promise<void> {
-        await this.settings.setLastExportedAt(now.toISOString() as ISOInstant);
+    async markExported(now: Temporal.Instant = Time.now()): Promise<void> {
+        await this.settings.setLastExportedAt(Time.iso(now));
     }
 
-    async status(now: Date = new Date()): Promise<SafetyStatus> {
+    async status(now: Temporal.Instant = Time.now()): Promise<SafetyStatus> {
         const [latest, lastExportedAt, summary] = await Promise.all([
             this.checkpoints.latest(),
             this.settings.getLastExportedAt(),
             this.backups.summary(),
         ]);
         const recordCount = summary.recordCount;
-        const daysSinceExport = lastExportedAt === undefined ? undefined : Math.floor((now.getTime() - Date.parse(lastExportedAt)) / DAY_MS);
+        const daysSinceExport = lastExportedAt === undefined ? undefined : Math.floor((now.epochMilliseconds - instantMilliseconds(lastExportedAt)) / DAY_MS);
         const changedSinceExport = lastExportedAt === undefined || (latest !== undefined && latest.createdAt > lastExportedAt);
         return {
             recordCount,

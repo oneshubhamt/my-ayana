@@ -1,4 +1,4 @@
-import { THING_STATE_WORDS, Temporal, type ActCandidate, type ActChange, type ActRecord } from "../../application";
+import { THING_STATE_WORDS, Time, type ActCandidate, type ActChange, type ActRecord } from "../../application";
 import { html, type SafeHtml } from "../dom";
 import { dayName, localClock, money } from "../format";
 import type { IconName } from "../icons";
@@ -70,4 +70,4 @@ export function pickList(candidates: readonly ActCandidate[], most: number): Saf
     </div>`;
 }
 
-export const todayIn = (timeZone: string | undefined) => Temporal.dateInTimeZone(new Date(), timeZone ?? Temporal.systemTimeZone());
+export const todayIn = (timeZone: string | undefined) => Time.dateInTimeZone(Time.now(), timeZone ?? Time.systemTimeZone());

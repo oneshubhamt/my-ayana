@@ -132,7 +132,7 @@ describe("filing things", () => {
   test("a run of things through the + bar: each its own thing, each in its group", async () => {
     const { app, trip, groupOf } = await journey();
     const line = "toothbrush passport 3 kurtas chappals phone charger almonds";
-    const reading = latticeEngine.read(line, { now: new Date(), timeZone: "Asia/Kolkata", inJourney: true, journeys: [] });
+    const reading = latticeEngine.read(line, { now: Temporal.Now.instant(), timeZone: "Asia/Kolkata", inJourney: true, journeys: [] });
     await app.capture.save(reading.intent, trip.id, line);
     assert.deepEqual(await Promise.all(["toothbrush", "passport", "kurtas", "chappals", "phone charger", "almonds"].map(groupOf)), ["Toiletries", "Documents & money", "Clothing", "Footwear", "Electronics", "Food & snacks"]);
   });

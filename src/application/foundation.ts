@@ -70,26 +70,50 @@ export interface ZonedDateParts {
     readonly second: number;
 }
 
-export interface TemporalApi {
-    localIsoDate(date?: Date): ISODate;
+/** An instant as the app passes one around: a Temporal.Instant, the ISO text it is stored as, or epoch milliseconds. */
+export type InstantInput = Temporal.Instant | string | number;
+
+/**
+ * Every date and time in Ayana goes through Temporal, by way of these few helpers: the clock, the
+ * ISO text instants and days are stored as, days in a zone, and formatting for people to read.
+ */
+export interface TimeApi {
+    /** This moment: the one place Ayana reads the clock. */
+    now(): Temporal.Instant;
+    /** An instant from stored ISO text (with its offset) or epoch milliseconds. */
+    instant(value: InstantInput): Temporal.Instant;
+    /** Epoch milliseconds, as the graph and the sky keep them. */
+    epoch(value: InstantInput): number;
+    /** The ISO text an instant is stored as: UTC with milliseconds ("2026-12-07T09:30:00.000Z"). */
+    iso(value: InstantInput): ISOInstant;
+    localIsoDate(at?: InstantInput): ISODate;
     classifyTrip(trip: Pick<Trip, "startDate" | "endDate">, today?: string): "active" | "upcoming" | "past" | "unscheduled";
     dayDistance(start: string, end: string): number;
-    isoDateAtNoon(value: string): Date;
+    /** Noon on a calendar day, in a zone (the device's when none is named). */
+    noon(value: string, timeZone?: string): Temporal.Instant;
     addDays(value: string, days: number): ISODate;
     startOfIsoWeek(value: string): ISODate;
+    /** The day of the week: 1 for Monday to 7 for Sunday. */
+    weekday(value: string): number;
+    /** Whether a year, month and day name a day on the calendar (no 31 June). */
+    exists(year: number, month: number, day: number): boolean;
     formatter(locale: string | undefined, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat;
     systemTimeZone(): IanaTimeZone;
     isValidTimeZone(value: unknown): value is IanaTimeZone;
     normalizeTimeZone(value?: string | null, fallback?: string): IanaTimeZone;
-    zonedParts(date: Date, timeZone: string): ZonedDateParts;
-    dateInTimeZone(date?: Date, timeZone?: string): ISODate;
-    instantToTripLocal(instant: string | Date | null | undefined, timeZone?: string): string;
+    zonedParts(at: InstantInput, timeZone: string): ZonedDateParts;
+    dateInTimeZone(at?: InstantInput, timeZone?: string): ISODate;
+    instantToTripLocal(instant: InstantInput | null | undefined, timeZone?: string): string;
+    /** A wall-clock time in a zone, resolved as the graph resolves one: a time in a fold is the earlier, a time in a gap moves forward by the gap. */
     localDateTimeToInstant(value: string, timeZone?: string): ISOInstant;
     resolveEventTimeZone(
         event: { readonly timeZone?: string } | null | undefined,
         trip: { readonly timeZone?: string } | null | undefined,
     ): IanaTimeZone;
-    formatTripDateTime(instant: string | Date, timeZone: string, options: Intl.DateTimeFormatOptions): string;
+    /** An instant for people to read, in a zone. */
+    format(at: InstantInput, timeZone: string, options: Intl.DateTimeFormatOptions, locale?: string): string;
+    /** A calendar day for people to read, as that day wherever they are. */
+    formatDay(value: string, options: Intl.DateTimeFormatOptions, locale?: string): string;
 }
 
 export interface ItemCategoriesApi {
@@ -154,7 +178,7 @@ export const Records = {} as RecordsApi;
         return next as T;
     }
     Records.patch = patch;
-    Records.now = () => new Date().toISOString() as ISOInstant;
+    Records.now = () => Time.iso(Time.now());
 }
 export const Text = {} as TextApi;
 {
@@ -235,12 +259,8 @@ export const Dates = {} as DatesApi;
     function isIsoDate(value: unknown): value is ISODate {
         if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value))
             return false;
-        const [yearText, monthText, dayText] = value.split("-");
-        const year = Number(yearText);
-        const month = Number(monthText);
-        const day = Number(dayText);
-        const date = new Date(year, month - 1, day);
-        return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
+        try { Temporal.PlainDate.from(value); return true; }
+        catch { return false; }
     }
     Dates.isIsoDate = isIsoDate;
     function localDateTimeToIso(value: string, timeZone: string, emptyMessage: string, invalidMessage: string, makeError: ErrorFactory): ISOInstant {
@@ -248,7 +268,7 @@ export const Dates = {} as DatesApi;
         if (!normalized)
             throw makeError(emptyMessage);
         try {
-            return Temporal.localDateTimeToInstant(normalized, timeZone);
+            return Time.localDateTimeToInstant(normalized, timeZone);
         }
         catch {
             throw makeError(invalidMessage);
@@ -260,7 +280,7 @@ export const Dates = {} as DatesApi;
         if (!normalized)
             return undefined;
         try {
-            return Temporal.localDateTimeToInstant(normalized, timeZone);
+            return Time.localDateTimeToInstant(normalized, timeZone);
         }
         catch {
             throw makeError(invalidMessage);
@@ -296,16 +316,21 @@ export function memo<K, V>(limit: number): (key: K, make: () => V) => V {
     };
 }
 
-export const Temporal = {} as TemporalApi;
+export const Time = {} as TimeApi;
 {
-    function localIsoDate(date: Date = new Date()): ISODate {
-        const year = date.getFullYear();
-        const month = String(date.getMonth() + 1).padStart(2, "0");
-        const day = String(date.getDate()).padStart(2, "0");
-        return `${year}-${month}-${day}` as ISODate;
+    const pad = (value: number, width = 2) => String(value).padStart(width, "0");
+    function now(): Temporal.Instant {
+        return Temporal.Now.instant();
     }
-    Temporal.localIsoDate = localIsoDate;
-    function classifyTrip(trip: Pick<Trip, "startDate" | "endDate">, today: string = localIsoDate()): "active" | "upcoming" | "past" | "unscheduled" {
+    Time.now = now;
+    function instant(value: InstantInput): Temporal.Instant {
+        if (typeof value === "number") return Temporal.Instant.fromEpochMilliseconds(Math.trunc(value));
+        return typeof value === "string" ? Temporal.Instant.from(value) : value;
+    }
+    Time.instant = instant;
+    Time.epoch = (value) => instant(value).epochMilliseconds;
+    Time.iso = (value) => instant(value).toString({ fractionalSecondDigits: 3 }) as ISOInstant;
+    function classifyTrip(trip: Pick<Trip, "startDate" | "endDate">, today: string = Time.localIsoDate()): "active" | "upcoming" | "past" | "unscheduled" {
         if (!trip.startDate || !trip.endDate) return "unscheduled";
         if (trip.endDate < today)
             return "past";
@@ -313,128 +338,95 @@ export const Temporal = {} as TemporalApi;
             return "upcoming";
         return "active";
     }
-    Temporal.classifyTrip = classifyTrip;
-    function dayDistance(start: string, end: string): number {
-        const [sy, sm, sd] = start.split("-").map(Number);
-        const [ey, em, ed] = end.split("-").map(Number);
-        return Math.round((Date.UTC(ey ?? 0, (em ?? 1) - 1, ed ?? 1) - Date.UTC(sy ?? 0, (sm ?? 1) - 1, sd ?? 1)) / 86400000);
-    }
-    Temporal.dayDistance = dayDistance;
-    function isoDateAtNoon(value: string): Date {
-        const [year, month, day] = value.split("-").map(Number);
-        return new Date(year ?? 0, (month ?? 1) - 1, day ?? 1, 12);
-    }
-    Temporal.isoDateAtNoon = isoDateAtNoon;
-    function addDays(value: string, days: number): ISODate {
-        const date = isoDateAtNoon(value);
-        date.setDate(date.getDate() + days);
-        return localIsoDate(date);
-    }
-    Temporal.addDays = addDays;
-    function startOfIsoWeek(value: string): ISODate {
-        const date = isoDateAtNoon(value);
-        const day = date.getDay() || 7;
-        date.setDate(date.getDate() - day + 1);
-        return localIsoDate(date);
-    }
-    Temporal.startOfIsoWeek = startOfIsoWeek;
+    Time.classifyTrip = classifyTrip;
+    // Days are read many times over while a screen is drawn; the same few are parsed once.
+    const days = memo<string, Temporal.PlainDate>(512);
+    const plain = (value: string) => days(value, () => Temporal.PlainDate.from(value));
+    Time.dayDistance = (start, end) => plain(start).until(plain(end), { largestUnit: "days" }).days;
+    Time.noon = (value, timeZone = systemTimeZone()) =>
+        plain(value).toZonedDateTime({ timeZone: normalizeTimeZone(timeZone), plainTime: "12:00" }).toInstant();
+    Time.addDays = (value, count) => plain(value).add({ days: count }).toString() as ISODate;
+    Time.startOfIsoWeek = (value) => { const date = plain(value); return date.subtract({ days: date.dayOfWeek - 1 }).toString() as ISODate; };
+    Time.weekday = (value) => plain(value).dayOfWeek;
+    Time.exists = (year, month, day) => {
+        try { Temporal.PlainDate.from({ year, month, day }, { overflow: "reject" }); return true; }
+        catch { return false; }
+    };
     // Building an Intl formatter is costly; the same few are reused many times per screen.
     const formatters = memo<string, Intl.DateTimeFormat>(200);
     function formatter(locale: string | undefined, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
         return formatters(`${locale ?? ""}|${JSON.stringify(options)}`, () => new Intl.DateTimeFormat(locale, options));
     }
-    Temporal.formatter = formatter;
+    Time.formatter = formatter;
     let systemZone: { readonly zone: IanaTimeZone; readonly at: number } | undefined;
     function systemTimeZone(): IanaTimeZone {
         // Asked for often; the device's zone rarely changes, so it is read at most once a minute.
-        const now = Date.now();
-        if (systemZone && now - systemZone.at < 60000) return systemZone.zone;
+        const elapsed = performance.now();
+        if (systemZone && elapsed - systemZone.at < 60000) return systemZone.zone;
         let zone: IanaTimeZone;
-        try { zone = (Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC") as IanaTimeZone; }
+        try { zone = (Temporal.Now.timeZoneId() || "UTC") as IanaTimeZone; }
         catch { zone = "UTC" as IanaTimeZone; }
-        systemZone = { zone, at: now };
+        systemZone = { zone, at: elapsed };
         return zone;
     }
-    Temporal.systemTimeZone = systemTimeZone;
+    Time.systemTimeZone = systemTimeZone;
     const validZones = new Set<string>();
     function isValidTimeZone(value: unknown): value is IanaTimeZone {
         if (!value || typeof value !== "string") return false;
         if (validZones.has(value)) return true;
-        try { formatter("en-US", { timeZone: value }).format(0); validZones.add(value); return true; }
+        // Temporal also reads a zone out of a whole date-time ("…[Asia/Tokyo]"); only a zone's own name counts.
+        try { if (Temporal.Instant.fromEpochMilliseconds(0).toZonedDateTimeISO(value).timeZoneId.toLowerCase() !== value.toLowerCase()) return false; }
         catch { return false; }
+        validZones.add(value);
+        return true;
     }
-    Temporal.isValidTimeZone = isValidTimeZone;
+    Time.isValidTimeZone = isValidTimeZone;
     function normalizeTimeZone(value?: string | null, fallback: string = systemTimeZone()): IanaTimeZone {
         const normalized = value?.trim();
         if (!normalized) return fallback as IanaTimeZone;
         if (!isValidTimeZone(normalized)) throw new RangeError("Invalid IANA time zone.");
         return normalized;
     }
-    Temporal.normalizeTimeZone = normalizeTimeZone;
+    Time.normalizeTimeZone = normalizeTimeZone;
     // The same moment is read many times over (each keystroke reads "now" several times), and the
     // answer depends on nothing else, so recent answers are remembered.
     const recentParts = memo<string, ZonedDateParts>(256);
-    function zonedParts(date: Date, timeZone: string): ZonedDateParts {
-        return recentParts(`${date.getTime()}|${timeZone}`, () => {
-            const parts = Object.fromEntries(formatter("en-CA", {
-                timeZone: normalizeTimeZone(timeZone), year: "numeric", month: "2-digit", day: "2-digit",
-                hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
-            }).formatToParts(date).filter((part) => part.type !== "literal").map((part) => [part.type, part.value]));
-            return { year: Number(parts.year), month: Number(parts.month), day: Number(parts.day), hour: Number(parts.hour), minute: Number(parts.minute), second: Number(parts.second) };
+    function zonedParts(at: InstantInput, timeZone: string): ZonedDateParts {
+        return recentParts(`${typeof at === "object" ? at.epochMilliseconds : at}|${timeZone}`, () => {
+            const zoned = instant(at).toZonedDateTimeISO(normalizeTimeZone(timeZone));
+            return { year: zoned.year, month: zoned.month, day: zoned.day, hour: zoned.hour, minute: zoned.minute, second: zoned.second };
         });
     }
-    Temporal.zonedParts = zonedParts;
-    function dateInTimeZone(date: Date = new Date(), timeZone: string = systemTimeZone()): ISODate {
-        const parts = zonedParts(date, timeZone);
-        const pad = (value: number) => String(value).padStart(2, "0");
-        return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}` as ISODate;
+    Time.zonedParts = zonedParts;
+    function dateInTimeZone(at: InstantInput = now(), timeZone: string = systemTimeZone()): ISODate {
+        const parts = zonedParts(at, timeZone);
+        return `${pad(parts.year, 4)}-${pad(parts.month)}-${pad(parts.day)}` as ISODate;
     }
-    Temporal.dateInTimeZone = dateInTimeZone;
-    function instantToTripLocal(instant: string | Date | null | undefined, timeZone: string = systemTimeZone()): string {
-        if (!instant) return "";
-        const date = instant instanceof Date ? instant : new Date(instant);
-        if (Number.isNaN(date.getTime())) return "";
-        const parts = zonedParts(date, timeZone);
-        const pad = (value: number) => String(value).padStart(2, "0");
-        return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}T${pad(parts.hour)}:${pad(parts.minute)}`;
+    Time.dateInTimeZone = dateInTimeZone;
+    Time.localIsoDate = (at = now()) => dateInTimeZone(at, systemTimeZone());
+    function instantToTripLocal(at: InstantInput | null | undefined, timeZone: string = systemTimeZone()): string {
+        if (!at) return "";
+        let parts: ZonedDateParts;
+        try { parts = zonedParts(at, timeZone); }
+        catch { return ""; }
+        return `${pad(parts.year, 4)}-${pad(parts.month)}-${pad(parts.day)}T${pad(parts.hour)}:${pad(parts.minute)}`;
     }
-    Temporal.instantToTripLocal = instantToTripLocal;
-    function offsetMilliseconds(date: Date, timeZone: string): number {
-        const parts = zonedParts(date, timeZone);
-        return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second) - Math.floor(date.getTime() / 1000) * 1000;
-    }
-    function parseLocalDateTime(value: string): ZonedDateParts {
-        const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(value);
-        if (!match) throw new RangeError("Invalid local date-time.");
-        const [year = 0, month = 1, day = 1, hour = 0, minute = 0] = match.slice(1, 6).map(Number);
-        const second = Number(match[6] ?? "0");
-        const check = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
-        if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day || check.getUTCHours() !== hour || check.getUTCMinutes() !== minute || check.getUTCSeconds() !== second)
-            throw new RangeError("Invalid local date-time.");
-        return { year, month, day, hour, minute, second };
-    }
+    Time.instantToTripLocal = instantToTripLocal;
     function localDateTimeToInstant(value: string, timeZone: string = systemTimeZone()): ISOInstant {
-        const zone = normalizeTimeZone(timeZone);
-        const target = parseLocalDateTime(value);
-        const localUtc = Date.UTC(target.year, target.month - 1, target.day, target.hour, target.minute, target.second);
-        const probes = [-86400000, -43200000, 0, 43200000, 86400000].map((delta) => new Date(localUtc + delta));
-        const offsets = [...new Set(probes.map((probe) => offsetMilliseconds(probe, zone)))];
-        const matches = offsets.map((offset) => new Date(localUtc - offset)).filter((candidate) => {
-            const parts = zonedParts(candidate, zone);
-            return parts.year === target.year && parts.month === target.month && parts.day === target.day && parts.hour === target.hour && parts.minute === target.minute && parts.second === target.second;
-        }).sort((a, b) => a.getTime() - b.getTime());
-        if (!matches.length) throw new RangeError("This local time does not exist in the selected time zone.");
-        return matches[0]!.toISOString() as ISOInstant;
+        if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(value)) throw new RangeError("Invalid local date-time.");
+        const local = Temporal.PlainDateTime.from(value);
+        return Time.iso(local.toZonedDateTime(normalizeTimeZone(timeZone), { disambiguation: "compatible" }).toInstant());
     }
-    Temporal.localDateTimeToInstant = localDateTimeToInstant;
+    Time.localDateTimeToInstant = localDateTimeToInstant;
     function resolveEventTimeZone(event: { readonly timeZone?: string } | null | undefined, trip: { readonly timeZone?: string } | null | undefined): IanaTimeZone {
         return normalizeTimeZone(event?.timeZone, normalizeTimeZone(trip?.timeZone));
     }
-    Temporal.resolveEventTimeZone = resolveEventTimeZone;
-    function formatTripDateTime(instant: string | Date, timeZone: string, options: Intl.DateTimeFormatOptions): string {
-        return formatter(undefined, { ...options, timeZone: normalizeTimeZone(timeZone) }).format(new Date(instant));
-    }
-    Temporal.formatTripDateTime = formatTripDateTime;
+    Time.resolveEventTimeZone = resolveEventTimeZone;
+    Time.format = (at, timeZone, options, locale) =>
+        formatter(locale, { ...options, timeZone: normalizeTimeZone(timeZone) }).format(typeof at === "number" ? at : Time.epoch(at));
+    // A day is shown as noon on that day in UTC, read in UTC: the same day for everyone, wherever they are.
+    Time.formatDay = (value, options, locale) =>
+        formatter(locale, { ...options, timeZone: "UTC" }).format(plain(value).toZonedDateTime({ timeZone: "UTC", plainTime: "12:00" }).epochMilliseconds);
 }
 
 /**

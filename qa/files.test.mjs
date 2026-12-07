@@ -95,9 +95,9 @@ test('failed graph restore leaves current records intact and only collectible st
   await assert.rejects(target.backup.restoreFile(archive));assert.deepEqual(await storedData(target),before);assert.equal((await target.files.sweep()).removed,1);
 });
 test('snapshots pin immutable file bytes after live data is replaced, and can restore them',async()=>{
-  const app=setup(), empty=await app.backup.exportBackup(), row=await added(app);await app.safety.capture(new Date('2026-10-22T08:00:00Z'));const saved=(await app.safety.list())[0];
+  const app=setup(), empty=await app.backup.exportBackup(), row=await added(app);await app.safety.capture(Temporal.Instant.from('2026-10-22T08:00:00Z'));const saved=(await app.safety.list())[0];
   assert.equal('files' in (await checkpointRows())[0].payload.envelope,false,'snapshot names graph identities; it does not duplicate bytes');
-  await app.backup.restoreBackup(JSON.stringify(empty));assert.equal((await app.files.sweep()).removed,0);await app.safety.restore(saved.id,new Date('2026-10-22T10:00:00Z'));assert.equal((await app.files.open(row.id)).blob.size,row.data.size);
+  await app.backup.restoreBackup(JSON.stringify(empty));assert.equal((await app.files.sweep()).removed,0);await app.safety.restore(saved.id,Temporal.Instant.from('2026-10-22T10:00:00Z'));assert.equal((await app.files.open(row.id)).blob.size,row.data.size);
 });
 test('failed retention scans delete no bytes, including unreferenced orphans',async()=>{
   const app=setup();const orphan=G.uuid7();app.bytes.originals.set(orphan,pdf());app.bytes.fail='keys';await assert.rejects(app.files.sweep(),/scan fault/);assert.ok(app.bytes.originals.has(orphan));
@@ -120,8 +120,8 @@ test('file-only notes preserve the attachment identity and checked Undo restores
  await assert.rejects(app.remember.saveNote({text:''}),/words or a file/);
 });
 test('pre-restore recovery preserves metadata and explicitly labels unavailable files without replacing a complete snapshot',async()=>{
- const app=setup(),file=await added(app);await app.safety.capture(new Date('2026-10-22T08:00:00Z'));app.bytes.originals.delete(file.id);
- await app.safety.captureBeforeRestore(new Date('2026-10-22T08:01:00Z'));const rows=await app.safety.list();assert.equal(rows.length,2);assert.equal(rows[0].unavailableFiles,1);assert.equal(rows[1].unavailableFiles,undefined);
+ const app=setup(),file=await added(app);await app.safety.capture(Temporal.Instant.from('2026-10-22T08:00:00Z'));app.bytes.originals.delete(file.id);
+ await app.safety.captureBeforeRestore(Temporal.Instant.from('2026-10-22T08:01:00Z'));const rows=await app.safety.list();assert.equal(rows.length,2);assert.equal(rows[0].unavailableFiles,1);assert.equal(rows[1].unavailableFiles,undefined);
  await assert.rejects(app.safety.restore(rows[0].id),/missing/);
 });
 
@@ -147,10 +147,10 @@ test('archives cannot replace retained file identities with different bytes, eve
 });
 
 test('yearly compaction releases deleted file bytes only after snapshots stop retaining them',async()=>{
- const app=setup(),pinned=await added(app);await app.safety.capture(new Date('2026-10-24T08:00Z'));
+ const app=setup(),pinned=await added(app);await app.safety.capture(Temporal.Instant.from('2026-10-24T08:00Z'));
  const unpinned=await added(app);await app.files.remove(pinned.id,pinned.revision);await app.files.remove(unpinned.id,unpinned.revision);
  assert.equal((await app.files.sweep()).removed,0,'full action history protects both');
- const result=await app.maintenance.run(new Date('2030-01-01'));
+ const result=await app.maintenance.run(Temporal.Instant.from('2030-01-01T00:00Z'));
  assert.ok(result.changes>0);assert.equal(result.files,1);assert.ok(app.bytes.originals.has(pinned.id));assert.equal(app.bytes.originals.has(unpinned.id),false);
  const graph=await app.database.graph.snapshot();assert.equal(G.retainedFiles(graph).length,0);
  const saved=(await app.safety.list())[0];await app.safety.restore(saved.id);assert.equal((await app.files.open(pinned.id)).record.id,pinned.id);

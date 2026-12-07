@@ -2,7 +2,7 @@ import { ContractError, integer, list, member, object, optional } from "./codec"
 import { recordId, semanticId, type UUID } from "./identity";
 import { timeZone, type RecordedInstant, type TimeZone } from "./record-values";
 import { localTime, resolveClock, type LocalTime } from "./time";
-import { addDays, day, daysBetween, daySpan, intersectDays, type Day, type DaySpan } from "./values";
+import { addDays, day, daysBetween, daysInMonth, daySpan, intersectDays, isoWeekday, type Day, type DaySpan } from "./values";
 
 export interface Nominal { readonly day: Day; readonly time?: LocalTime }
 export interface RecurrenceAnchor extends Nominal { readonly zone: TimeZone }
@@ -101,17 +101,13 @@ export function repeat(value: unknown): Repeat {
 export function timesEvery(first: LocalTime, last: LocalTime, minutes: number): readonly LocalTime[] {
     const start = localTime(first), end = localTime(last), step = bounded(minutes, "intraday minutes", 1440);
     if (start > end) throw new ContractError("An intraday window cannot cross midnight.");
-    const base = Date.parse(`2000-01-01T${start}Z`), finish = Date.parse(`2000-01-01T${end}Z`);
-    const count = Math.floor((finish - base) / (step * 60_000)) + 1;
+    const base = Temporal.PlainTime.from(start), span = base.until(Temporal.PlainTime.from(end)).total({ unit: "minutes" });
+    const count = Math.floor(span / step) + 1;
     if (count > 96) throw new ContractError("Too many times in a day.");
-    return Object.freeze(Array.from({ length: count }, (_, i) => localTime(new Date(base + i * step * 60_000).toISOString().slice(11, 23))));
+    return Object.freeze(Array.from({ length: count }, (_, i) => localTime(base.add({ minutes: i * step }).toString({ fractionalSecondDigits: 3 }))));
 }
 
-function weekday(value: Day): number { return (new Date(`${value}T00:00:00Z`).getUTCDay() + 6) % 7 + 1; }
-function monthLength(value: Day): number {
-    const year = Number(value.slice(0, 4)), month = Number(value.slice(5, 7));
-    return month === 2 ? (year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28) : [4, 6, 9, 11].includes(month) ? 30 : 31;
-}
+const weekday = isoWeekday, monthLength = daysInMonth;
 function monthIndex(value: Day): number { return Number(value.slice(0, 4)) * 12 + Number(value.slice(5, 7)) - 1; }
 
 function eligible(rule: Schedule, start: Day, candidate: Day): boolean {

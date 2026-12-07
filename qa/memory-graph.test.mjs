@@ -149,7 +149,7 @@ test("evidence validates raw offsets, bounded plain JSON and honest unavailable 
 });
 
 test("reader evidence retains parsed candidate meanings and original word spans without claiming semantic calibration", () => {
-    const context = { now: new Date("2026-10-19T08:00:00Z"), timeZone: "Asia/Kolkata" };
+    const context = { now: Temporal.Instant.from("2026-10-19T08:00:00Z"), timeZone: "Asia/Kolkata" };
     const intent = A.latticeEngine.read("museum 2 tomorrow", context).intent;
     const observed = A.captureEvidence("museum 2 tomorrow", "lattice", context, intent, { screen: "journey", action: "kept" });
     assert.equal(observed.uncertainty.scope, "kind-only"); assert.ok(observed.candidates.some((row) => row.reading.kind === "event" && row.reading.when)); assert.ok(observed.spans.length);

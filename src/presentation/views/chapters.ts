@@ -1,6 +1,6 @@
 import { budgetBalance } from "../../domain/graph/money";
 import { STORAGE } from "../../domain/storage";
-import { Routes, Temporal, type DayMark, type JourneyModel, type TimelineEntry, type TimelineGroup } from "../../application";
+import { Routes, Time, type DayMark, type JourneyModel, type TimelineEntry, type TimelineGroup } from "../../application";
 import { html, type SafeHtml } from "../dom";
 import { clock, dayName, money, moneyAmount, moneyTotal, plural, until } from "../format";
 import { icon, type IconName } from "../icons";
@@ -85,7 +85,7 @@ export function chapterHead(chapter: Chapter, title: string, sub: SafeHtml | str
 // ------------------------------------------------------------------ days
 
 const WEEKDAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const weekday = (date: string) => WEEKDAY[new Date(`${date}T12:00:00Z`).getUTCDay()] ?? "";
+const weekday = (date: string) => WEEKDAY[Time.weekday(date) % 7] ?? "";
 
 /** The day a journey's plan opens on: today while away, else the first day with something in it. */
 export function defaultDay(journey: JourneyModel): string {
@@ -144,7 +144,7 @@ function looseEnds(label: string, group: TimelineGroup | undefined, currency: st
 /** One day as a line in time: each plan's tick sits on the line, and now is marked. */
 function rail(journey: JourneyModel, date: string, entries: readonly TimelineEntry[], currency: string): SafeHtml {
     const isToday = date === journey.today;
-    const nowIso = new Date().toISOString();
+    const nowIso = Time.iso(Time.now());
     const nowIndex = isToday ? entries.findIndex((entry) => !entry.allDay && entry.at !== undefined && entry.at > nowIso) : -1;
     const rows: SafeHtml[] = entries.map((entry) => momentRow(entry, currency, true));
     if (isToday && entries.length) rows.splice(nowIndex === -1 ? rows.length : nowIndex, 0, html`<li class="rail__now" data-key="now" aria-label="Now"><span>now</span></li>`);
@@ -213,7 +213,7 @@ export function moneyCard(journey: JourneyModel): SafeHtml {
 export function journalCard(journey: JourneyModel): SafeHtml {
     const entries = [...journey.pinned, ...journey.notes.filter((note) => !journey.pinned.some((pinned) => pinned.id === note.id))].slice(0, 2);
     const count = journey.more.journal;
-    const when = (instant: string) => dayName(Temporal.instantToTripLocal(instant, journey.trip.timeZone).slice(0, 10), journey.today);
+    const when = (instant: string) => dayName(Time.instantToTripLocal(instant, journey.trip.timeZone).slice(0, 10), journey.today);
     const sub = count ? plural(count, "entry", "entries") : journey.phase === "after" ? "How was it?" : "A line a day is plenty";
     return html`<section class="card chapter chapter--journal" id="chapter-journal" aria-labelledby="chapter-journal-title">
         ${chapterHead("journal", "Journal", sub, html`<a class="icon-btn icon-btn--sm" href="${Routes.tripSection(journey.trip.id, "journal")}" aria-label="Open journal">${icon("arrow", "icon icon--sm")}</a>`)}
@@ -295,7 +295,7 @@ export function homeTiles(journey: JourneyModel): SafeHtml {
             showSweep && sweepLabel ? html`<button class="tile__act" type="button" data-act="sweep" data-mode="${things.mode}">${sweepLabel}</button>` : ""),
         days: tile("days",
             next ? html`<span class="tile__title">${next.title}</span>` : g.days.some((day) => day.count) ? "Caught up" : "Open",
-            next?.at ? `${next.allDay ? dayName(Temporal.instantToTripLocal(next.at, journey.trip.timeZone).slice(0, 10), journey.today) : `${clock(next.at, next.timeZone ?? journey.trip.timeZone)} · ${until(next.at) || "now"}`}` : journey.phase === "away" ? `${plural(g.days.filter((day) => !day.isPast && !day.isToday).length, "day")} left` : "Nothing planned",
+            next?.at ? `${next.allDay ? dayName(Time.instantToTripLocal(next.at, journey.trip.timeZone).slice(0, 10), journey.today) : `${clock(next.at, next.timeZone ?? journey.trip.timeZone)} · ${until(next.at) || "now"}`}` : journey.phase === "away" ? `${plural(g.days.filter((day) => !day.isPast && !day.isToday).length, "day")} left` : "Nothing planned",
             html`<span class="tile__days">${g.days.slice(0, 14).map((day) => html`<i class="${day.isToday ? "is-today" : day.isPast ? "is-past" : ""} ${day.count ? "has" : ""}"></i>`)}</span>`),
         money: tile("money",
             moneyTotal(g.money.total),

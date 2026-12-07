@@ -104,7 +104,7 @@ test("payment reminders honor their zone and vanish on payment; a day deadline c
   const { app, trip } = await setup();
   const planned = await app.money.createPayable(trip.id, { title: "Stay", amount: "100", dueAtLocal: "2026-10-19T10:00", timeZone: "Asia/Kolkata", reminderMinutesBefore: 30 });
   await app.money.createPayable(trip.id, { title: "Guide", dueDate: "2026-10-19" });
-  const now = new Date("2026-10-19T04:15:00Z");
+  const now = Temporal.Instant.from("2026-10-19T04:15:00Z");
   const journey = await app.journeys.journey(trip.id, now);
   assert.equal(journey.reminders.filter((row) => row.kind === "payment").length, 1);
   await app.money.setPayablePaid(planned.id, true);

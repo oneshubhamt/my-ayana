@@ -1,7 +1,8 @@
 import { LANDSCAPES, type TripWhereaboutsRepository } from "../../data";
 import type { IanaTimeZone, Landscape, TripId, TripWhereabouts } from "../../domain";
-import { Temporal } from "../foundation";
+import { Time } from "../foundation";
 import { canonicalZone, distanceKm, FRESH_MS } from "../sky";
+import { instantMilliseconds } from "../../domain/graph/record-values";
 
 /** A position as the phone gives it. */
 export interface PhoneReading {
@@ -9,7 +10,7 @@ export interface PhoneReading {
     readonly longitude: number;
     /** How far off it might be, in metres. */
     readonly accuracy: number;
-    readonly at: Date;
+    readonly at: Temporal.Instant;
     /** The phone's own time zone. */
     readonly timeZone: string;
     readonly opening?: boolean;
@@ -22,7 +23,7 @@ const REDRAW_KM = 1;
 
 const positionOf = (whereabouts: TripWhereabouts | undefined) =>
     whereabouts?.latitude !== undefined && whereabouts.longitude !== undefined && whereabouts.seenAt !== undefined
-        ? { latitude: whereabouts.latitude, longitude: whereabouts.longitude, seen: Date.parse(whereabouts.seenAt), timeZone: whereabouts.timeZone }
+        ? { latitude: whereabouts.latitude, longitude: whereabouts.longitude, seen: instantMilliseconds(whereabouts.seenAt), timeZone: whereabouts.timeZone }
         : undefined;
 
 /**
@@ -51,19 +52,19 @@ export class WhereaboutsService {
      */
     async note(tripId: TripId, reading: PhoneReading): Promise<{ readonly kept: boolean; readonly redraw: boolean }> {
         const { latitude, longitude, accuracy, at } = reading;
-        if (![latitude, longitude, accuracy, at.getTime()].every(Number.isFinite) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180 || accuracy < 0 || accuracy > 1000) {
+        if (![latitude, longitude, accuracy, at.epochMilliseconds].every(Number.isFinite) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180 || accuracy < 0 || accuracy > 1000) {
             return { kept: false, redraw: false };
         }
         const existing = await this.repository.get(tripId);
         const last = positionOf(existing);
-        const timeZone = canonicalZone(Temporal.normalizeTimeZone(reading.timeZone)) as IanaTimeZone;
+        const timeZone = canonicalZone(Time.normalizeTimeZone(reading.timeZone)) as IanaTimeZone;
         const km = last ? distanceKm(last.latitude, last.longitude, latitude, longitude) : Infinity;
-        const since = last ? at.getTime() - last.seen : Infinity;
-        if (last && at.getTime() <= last.seen) return { kept: false, redraw: false };
+        const since = last ? at.epochMilliseconds - last.seen : Infinity;
+        if (last && at.epochMilliseconds <= last.seen) return { kept: false, redraw: false };
         if (!reading.opening && km < MOVED_KM && since < KEEP_EVERY_MS && last?.timeZone === timeZone) return { kept: false, redraw: false };
-        const kept = await this.repository.append({ milliseconds: at.getTime(), latitude, longitude, accuracy }, tripId, timeZone);
+        const kept = await this.repository.append({ milliseconds: at.epochMilliseconds, latitude, longitude, accuracy }, tripId, timeZone);
         // the sky changes when the place does, when an old position becomes the phone's own again, or the zone changes
-        const wasFresh = last !== undefined && at.getTime() - last.seen <= FRESH_MS;
+        const wasFresh = last !== undefined && at.epochMilliseconds - last.seen <= FRESH_MS;
         return { kept, redraw: kept && (km >= REDRAW_KM || !wasFresh || last?.timeZone !== timeZone) };
     }
 

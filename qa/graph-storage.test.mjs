@@ -206,9 +206,9 @@ describe("settings and recoverable snapshots", () => {
   });
   test("automatic checkpoints notice graph-only edits and restore them", async () => {
     const app = fresh(); await create(app.graph);
-    assert.equal(await app.safety.capture(new Date("2026-10-13T00:00:00Z")), "saved");
+    assert.equal(await app.safety.capture(Temporal.Instant.from("2026-10-13T00:00:00Z")), "saved");
     await app.settings.setTheme("dark");
-    assert.equal(await app.safety.capture(new Date("2026-10-13T02:00:00Z")), "saved");
+    assert.equal(await app.safety.capture(Temporal.Instant.from("2026-10-13T02:00:00Z")), "saved");
     assert.equal((await app.safety.list()).length, 2);
   });
 });

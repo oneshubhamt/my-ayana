@@ -1,7 +1,7 @@
 import { recordId, semanticId } from "./identity";
 import { ContractError, integer, object, text } from "./codec";
 import { timeZone } from "./record-values";
-import { day } from "./values";
+import { day, utcDayStart } from "./values";
 
 /** One Ki-point chunk is 16 KiB before base64; eight chunks bound a UTC day's writes. */
 export const TRAIL_POINTS_PER_CHUNK = 1024;
@@ -13,7 +13,7 @@ export function unpackTrail(date: string, packed: string): readonly TrailPoint[]
     if (packed.length > Math.ceil(TRAIL_POINTS_PER_CHUNK * 16 / 3) * 4 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(packed)) throw new ContractError("Invalid packed trail.");
     const bytes = Uint8Array.from(atob(packed), (character) => character.charCodeAt(0));
     if (bytes.length % 16 || btoa(String.fromCharCode(...bytes)) !== packed) throw new ContractError("Invalid trail bytes.");
-    const view = new DataView(bytes.buffer), midnight = Date.parse(`${date}T00:00:00Z`), points: TrailPoint[] = [];
+    const view = new DataView(bytes.buffer), midnight = utcDayStart(day(date)), points: TrailPoint[] = [];
     let previous = -1;
     for (let offset = 0; offset < bytes.length; offset += 16) {
         const time = view.getUint32(offset), latitude = view.getInt32(offset + 4) / 100_000, longitude = view.getInt32(offset + 8) / 100_000, accuracy = view.getUint32(offset + 12);
@@ -26,7 +26,7 @@ export function unpackTrail(date: string, packed: string): readonly TrailPoint[]
 export function packTrail(date: string, points: readonly TrailPoint[]): string {
     day(date);
     if (points.length > TRAIL_POINTS_PER_CHUNK) throw new ContractError("This trail chunk is full.");
-    const midnight = Date.parse(`${date}T00:00:00Z`), bytes = new Uint8Array(points.length * 16), view = new DataView(bytes.buffer);
+    const midnight = utcDayStart(day(date)), bytes = new Uint8Array(points.length * 16), view = new DataView(bytes.buffer);
     points.forEach((point, index) => {
         if (![point.milliseconds, point.latitude, point.longitude, point.accuracy].every(Number.isFinite) || !Number.isSafeInteger(point.milliseconds) || Math.abs(point.latitude) > 90 || Math.abs(point.longitude) > 180 || point.accuracy < 0 || point.accuracy > 1_000_000 || point.milliseconds < midnight || point.milliseconds >= midnight + 86_400_000) throw new ContractError("Invalid trail point.");
         view.setUint32(index * 16, point.milliseconds - midnight); view.setInt32(index * 16 + 4, Math.round(point.latitude * 100_000)); view.setInt32(index * 16 + 8, Math.round(point.longitude * 100_000)); view.setUint32(index * 16 + 12, Math.round(point.accuracy));

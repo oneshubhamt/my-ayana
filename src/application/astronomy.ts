@@ -297,11 +297,11 @@ export const SHOWERS: readonly Shower[] = [
 
 /** The strongest shower active at an instant, with how close it is to its peak. */
 export function showerAt(ms: number): ActiveShower | undefined {
-    const year = new Date(ms).getUTCFullYear();
+    const year = Temporal.Instant.fromEpochMilliseconds(Math.trunc(ms)).toZonedDateTimeISO("UTC").year;
     let best: ActiveShower | undefined;
     for (const shower of SHOWERS) {
         for (const y of [year - 1, year, year + 1]) {
-            const days = (ms - Date.UTC(y, shower.peak[0] - 1, shower.peak[1])) / DAY;
+            const days = (ms - Temporal.PlainDate.from({ year: y, month: shower.peak[0], day: shower.peak[1] }).toZonedDateTime("UTC").epochMilliseconds) / DAY;
             if (Math.abs(days) > shower.width) continue;
             const strength = 1 - Math.abs(days) / shower.width;
             if (!best || strength * shower.zhr > best.strength * best.zhr) best = { ...shower, strength, atPeak: Math.abs(days) < 1 };

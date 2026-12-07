@@ -13,12 +13,12 @@ import type { Role } from "../domain/graph/schema";
 import { intentData, intentAnchor, type IntentData } from "../domain/graph/temporal-payloads";
 import { clockAt, clockTime, resolveClock, type When } from "../domain/graph/time";
 import { day } from "../domain/graph/values";
-import { recordedInstant, timeZone } from "../domain/graph/record-values";
+import { instantMilliseconds, instantText, recordedInstant, timeZone } from "../domain/graph/record-values";
 import type { LibraryWrite } from "./library-model";
 
 export const INTENT_COLLECTIONS = [LEGACY_STORES.workItems, LEGACY_STORES.habits, LEGACY_STORES.habitCheckIns, LEGACY_STORES.itineraryEvents, LEGACY_STORES.encounters] as const;
 const as = <T extends string>(value: string): T => value as T;
-const iso = (milliseconds: number) => new Date(milliseconds).toISOString() as ISOInstant;
+const iso = (milliseconds: number) => instantText(milliseconds) as ISOInstant;
 const optional = <K extends string, T>(key: K, value: T | undefined) => value === undefined ? {} : { [key]: value } as { [P in K]: T };
 const calendar = (when: When | undefined) => when && ["day", "days", "clock"].includes(when.type);
 export function intentZone(row: RecordOf<"intent">, records: readonly GraphRecord[]): string {
@@ -135,7 +135,7 @@ export function writeIntentCollection(operation: LibraryWrite, b: LibraryBuilder
     }
     if (operation.storeName === "encounters") {
         const meeting = value as Encounter;
-        b.save(id, "moment", { ...(previous?.kind === "moment" ? previous.data : {}), name: meeting.context, notes: meeting.notes, occurred: meeting.occurredAt ? { type: "instant", at: { milliseconds: Date.parse(meeting.occurredAt), zone } } : previous?.kind === "moment" && previous.data.occurred?.type === "day" ? previous.data.occurred : undefined }, meeting.revision, owner);
+        b.save(id, "moment", { ...(previous?.kind === "moment" ? previous.data : {}), name: meeting.context, notes: meeting.notes, occurred: meeting.occurredAt ? { type: "instant", at: { milliseconds: instantMilliseconds(meeting.occurredAt), zone } } : previous?.kind === "moment" && previous.data.occurred?.type === "day" ? previous.data.occurred : undefined }, meeting.revision, owner);
         b.relationship(id, "with", meeting.personIds ?? [meeting.personId]); b.relationship(id, "at", place(meeting.place)); b.relationship(id, "from", meeting.fromPlanId ? [meeting.fromPlanId] : []);
         const follow = [...b.byId.values()].find((row) => row.kind === "intent" && b.snapshot.links.some((link) => !link.deleted && link.from === row.id && link.to === id && link.role === "from"));
         if (meeting.followUpNote) { const followId = follow?.id ?? uuid7(); b.save(followId, "intent", { ...(follow?.kind === "intent" ? follow.data : { end: "action", status: { state: "open" }, important: false }), name: meeting.followUpNote }, follow?.revision, owner); b.relationship(followId, "from", [id]); }
@@ -149,15 +149,15 @@ export function writeIntentCollection(operation: LibraryWrite, b: LibraryBuilder
     if (operation.storeName === "habits") {
         const habit = item as Habit;
         if (!old || projectIntents(b.snapshot).habits.find((row) => row.id === habit.id)?.cadence !== habit.cadence) {
-            const anchorDay = journey.data.dates?.first ?? clockAt(recordedInstant({ milliseconds: Date.parse(habit.createdAt), zone })).day;
+            const anchorDay = journey.data.dates?.first ?? clockAt(recordedInstant({ milliseconds: instantMilliseconds(habit.createdAt), zone })).day;
             const rule = habit.cadence === "daily" ? { type: "schedule", scope: journey.data.dates ? "journey" : "independent", frequency: "day", interval: 1, except: [], also: [], moves: [] } : { type: "quota", scope: journey.data.dates ? "journey" : "independent", unit: habit.cadence === "weekly" ? "week" : "day", ...(habit.cadence === "weekly" ? { target: 1 } : {}) };
             data = intentData({ ...data, repeat: rule, ...(data.when ? {} : { rhythmStart: { day: anchorDay, zone } }) });
         }
     } else {
         const complete = (item as WorkItem | ItineraryEvent).completed;
-        const status = complete && (data.status.state === "done" || data.status.state === "reached") ? data.status : complete ? { state: data.end === "state" || ("kind" in item && item.kind === "goal") ? "reached" : "done", at: recordedInstant({ milliseconds: Date.parse("completedAt" in item && item.completedAt ? item.completedAt : item.updatedAt), zone }) } : data.status.state === "cancelled" ? data.status : { state: "open" };
+        const status = complete && (data.status.state === "done" || data.status.state === "reached") ? data.status : complete ? { state: data.end === "state" || ("kind" in item && item.kind === "goal") ? "reached" : "done", at: recordedInstant({ milliseconds: instantMilliseconds("completedAt" in item && item.completedAt ? item.completedAt : item.updatedAt), zone }) } : data.status.state === "cancelled" ? data.status : { state: "open" };
         if (operation.storeName === "itineraryEvents") {
-            const plan = item as ItineraryEvent, start = clockAt(recordedInstant({ milliseconds: Date.parse(plan.startsAt), zone: timeZone(plan.timeZone ?? zone) }));
+            const plan = item as ItineraryEvent, start = clockAt(recordedInstant({ milliseconds: instantMilliseconds(plan.startsAt), zone: timeZone(plan.timeZone ?? zone) }));
             let when: When = plan.allDay ? plan.endDate ? { type: "days", span: { first: start.day, last: day(plan.endDate) } } : { type: "day", day: start.day } : { type: "clock", start, ...(plan.endDate ? { end: clockTime({ ...start, day: plan.endDate }) } : {}) };
             const projected = old ? projectIntents(b.snapshot).itineraryEvents.find((row) => String(row.id) === id) : undefined;
             if (when.type === "clock" && data.when?.type === "clock" && data.when.end && (plan.endDate === projected?.endDate || String(plan.endDate) === clockAt(recordedInstant({ milliseconds: resolveClock(data.when.end).milliseconds + resolveClock(when.start).milliseconds - resolveClock(data.when.start).milliseconds, zone: when.start.zone })).day)) {
@@ -173,7 +173,7 @@ export function writeIntentCollection(operation: LibraryWrite, b: LibraryBuilder
             for (const document of plan.documentIds) { const source = b.byId.get(recordId(document)); if (source) b.expect.set(source.id, source.revision); b.putLinks.push({ from: recordId(document), role: "for", to: id }); }
         } else {
             const work = item as WorkItem;
-            let when = work.kind === "preparation" ? { type: "before-leaving" } : work.kind === "task" && work.dueAt ? work.dueOnDay ? { type: "by-day", day: clockAt(recordedInstant({ milliseconds: Date.parse(work.dueAt), zone })).day } : { type: "by-clock", at: clockAt(recordedInstant({ milliseconds: Date.parse(work.dueAt), zone })) } : data.when?.type === "arrival" ? data.when : undefined;
+            let when = work.kind === "preparation" ? { type: "before-leaving" } : work.kind === "task" && work.dueAt ? work.dueOnDay ? { type: "by-day", day: clockAt(recordedInstant({ milliseconds: instantMilliseconds(work.dueAt), zone })).day } : { type: "by-clock", at: clockAt(recordedInstant({ milliseconds: instantMilliseconds(work.dueAt), zone })) } : data.when?.type === "arrival" ? data.when : undefined;
             if (work.kind === "task" && old && (work.dueOnDay ?? false) === (old.data.when?.type === "by-day") && work.dueAt === projectIntents(b.snapshot).workItems.filter((row) => row.kind === "task").find((row) => String(row.id) === id)?.dueAt) when = data.when;
             data = intentData({ ...data, end: work.kind === "goal" ? "state" : "action", status, ...(work.kind === "goal" ? {} : { when }), ...(work.kind === "task" ? { important: work.priority === "important", notes: work.note } : {}) });
         }

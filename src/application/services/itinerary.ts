@@ -1,6 +1,6 @@
 import type { ItineraryRepository, TripRepository } from "../../data";
 import type { Document, IanaTimeZone, ISODate, ItineraryEvent, ItineraryEventId, ReminderMinutesBefore, TripId } from "../../domain";
-import { Dates, Records, Temporal, Text } from "../foundation";
+import { Dates, Records, Time, Text } from "../foundation";
 import { TripSelectors } from "../selectors";
 import type { TripSnapshotLoader } from "../snapshots";
 import type { ItineraryCatalog, ItineraryInput } from "./models";
@@ -30,7 +30,7 @@ export class ItineraryService {
             this.snapshotLoader.load(tripId, "itinerary"),
             this.tripRepository.get(tripId),
         ]);
-        return TripSelectors.selectItinerary(snapshot, new Date(), trip ?? { timeZone: Temporal.systemTimeZone() });
+        return TripSelectors.selectItinerary(snapshot, Time.now(), trip ?? { timeZone: Time.systemTimeZone() });
     }
     get(id: ItineraryEventId): Promise<ItineraryEvent | undefined> {
         return this.itineraryRepository.get(id);
@@ -71,11 +71,11 @@ export class ItineraryService {
     async reschedule(id: ItineraryEventId, startsAtLocal: string, allDay: boolean): Promise<ItineraryEvent> {
         const existing = await Records.require(this.itineraryRepository.get(id), "Itinerary event not found.");
         const trip = await Records.require(this.tripRepository.get(existing.tripId), "Trip not found.");
-        const zone = existing.timeZone ?? trip.timeZone ?? Temporal.systemTimeZone();
+        const zone = existing.timeZone ?? trip.timeZone ?? Time.systemTimeZone();
         const fail = (message: string) => new ItineraryValidationError(message);
         const startsAt = Dates.localDateTimeToIso(allDay ? `${startsAtLocal.slice(0, 10)}T00:00` : startsAtLocal, zone, "Add when it happens.", "Choose a valid date and time.", fail);
-        const shift = Temporal.dayDistance(Temporal.dateInTimeZone(new Date(existing.startsAt), zone), Temporal.dateInTimeZone(new Date(startsAt), zone));
-        const endDate = existing.endDate ? Temporal.addDays(existing.endDate, shift) as ISODate : undefined;
+        const shift = Time.dayDistance(Time.dateInTimeZone(existing.startsAt, zone), Time.dateInTimeZone(startsAt, zone));
+        const endDate = existing.endDate ? Time.addDays(existing.endDate, shift) as ISODate : undefined;
         const next = Records.patch(existing, { startsAt, allDay: allDay || undefined, endDate, updatedAt: Records.now() });
         await this.itineraryRepository.save(next);
         return next;
@@ -93,16 +93,16 @@ export class ItineraryService {
         const fail = (message: string) => new ItineraryValidationError(message);
         const title = Text.required(input.title, 180, "Add what is happening.", "Keep this under 180 characters.", fail);
         const trip = await Records.require(this.tripRepository.get(tripId), "Trip not found.");
-        const tripTimeZone = trip.timeZone ?? Temporal.systemTimeZone();
+        const tripTimeZone = trip.timeZone ?? Time.systemTimeZone();
         const override = input.timeZone?.trim();
-        if (override && !Temporal.isValidTimeZone(override))
+        if (override && !Time.isValidTimeZone(override))
             throw new ItineraryValidationError("Choose a valid IANA time zone or leave the event on the trip time zone.");
         const effectiveTimeZone = override || tripTimeZone;
         // A plan for the whole day keeps only its date, at local midnight.
         const allDay = Boolean(input.allDay);
         const local = input.startsAtLocal ?? "";
         const startsAt = Dates.localDateTimeToIso(allDay && local.length >= 10 ? `${local.slice(0, 10)}T00:00` : local, effectiveTimeZone, "Add when it happens.", "Choose a valid date and time for the selected time zone.", fail);
-        const startDate = Temporal.dateInTimeZone(new Date(startsAt), effectiveTimeZone);
+        const startDate = Time.dateInTimeZone(startsAt, effectiveTimeZone);
         const rawEnd = input.endDate?.trim();
         if (rawEnd && !Dates.isIsoDate(rawEnd))
             throw new ItineraryValidationError("Choose a valid last day.");

@@ -3,7 +3,7 @@
  * the horizon is, where a body at an hour angle and altitude is drawn, and the small shared tools
  * (a seeded random stream, ridgelines, smooth paths). Pure: a scene is computed, then drawn.
  */
-import { Astronomy, seedOf, type JourneyModel, type JourneySky, type LandFacts, type Season } from "../../application";
+import { Astronomy, type JourneyModel, type JourneySky, type LandFacts, type Season, seedOf, Time } from "../../application";
 import type { MoonPosition } from "../../application/astronomy";
 import { journeyProgress, tripHue } from "../sky";
 import { clamp, f1, hex, hsl, lum, MEMORY_SKY, skyColours, smooth, type Rgb, type SkyColours } from "./colour";
@@ -87,7 +87,7 @@ export const seeded = (scene: Pick<Scene, "seed">, what: string): (() => number)
 
 /** A CSS animation delay that makes a loop of `duration` seconds be where the wall clock says, so a redraw never moves it. */
 export function clockDelay(duration: number, offset = 0): string {
-    const t = Date.now() / 1000 + offset;
+    const t = Time.now().epochMilliseconds / 1000 + offset;
     return (-(((t % duration) + duration) % duration)).toFixed(2);
 }
 

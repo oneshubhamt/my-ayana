@@ -35,7 +35,7 @@ export function labelledSets() {
 
 /** Wednesday 30 September 2026 in Lisbon, a journey in view, two people known. */
 export const LABELLED_CONTEXT = {
-  now: new Date("2026-09-30T09:00:00Z"),
+  now: Temporal.Instant.from("2026-09-30T09:00:00Z"),
   timeZone: "Europe/Lisbon",
   journeys: [{ id: "goa", name: "Goa" }, { id: "hampi", name: "Hampi with Meera" }],
   inJourney: true,

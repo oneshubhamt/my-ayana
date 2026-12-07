@@ -8,7 +8,7 @@ import { STORAGE } from "../domain/storage";
  * anywhere. Ayana asks with its own card first, so the browser's prompt comes only after *Allow*, and
  * *Not now* never uses it up. Settings → Location shows the state as it really is, and a way forward.
  */
-import { selectRecordingTrip, Temporal, type TripService, type WhereaboutsService } from "../application";
+import { selectRecordingTrip, Time, type TripService, type WhereaboutsService } from "../application";
 import type { Trip, TripId } from "../domain";
 import { html, type SafeHtml } from "./dom";
 import { icon } from "./icons";
@@ -52,7 +52,7 @@ let lastReading: number | undefined;
 let observedPosition: { at: number; position: Position } | undefined;
 /** A recent permitted callback may geotag writing; never reuse the journey trail as a current location. */
 export function writingObservation(): WritingSession {
-    const milliseconds = Date.now(), first = recordedInstant({ milliseconds, zone: Temporal.systemTimeZone() });
+    const milliseconds = Time.now().epochMilliseconds, first = recordedInstant({ milliseconds, zone: Time.systemTimeZone() });
     const observed = observedPosition;
     return { first, last: first, ...(locationState() === "on" && observed && milliseconds >= observed.at && milliseconds - observed.at <= 60_000 ? { position: observed.position } : {}) };
 }
@@ -99,7 +99,7 @@ export function notHereBecause(): string {
 /** The journey a reading belongs to: one under way, the one on screen if it is, else the one begun last. */
 async function underWay(): Promise<Trip | undefined> {
     if (!needs) return undefined;
-    const now = new Date();
+    const now: Temporal.Instant = Time.now();
     return selectRecordingTrip((await needs.trips.catalog("all")).items, now, needs.focus());
 }
 
@@ -127,14 +127,14 @@ async function update(): Promise<void> {
 
 async function reading(position: GeolocationPosition): Promise<void> {
     if (!mayRead()) return;
-    lastReading = Date.now();
+    lastReading = Time.now().epochMilliseconds;
     try { observedPosition = { at: position.timestamp, position: checkedPosition({ latitude: position.coords.latitude, longitude: position.coords.longitude, accuracy: position.coords.accuracy }) }; }
     catch { observedPosition = undefined; }
     if (permission === "unknown" || permission === "prompt") permission = "granted";
     const trip = await underWay();
     if (trip && needs && mayRead()) {
         const { latitude, longitude, accuracy } = position.coords;
-        const { kept, redraw } = await needs.whereabouts.note(trip.id, { latitude, longitude, accuracy, at: new Date(position.timestamp || Date.now()), timeZone: Temporal.systemTimeZone(), opening: firstReading });
+        const { kept, redraw } = await needs.whereabouts.note(trip.id, { latitude, longitude, accuracy, at: Time.instant(position.timestamp || Time.now().epochMilliseconds), timeZone: Time.systemTimeZone(), opening: firstReading });
         if (kept) firstReading = false;
         if (redraw) needs.redraw();
     }

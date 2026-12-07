@@ -35,6 +35,7 @@ import {
   type DatabaseRecordMap,
   type UserStoreName,
 } from "./schema";
+import { instantMilliseconds } from "../domain/graph/record-values";
 
 class EntityRepository<K extends UserStoreName> {
   constructor(
@@ -462,7 +463,7 @@ export class AppSettingsRepository {
   async getLastExportedAt(): Promise<string | undefined> {
     let value: string | null = this.lastExport;
     try { if (typeof window !== "undefined") value = localStorage.getItem(STORAGE.local.lastExport) ?? value; } catch { /* unavailable in this host */ }
-    return typeof value === "string" && Number.isFinite(Date.parse(value)) ? value : undefined;
+    return typeof value === "string" && Number.isFinite(instantMilliseconds(value)) ? value : undefined;
   }
 
   setLastExportedAt(instant: string): Promise<void> {

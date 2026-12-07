@@ -151,6 +151,14 @@ export class Page {
         static now() { return Real.now() + offset; }
       }
       globalThis.Date = Pinned;
+      // The app reads the clock through Temporal: its Now runs from the same pinned moment. (Ayana's
+      // temporal.js, where it stands in for a missing Temporal, reads Date.now and so is pinned already.)
+      const Now = globalThis.Temporal?.Now;
+      if (Now) {
+        const instant = () => Temporal.Instant.fromEpochMilliseconds(Real.now() + offset);
+        const zoned = (zone = Now.timeZoneId()) => instant().toZonedDateTimeISO(zone);
+        Object.assign(Now, { instant, zonedDateTimeISO: zoned, plainDateTimeISO: (zone) => zoned(zone).toPlainDateTime(), plainDateISO: (zone) => zoned(zone).toPlainDate(), plainTimeISO: (zone) => zoned(zone).toPlainTime() });
+      }
       // Browser geolocation timestamps use the real clock too: shift them by the same
       // offset as Date, retaining cached-reading age and the browser's native permission flow.
       if (navigator.geolocation) for (const method of ["getCurrentPosition", "watchPosition"]) {

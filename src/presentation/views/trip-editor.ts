@@ -1,5 +1,5 @@
 import { openFiles } from "./files-sheet";
-import { canonicalZone, readJourneyRates, writeJourneyRates, Routes, Temporal } from "../../application";
+import { canonicalZone, readJourneyRates, writeJourneyRates, Routes, Time } from "../../application";
 import type { Landscape, Trip, TripId } from "../../domain";
 import type { ScreenContext } from "../contracts";
 import { errorMessage, formChecked, formValue, html } from "../dom";
@@ -14,7 +14,7 @@ let zones: string[] | null = null;
 function timeZones(including: string): string[] {
     if (!zones) {
         const supported = (Intl as typeof Intl & { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf;
-        zones = [...new Set((supported ? supported("timeZone") : [Temporal.systemTimeZone()]).map(canonicalZone))].sort();
+        zones = [...new Set((supported ? supported("timeZone") : [Time.systemTimeZone()]).map(canonicalZone))].sort();
     }
     return zones.includes(including) ? zones : [...zones, including].sort();
 }
@@ -33,7 +33,7 @@ export function openTripEditor(context: ScreenContext, existing?: Trip, onSaved?
 function editor(context: ScreenContext, existing: Trip | undefined, onSaved: ((trip: Trip) => void) | undefined, trips: readonly Trip[], currency: string): void {
     const landscape = existing?.landscape;
 
-    const zone = canonicalZone(existing?.timeZone ?? Temporal.systemTimeZone());
+    const zone = canonicalZone(existing?.timeZone ?? Time.systemTimeZone());
     const body = (message = "") => html`
         <form class="form" data-trip-form novalidate>
             <label class="field field--hero">

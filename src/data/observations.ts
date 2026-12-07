@@ -9,6 +9,7 @@ import { tickClock } from "../domain/graph/clocks";
 import { GRAPH_STORES } from "./graph-layout";
 import { installation, installationFromRows, snapshotTransaction, withGraphLock } from "./graph-store";
 import type { AppDatabase } from "./database";
+import { nowMilliseconds } from "../domain/graph/record-values";
 
 export { MAX_OBSERVATIONS } from "../domain/graph/observations";
 export interface ObservationLease { readonly device: UUID; readonly erasure: number; readonly consent: Revision }
@@ -35,7 +36,7 @@ export class ObservationRepository {
                 const events = rows[GRAPH_STORES.events]!.map(graphEvent), observations = events.filter((event): event is ObservationEvent => isObservation(event)).sort((a, b) => a.id.localeCompare(b.id));
                 if (evidence.observation && !observations.some((row) => row.id === evidence.observation)) throw new ContractError("The reading evidence has already been forgotten.");
                 const local = installationFromRows(rows) ?? installation({ key: STORAGE.installation, device: freshDevice, generation: 0 });
-                const stamp = tickClock(local.device, Date.now(), local.clock), event = observationEvent({ id, type: "observation", schema: 1, stamp, evidence });
+                const stamp = tickClock(local.device, nowMilliseconds(), local.clock), event = observationEvent({ id, type: "observation", schema: 1, stamp, evidence });
                 const store = tx.objectStore(GRAPH_STORES.events); store.add(event); changed = true;
                 const { removed } = retainObservations([...events, event]);
                 for (const key of removed) store.delete(key);

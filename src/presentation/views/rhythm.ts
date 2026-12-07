@@ -2,6 +2,7 @@ import type { DayMark, HabitStatus } from "../../application";
 import type { HabitCadence } from "../../domain";
 import { html, type SafeHtml } from "../dom";
 import { icon } from "../icons";
+import { Time } from "../../application";
 
 export const CADENCES: ReadonlyArray<{ readonly cadence: HabitCadence; readonly label: string }> = [
     { cadence: "daily", label: "Daily" },
@@ -10,7 +11,7 @@ export const CADENCES: ReadonlyArray<{ readonly cadence: HabitCadence; readonly 
 ];
 
 const LETTERS = ["S", "M", "T", "W", "T", "F", "S"];
-const letter = (date: string) => LETTERS[new Date(`${date}T12:00:00Z`).getUTCDay()] ?? "";
+const letter = (date: string) => LETTERS[Time.weekday(date) % 7] ?? "";
 
 /**
  * A habit with the whole journey laid out as days: kept, missed, today, still ahead.

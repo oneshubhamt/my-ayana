@@ -22,7 +22,7 @@ import { DEFAULT_SETTINGS, type PortableSettings } from "../domain/graph/setting
 import { dependency } from "../domain/graph/changes";
 import type { Kind, Role } from "../domain/graph/schema";
 import { readJourney, readLibrary, readRecords, readRelated, readInbox, type GraphRead } from "./graph-reads";
-import { recordedInstant } from "../domain/graph/record-values";
+import { nowMilliseconds, recordedInstant } from "../domain/graph/record-values";
 import { graphRecord, recordGraph } from "../domain/graph/records";
 import type { AppDatabase, AtomicWrite } from "./database";
 import { GRAPH_STORES, GRAPH_STORE_NAMES, storedRecord, readStoredRecord } from "./graph-layout";
@@ -194,7 +194,7 @@ export class GraphRepository {
             const records = trails.map((row) => {
                 if (!isLive(row) || row.kind !== "trail") throw new ContractError("Expected a trail.");
                 owners.add(row.owner!);
-                const forgottenThrough = Math.max(Date.now(), row.data.forgottenThrough ?? 0, ...unpackTrail(row.data.day, row.data.points).map((point) => point.milliseconds));
+                const forgottenThrough = Math.max(nowMilliseconds(), row.data.forgottenThrough ?? 0, ...unpackTrail(row.data.day, row.data.points).map((point) => point.milliseconds));
                 return { before: row, after: graphRecord({ ...row, stamp: context.stamp, revision: advanceRevision(row.revision, context.actor.device), data: { ...row.data, points: "", forgottenThrough } }) };
             });
             count = owners.size;
@@ -227,7 +227,7 @@ export class GraphRepository {
         }, () => [], () => observation);
     }
     /** Recovery lifetime precedes the write lock, as for file publication and sweeping. */
-    compactHistory(now = Date.now()): Promise<{ removed: number }> {
+    compactHistory(now = nowMilliseconds()): Promise<{ removed: number }> {
         return withRecoveryLock(() => withGraphLock(async () => {
             const result = await snapshotTransaction(await this.database.open(), GRAPH_STORE_NAMES, "readwrite", (rows, transaction) => {
                 const before = snapshotFromRows(rows), local = installationFromRows(rows);
@@ -278,8 +278,8 @@ export class GraphRepository {
             const database = await this.database.open();
             const result = await this.writeState(database, (rows, transaction, before) => {
                 const local = installationFromRows(rows) ?? installation({ key: STORAGE.installation, device: freshDevice, generation: 0 });
-                const now = Date.now(), stamp = tickClock(local.device, now, local.clock, latestStamp(before));
-                const context: ActionContext = { id, stamp, at: recordedInstant({ milliseconds: now, zone: Intl.DateTimeFormat().resolvedOptions().timeZone }), actor: { source: "user", device: local.device } };
+                const now = nowMilliseconds(), stamp = tickClock(local.device, now, local.clock, latestStamp(before));
+                const context: ActionContext = { id, stamp, at: recordedInstant({ milliseconds: now, zone: Temporal.Now.timeZoneId() }), actor: { source: "user", device: local.device } };
                 let next = plan(before, context, rows);
                 const introduced = next.event?.records.filter((delta) => isLive(delta.after) && delta.after.kind === "file" && (!delta.before || !isLive(delta.before))) ?? [];
                 if (introduced.length) {

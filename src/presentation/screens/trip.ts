@@ -3,6 +3,7 @@ import { moneyTotal } from "../format";
 import { STORAGE } from "../../domain/storage";
 import {
   Routes,
+  Time,
   THINGS_MODES,
   captureAs,
   parseHabit,
@@ -114,7 +115,7 @@ export class TripScreen implements Screen {
         try { this.openAt = sessionStorage.getItem(key) ?? undefined; sessionStorage.removeItem(key); }
         catch { this.openAt = undefined; }
         root.addEventListener("contextmenu", (event) => {
-            if (this.held && Date.now() - this.held.at < 1200) { event.preventDefault(); return; }
+            if (this.held && Time.now().epochMilliseconds - this.held.at < 1200) { event.preventDefault(); return; }
             const target = event.target instanceof Element ? event.target : null;
             const row = target?.closest<HTMLElement>("[data-thing]");
             const group = target?.closest<HTMLElement>("[data-group-name]");
@@ -186,7 +187,7 @@ export class TripScreen implements Screen {
                 element.classList.remove("is-holding");
                 haptic(12);
                 if (this.showHoldHint) { this.showHoldHint = false; rememberHint(); }
-                this.held = { key: element.dataset.thing ?? element.dataset.groupName ?? "", at: Date.now() };
+                this.held = { key: element.dataset.thing ?? element.dataset.groupName ?? "", at: Time.now().epochMilliseconds };
                 if (element.dataset.groupName) { reset(); renamedByHold = true; this.renameGroup(element.dataset.groupName); return; }
                 lifted = element;
             }, 460);
@@ -228,7 +229,7 @@ export class TripScreen implements Screen {
             reset();
             if (!thing) return;
             // The click that ends a drag or a hold isn't a tap.
-            if (carried) this.held = { key: thing, at: Date.now() };
+            if (carried) this.held = { key: thing, at: Time.now().epochMilliseconds };
             if (carried || !byMouse) swallowNextClick();
             if (carried && group) void this.moveToGroup(thing, group);
             // A mouse click ticks (the click handles it); a finger's hold opens the details.
@@ -273,7 +274,7 @@ export class TripScreen implements Screen {
 
     /** Reads the journey as it is stored now, without painting it. */
     private async load(): Promise<void> {
-        const journey = await this.context.deps.journeys.journey(this.tripId, new Date(), this.view === "things" ? this.mode : undefined);
+        const journey = await this.context.deps.journeys.journey(this.tripId, Time.now(), this.view === "things" ? this.mode : undefined);
         this.journey = journey;
         this.sidePictures = this.view === "journey" ? prepareSideTrips(journey?.sideTrips) : [];
         if (!journey) {
@@ -358,7 +359,7 @@ export class TripScreen implements Screen {
                 }
                 case "company": {
                     // "meet Ravi friday 5pm" is someone to meet, a plan with them in it; anything else, someone met.
-                    const intent = readIntent(text, { now: new Date(), timeZone: journey.trip.timeZone });
+                    const intent = readIntent(text, { now: Time.now(), timeZone: journey.trip.timeZone });
                     if (intent?.kind === "person") {
                         const outcome = await deps.capture.save(intent, tripId, text);
                         toast(outcome.label, undefined, "good");
@@ -384,7 +385,7 @@ export class TripScreen implements Screen {
     /** A typed line as things: a written list ("Toiletries: paste, razor?") or one thing ("3 towels"). */
     private draftsFrom(text: string, journey: JourneyModel): ThingDraft[] {
         const line = parseThingsLine(text);
-        return line?.items ?? [captureAs(text, "thing", { now: new Date(), timeZone: journey.trip.timeZone })].map((intent) => ({
+        return line?.items ?? [captureAs(text, "thing", { now: Time.now(), timeZone: journey.trip.timeZone })].map((intent) => ({
             name: intent.text,
             ...(intent.quantity ? { quantity: intent.quantity } : {}),
             ...(intent.maybe ? { maybe: true } : {}),
@@ -715,7 +716,7 @@ export class TripScreen implements Screen {
             return;
         }
         const heldKey = action.dataset.id ?? action.dataset.groupName;
-        if (this.held && action.matches("[data-thing], [data-group-name]") && heldKey === this.held.key && Date.now() - this.held.at < 1000) { this.held = undefined; return; }
+        if (this.held && action.matches("[data-thing], [data-group-name]") && heldKey === this.held.key && Time.now().epochMilliseconds - this.held.at < 1000) { this.held = undefined; return; }
         // A tick shows at once; its save waits its turn behind any earlier one.
         if (TICKS.includes(action.dataset.act ?? "")) {
             const wasOn = action.getAttribute("aria-pressed") === "true";

@@ -2,7 +2,7 @@ import { prepareSideTrips, sideTripSquares, listenForSideTripNames, type SideTri
 import type { EverydayModel } from "../../application/services/everyday";
 import { whenLayoutChanges } from "../device";
 import { marksFor } from "../shortcut";
-import { Routes, type HomeModel, type JourneyModel, type ShelfTrip, type ThingsMode } from "../../application";
+import { type HomeModel, type JourneyModel, Routes, type ShelfTrip, type ThingsMode, Time } from "../../application";
 import type { Screen, ScreenContext } from "../contracts";
 import { closestAction, errorMessage, html, morph, type SafeHtml } from "../dom";
 import { clock, dateRange, plural, until } from "../format";
@@ -49,7 +49,7 @@ export class HomeScreen implements Screen {
     private paint(): void {
         if (!this.root || !this.model) return;
         const model = this.model;
-        const now = new Date();
+        const now: Temporal.Instant = Time.now();
         const family = new Set<string>();
         const includeChildren = (journey: JourneyModel) => { for (const child of journey.sideTrips ?? []) { family.add(child.trip.id); includeChildren(child); } };
         if (model.focus) includeChildren(model.focus);
@@ -71,8 +71,8 @@ export class HomeScreen implements Screen {
             </div>`);
     }
 
-    private welcome(now: Date): SafeHtml {
-        const hour = now.getHours();
+    private welcome(now: Temporal.Instant): SafeHtml {
+        const hour = Time.zonedParts(now, Time.systemTimeZone()).hour;
         return html`<section class="hero hero--full hero--welcome" data-sky="${skyFor(hour)}" style="--hue:168">
             <div class="hero__sky" aria-hidden="true"></div>
             <div class="hero__text">

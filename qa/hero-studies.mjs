@@ -40,7 +40,7 @@ const addDays = (date, n) => new Date(Date.parse(`${date}T12:00:00Z`) + n * 8640
 
 export function study(key, date, time, { phase = "away", width = 354, height = 340, compact = false, still = true } = {}) {
   const p = PLACES[key];
-  const now = new Date(Application.Temporal.localDateTimeToInstant(`${date}T${time}`, p.tz));
+  const now = Temporal.Instant.from(Application.Time.localDateTimeToInstant(`${date}T${time}`, p.tz));
   const start = phase === "before" ? addDays(date, 12) : phase === "after" ? addDays(date, -8) : addDays(date, -1);
   const trip = { id: `study-${key}-${date}-${time}`, name: p.name, timeZone: p.tz, startDate: start, endDate: addDays(start, 5) };
   const place = { latitude: p.lat, longitude: p.lon, source: "name", approximate: false, name: p.name, timeZone: p.tz };

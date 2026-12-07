@@ -9,7 +9,7 @@ import type { CaptureIntent, CaptureKind } from "../reading/intent";
 import { captureAs } from "../reading/kinds";
 import { readIntent } from "../reading/engine";
 import { selectRecordingTrip, journeyDescendants } from "../journeys";
-import { Temporal } from "../foundation";
+import { Time } from "../foundation";
 import { selectFocusTrip, selectJourney, toggledState, type ExpectedPerson, type JourneyModel, type ThingsMode, type TimelineEntry } from "../journey";
 import type { TripSnapshotLoader } from "../snapshots";
 import type { ItineraryService } from "./itinerary";
@@ -59,14 +59,14 @@ export class JourneyService {
         private readonly inbox: InboxRepository,
     ) {}
 
-    async journey(tripId: TripId, now: Date = new Date(), mode?: ThingsMode): Promise<JourneyModel | undefined> {
+    async journey(tripId: TripId, now: Temporal.Instant = Time.now(), mode?: ThingsMode): Promise<JourneyModel | undefined> {
         const trip = await this.trips.get(tripId);
         if (!trip) return undefined;
         const [allTripItems, catalog] = await Promise.all([this.tripItems.list(), this.trips.catalog()]);
         return this.journeyFor(trip, now, allTripItems, catalog.items, mode);
     }
 
-    async home(now: Date = new Date()): Promise<HomeModel> {
+    async home(now: Temporal.Instant = Time.now()): Promise<HomeModel> {
         const [catalog, allTripItems, items, inboxItems] = await Promise.all([
             this.trips.catalog("all"),
             this.tripItems.list(),
@@ -103,7 +103,7 @@ export class JourneyService {
     }
 
     /** Answers a question from the + bar about one journey. Nothing is changed. */
-    async answer(ask: Exclude<Ask, { kind: "go" }>, tripId: TripId, now: Date = new Date()): Promise<Answer | undefined> {
+    async answer(ask: Exclude<Ask, { kind: "go" }>, tripId: TripId, now: Temporal.Instant = Time.now()): Promise<Answer | undefined> {
         const journey = await this.journey(tripId, now);
         return journey ? answerFrom(journey, ask) : undefined;
     }
@@ -119,7 +119,7 @@ export class JourneyService {
             .map((trip) => ({ trip, status: this.trips.classify(trip), itemCount: counts.get(trip.id) ?? 0 }));
     }
 
-    private async journeyFor(trip: Trip, now: Date, allTripItems: readonly TripItem[], trips: readonly Trip[], mode?: ThingsMode): Promise<JourneyModel> {
+    private async journeyFor(trip: Trip, now: Temporal.Instant, allTripItems: readonly TripItem[], trips: readonly Trip[], mode?: ThingsMode): Promise<JourneyModel> {
         const snapshot = await this.loader.load(trip.id, "journey");
         const model = selectJourney(snapshot, trip, now, { allTripItems, ...(mode ? { mode } : {}) });
         const sideTrips = await Promise.all(trips.filter((child) => child.parentId === trip.id).map((child) => this.journeyFor(child, now, allTripItems, trips)));
@@ -196,7 +196,7 @@ export interface CaptureOutcome {
 
 /** Saves what the "+" bar understood, into the right place. */
 export class CaptureService {
-    private execute?: (intent: CaptureIntent, trip: TripId | undefined, original: string, now: Date, execution: ReadingExecution) => Promise<CaptureOutcome>;
+    private execute?: (intent: CaptureIntent, trip: TripId | undefined, original: string, now: Temporal.Instant, execution: ReadingExecution) => Promise<CaptureOutcome>;
     executeWith(execute: NonNullable<CaptureService["execute"]>): void { this.execute = execute; }
     constructor(
         private readonly trips: TripService,
@@ -214,24 +214,24 @@ export class CaptureService {
         private readonly travel: Pick<TravelService, "setHabitSatisfied">,
     ) {}
 
-    async understand(text: string, tripId: TripId | undefined, kind?: CaptureKind, now: Date = new Date()): Promise<CaptureIntent | undefined> {
+    async understand(text: string, tripId: TripId | undefined, kind?: CaptureKind, now: Temporal.Instant = Time.now()): Promise<CaptureIntent | undefined> {
         const trip = tripId ? await this.trips.get(tripId) : undefined;
         const habits = trip ? (await this.goalsHabits.catalog(trip.id)).habits.map((habit) => habit.title) : [];
-        const context = { now, timeZone: trip?.timeZone ?? Temporal.systemTimeZone(), ...(trip ? { habits } : { noJourney: true }) };
+        const context = { now, timeZone: trip?.timeZone ?? Time.systemTimeZone(), ...(trip ? { habits } : { noJourney: true }) };
         if (!text.trim()) return undefined;
         return kind ? captureAs(text, kind, context) : readIntent(text, context);
     }
 
-    async save(intent: CaptureIntent, tripId: TripId | undefined, original: string, now: Date = new Date(), execution: ReadingExecution = {}): Promise<CaptureOutcome> {
+    async save(intent: CaptureIntent, tripId: TripId | undefined, original: string, now: Temporal.Instant = Time.now(), execution: ReadingExecution = {}): Promise<CaptureOutcome> {
         if (this.execute) return this.execute(intent, tripId, original, now, execution);
         const trip = tripId ? await this.trips.get(tripId) : undefined;
         if (intent.kind === "journey") {
-            const timeZone = Temporal.systemTimeZone();
-            const startDate = intent.when?.slice(0, 10) ?? Temporal.dateInTimeZone(now, timeZone);
+            const timeZone = Time.systemTimeZone();
+            const startDate = intent.when?.slice(0, 10) ?? Time.dateInTimeZone(now, timeZone);
             const endDate = intent.until ?? startDate;
             const created = await this.trips.create({
                 name: intent.text, startDate, endDate, timeZone,
-                kind: Temporal.dayDistance(startDate, endDate) > 30 ? "extended" : "short",
+                kind: Time.dayDistance(startDate, endDate) > 30 ? "extended" : "short",
             });
             await this.packing.addEssentials(created.id);
             return { kind: "journey", label: `New journey · ${created.name}`, tripId: created.id };
@@ -297,7 +297,7 @@ export class CaptureService {
                     return { kind: "expense", label: `To pay · ${intent.text}`, tripId: trip.id };
                 }
                 await this.money.createExpense(trip.id, {
-                    ...capturedMoney(original, intent.amount), note: intent.text, occurredOn: intent.when?.slice(0, 10) ?? Temporal.dateInTimeZone(now, trip.timeZone),
+                    ...capturedMoney(original, intent.amount), note: intent.text, occurredOn: intent.when?.slice(0, 10) ?? Time.dateInTimeZone(now, trip.timeZone),
                     ...(intent.category ? { categoryName: intent.category } : {}),
                 });
                 return { kind: "expense", label: `Spent · ${intent.text}`, tripId: trip.id };
@@ -325,7 +325,7 @@ export class CaptureService {
                 if (intent.checkIn) {
                     const { habits } = await this.goalsHabits.catalog(trip.id);
                     const habit = habits.find((entry) => entry.title === intent.text) ?? await this.goalsHabits.createHabit(trip.id, { title: intent.text, cadence: "flexible" });
-                    await this.travel.setHabitSatisfied(habit.id, trip.id, (intent.when?.slice(0, 10) ?? Temporal.dateInTimeZone(now, trip.timeZone)) as ISODate, true);
+                    await this.travel.setHabitSatisfied(habit.id, trip.id, (intent.when?.slice(0, 10) ?? Time.dateInTimeZone(now, trip.timeZone)) as ISODate, true);
                     return { kind: "rhythm", label: `Kept · ${habit.title}`, tripId: trip.id };
                 }
                 if (intent.cadence && intent.cadence !== "flexible") {
@@ -372,8 +372,8 @@ export class CaptureService {
     }
 }
 
-function defaultWhen(trip: Trip, now: Date): string {
-    const today = Temporal.dateInTimeZone(now, trip.timeZone);
+function defaultWhen(trip: Trip, now: Temporal.Instant): string {
+    const today = Time.dateInTimeZone(now, trip.timeZone);
     const date = trip.startDate && today < trip.startDate ? trip.startDate : today;
     return `${date}T12:00`;
 }

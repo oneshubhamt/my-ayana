@@ -37,10 +37,11 @@ export function historyEvent(value: unknown): HistoryEvent {
 /** UTC calendar anniversary, clamped on leap day; retain the whole boundary day. */
 export function historyCutoff(now: number): number {
     if (!Number.isFinite(now)) throw new ContractError("Invalid history retention time.");
-    const date = new Date(now);
-    if (!Number.isFinite(date.getTime())) throw new ContractError("Invalid history retention time.");
-    const year = date.getUTCFullYear() - 1, month = date.getUTCMonth();
-    return Date.UTC(year, month, Math.min(date.getUTCDate(), new Date(Date.UTC(year, month + 1, 0)).getUTCDate()));
+    let today: Temporal.PlainDate;
+    try { today = Temporal.Instant.fromEpochMilliseconds(Math.trunc(now)).toZonedDateTimeISO("UTC").toPlainDate(); }
+    catch { throw new ContractError("Invalid history retention time."); }
+    // A year back; a leap day falls back to 28 February.
+    return today.subtract({ years: 1 }, { overflow: "constrain" }).toZonedDateTime("UTC").epochMilliseconds;
 }
 export function compactHistory(input: GraphSnapshot, now: number, id: UUID, stamp: ChangeStamp) {
     const before = graphSnapshot(input), cutoff = historyCutoff(now);

@@ -80,11 +80,12 @@ describe("civil time and elapsed time retain their different meanings", () => {
     });
   });
 
-  test("missing native Temporal fails explicitly instead of substituting device-local dates", () => {
+  test("without Temporal, zoned time fails loudly instead of substituting device-local dates", () => {
+    // The app never reaches this: it starts only once Temporal is there, native or from temporal.js.
     const api = globalThis.Temporal;
     try {
       globalThis.Temporal = undefined;
-      assert.throws(() => G.resolveClock(clock("2026-01-01")), /Native Temporal/);
+      assert.throws(() => G.resolveClock(clock("2026-01-01")), TypeError);
     } finally { globalThis.Temporal = api; }
   });
 });

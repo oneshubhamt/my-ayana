@@ -12,8 +12,8 @@ import { say } from "./app.mjs";
 import { installIndexedDb } from "./indexeddb.mjs";
 
 /**
- * Runs `work` deterministically: the clock starts at `clock` and advances exactly one
- * millisecond each time it is read, and new ids come from a counter. The same seed is then
+ * Runs `work` deterministically: the clock (Date and Temporal.Now) starts at `clock` and advances
+ * exactly one millisecond each time it is read, and new ids come from a counter. The same seed is then
  * the same data, byte for byte, on every run and every machine (a journey's colour comes
  * from its id; ties in order fall back to it).
  */
@@ -33,10 +33,16 @@ async function deterministic(clock, work) {
     for (let index = 0; index < bytes.length; index += 1) bytes[index] = ++serial % 256;
     return array;
   };
+  // The app reads the clock through Temporal: its Now ticks with the same clock.
+  const Now = Temporal.Now, realNow = { ...Object.fromEntries(Object.getOwnPropertyNames(Now).map((name) => [name, Now[name]])) };
+  const instant = () => Temporal.Instant.fromEpochMilliseconds(tick++);
+  const zoned = (zone = Now.timeZoneId()) => instant().toZonedDateTimeISO(zone);
   globalThis.Date = Ticking;
-  try { return await work(new Ticking()); }
+  Object.assign(Now, { instant, zonedDateTimeISO: zoned, plainDateTimeISO: (zone) => zoned(zone).toPlainDateTime(), plainDateISO: (zone) => zoned(zone).toPlainDate(), plainTimeISO: (zone) => zoned(zone).toPlainTime() });
+  try { return await work(instant()); }
   finally {
     globalThis.Date = Real;
+    Object.assign(Now, realNow);
     crypto.randomUUID = randomUUID;
     crypto.getRandomValues = getRandomValues;
   }

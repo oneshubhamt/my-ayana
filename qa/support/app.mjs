@@ -57,7 +57,7 @@ export async function say(app, tripId, text, now) {
  */
 export async function livedInJourney(app) {
   const trip = await app.trips.create({ name: "Hampi", kind: "short", startDate: "2026-09-28", endDate: "2026-10-03", timeZone: "Asia/Kolkata" });
-  const now = new Date("2026-09-29T04:30:00Z");
+  const now = Temporal.Instant.from("2026-09-29T04:30:00Z");
   await app.library.addStarterItems();
   await app.library.create({ name: "Contact lenses", category: "Toiletries", essential: true, defaultQuantity: 2 });
   await app.packing.addEssentials(trip.id);
@@ -124,4 +124,4 @@ export const plan = (id, startsAt, extra = {}) => ({
   id, tripId: "trip-1", title: id, startsAt, personIds: [], documentIds: [], expenseIds: [], completed: false, createdAt: at, updatedAt: at, ...extra,
 });
 export const task = (id, extra = {}) => ({ id, tripId: "trip-1", title: id, completed: false, createdAt: at, updatedAt: at, ...extra });
-export const noon = (date) => new Date(`${date}T12:00:00Z`);
+export const noon = (date) => Temporal.Instant.from(`${date}T12:00:00Z`);

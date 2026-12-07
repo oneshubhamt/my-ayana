@@ -1,5 +1,5 @@
 import { moneyTotal } from "../format";
-import { Routes, Temporal, type AppPlace, type Answer, type Ask, type JourneyPart, type ThingsMode, type TimelineEntry } from "../../application";
+import { Routes, Time, type AppPlace, type Answer, type Ask, type JourneyPart, type ThingsMode, type TimelineEntry } from "../../application";
 import { html, type SafeHtml } from "../dom";
 import { clock, dayName,  plural } from "../format";
 import type { IconName } from "../icons";
@@ -63,7 +63,7 @@ export const ASK_LOADING: AskView = { icon: "help", label: "Ask", body: html`<st
 const few = (titles: readonly string[], count = 3) => titles.slice(0, count).join(", ") + (titles.length > count ? `, +${titles.length - count}` : "");
 
 function when(entry: TimelineEntry): string {
-    return entry.at && !entry.allDay ? `${clock(entry.at, entry.timeZone ?? Temporal.systemTimeZone())} ${entry.title}` : entry.title;
+    return entry.at && !entry.allDay ? `${clock(entry.at, entry.timeZone ?? Time.systemTimeZone())} ${entry.title}` : entry.title;
 }
 
 export function answerView(answer: Answer, today: string): AskView {
@@ -83,8 +83,8 @@ export function answerView(answer: Answer, today: string): AskView {
         case "next": {
             const entry = answer.entry;
             if (!entry) return { icon: "clock", label: "Next", body: html`<strong>Nothing coming up</strong>` };
-            const day = entry.at ? dayName(Temporal.dateInTimeZone(new Date(entry.at), entry.timeZone ?? Temporal.systemTimeZone()), today) : "";
-            return { icon: "clock", label: "Next", body: html`<strong>${entry.title}</strong><small>${[day, entry.at && !entry.allDay ? clock(entry.at, entry.timeZone ?? Temporal.systemTimeZone()) : ""].filter(Boolean).join(" · ")}</small>` };
+            const day = entry.at ? dayName(Time.dateInTimeZone(entry.at, entry.timeZone ?? Time.systemTimeZone()), today) : "";
+            return { icon: "clock", label: "Next", body: html`<strong>${entry.title}</strong><small>${[day, entry.at && !entry.allDay ? clock(entry.at, entry.timeZone ?? Time.systemTimeZone()) : ""].filter(Boolean).join(" · ")}</small>` };
         }
         case "left": {
             const label = LEFT_LABELS[answer.mode];
@@ -100,7 +100,7 @@ export function answerView(answer: Answer, today: string): AskView {
         case "meeting": {
             const [first] = answer.people;
             if (!first) return { icon: "pin", label: "Expecting", body: html`<strong>No one expected</strong>` };
-            const soonest = `${dayName(Temporal.dateInTimeZone(new Date(first.at), first.timeZone), today)} · ${first.plan}`;
+            const soonest = `${dayName(Time.dateInTimeZone(first.at, first.timeZone), today)} · ${first.plan}`;
             return { icon: "pin", label: "Expecting", body: html`<strong>${few(answer.people.map((person) => person.name))}</strong><small>${soonest}</small>` };
         }
     }

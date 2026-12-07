@@ -23,6 +23,7 @@ import { tickClock } from "../domain/graph/clocks";
 import { STORAGE } from "../domain/storage";
 import { GRAPH_STORES, GRAPH_STORE_NAMES } from "./graph-layout";
 import { installation, latestStamp, snapshotFromRows, snapshotTransaction, withGraphLock } from "./graph-store";
+import { instantMilliseconds, nowMilliseconds } from "../domain/graph/record-values";
 
 export const BACKUP_FORMAT = "ayana.backup";
 export const BACKUP_FORMAT_VERSION = 9;
@@ -86,17 +87,18 @@ const isText = (value: unknown): value is string => typeof value === "string";
 const isNonEmptyText = (value: unknown): value is string =>
   isText(value) && value.trim().length > 0;
 const isInstant = (value: unknown): value is string =>
-  isText(value) && Number.isFinite(Date.parse(value));
+  isText(value) && Number.isFinite(instantMilliseconds(value));
 
 const isDate = (value: unknown): value is string => {
   if (!isText(value) || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     return false;
   }
-  const date = new Date(`${value}T00:00:00Z`);
-  return (
-    !Number.isNaN(date.getTime()) &&
-    date.toISOString().slice(0, 10) === value
-  );
+  try {
+    Temporal.PlainDate.from(value);
+    return true;
+  } catch {
+    return false;
+  }
 };
 
 const isTimeZone = (value: unknown): value is string => {
@@ -104,8 +106,8 @@ const isTimeZone = (value: unknown): value is string => {
     return false;
   }
   try {
-    new Intl.DateTimeFormat("en-US", { timeZone: value }).format();
-    return true;
+    // A zone's own name: Temporal would also read one out of a whole date-time.
+    return Temporal.Instant.fromEpochMilliseconds(0).toZonedDateTimeISO(value).timeZoneId.toLowerCase() === value.toLowerCase();
   } catch {
     return false;
   }
@@ -387,7 +389,7 @@ export class BackupRepository {
           const store = transaction.objectStore(name); store.clear();
           for (const record of checked[name]) store.put(name === GRAPH_STORES.records ? storedRecord(record as import("../domain/graph/persistence").RecordState) : record);
         }
-        transaction.objectStore(GRAPH_STORES.settings).put(installation({ key: STORAGE.installation, device, generation: 0, clock: tickClock(device, Date.now(), undefined, latestStamp(checked)) }));
+        transaction.objectStore(GRAPH_STORES.settings).put(installation({ key: STORAGE.installation, device, generation: 0, clock: tickClock(device, nowMilliseconds(), undefined, latestStamp(checked)) }));
       });
       this.database.graphCommitted();
     });

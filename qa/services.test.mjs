@@ -7,7 +7,7 @@ import { Application, everything, freshApp, say, packingOf } from "./support/app
 import { forAll } from "./support/property.mjs";
 
 // Wednesday 30 September 2026, 09:00 in Kolkata, on the third day of a journey.
-const now = new Date("2026-09-30T03:30:00Z");
+const now = Temporal.Instant.from("2026-09-30T03:30:00Z");
 async function journey(overrides = {}) {
   const app = freshApp();
   const trip = await app.trips.create({ name: "Hampi", kind: "short", startDate: "2026-09-28", endDate: "2026-10-03", timeZone: "Asia/Kolkata", ...overrides });

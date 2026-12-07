@@ -4,7 +4,7 @@ import { freshApp, storedData, runtime } from "./support/app.mjs";
 const { Graph: G, Application: A } = runtime;
 const make = (app, name = "Hampi", extra = {}) => app.trips.create({ name, kind: "short", startDate: "2026-10-01", endDate: "2026-10-31", timeZone: "Asia/Kolkata", ...extra });
 const add = (app, trip, name) => app.packing.add(trip.id, { name, quantity: 1, acquiredDuringTrip: false });
-const reading = (minute = 0, patch = {}) => ({ latitude: 15.335 + minute / 1000, longitude: 76.46, accuracy: 30, at: new Date(Date.UTC(2026, 9, 12, 6, minute)), timeZone: "Asia/Kolkata", ...patch });
+const reading = (minute = 0, patch = {}) => ({ latitude: 15.335 + minute / 1000, longitude: 76.46, accuracy: 30, at: Temporal.Instant.fromEpochMilliseconds(Date.UTC(2026, 9, 12, 6, minute)), timeZone: "Asia/Kolkata", ...patch });
 const live = (app, kind) => app.database.graph.byKind(kind);
 const edit = (app, trip, fields) => app.trips.update(trip.id, { ...trip, ...fields });
 
@@ -113,7 +113,7 @@ test("packed trail facts retain days, reject late and poor readings, and are abs
     assert.equal((await app.whereabouts.note(trip.id, reading(11))).kept, true);
     assert.equal((await app.whereabouts.note(trip.id, reading(4, { latitude: 17 }))).kept, false);
     assert.equal((await app.whereabouts.note(trip.id, reading(20, { accuracy: 5000 }))).kept, false);
-    assert.equal((await app.whereabouts.note(trip.id, reading(0, { at: new Date("2026-10-13T00:00:00Z") }))).kept, true);
+    assert.equal((await app.whereabouts.note(trip.id, reading(0, { at: Temporal.Instant.from("2026-10-13T00:00:00Z") }))).kept, true);
     const points = await app.whereabouts.trail(trip.id); assert.equal(points.length, 3);
     const trails = await live(app, "trail"); assert.equal(trails.length, 2);
     for (const row of trails) { assert.equal(row.id, await G.semanticId(G.recordId(trip.id), ["trail", row.data.day, String(row.data.part)])); assert.equal(Buffer.from(row.data.points, "base64").length % 16, 0); }
@@ -156,7 +156,7 @@ test("full trail chunks roll over, reject overflow atomically, and can record ag
         data: { day, part, zone: "Asia/Kolkata", points: G.packTrail(day, Array.from({ length: G.TRAIL_POINTS_PER_CHUNK }, (_, i) => ({ milliseconds: start + (part * G.TRAIL_POINTS_PER_CHUNK + i) * 1000, latitude: part === 1 && i === 0 ? 16 : 15, longitude: 76.46, accuracy: 30 }))) } });
     const first = await chunk(0);
     await app.database.graph.commit({ expect: [{ id: first.id, revision: null }], put: [first] });
-    const after = (seconds) => reading(0, { at: new Date(start + seconds * 1000), latitude: 16, opening: true });
+    const after = (seconds) => reading(0, { at: Temporal.Instant.fromEpochMilliseconds(start + seconds * 1000), latitude: 16, opening: true });
     assert.equal((await app.whereabouts.note(trip.id, after(1024))).kept, true);
     assert.deepEqual((await live(app, "trail")).map((row) => G.unpackTrail(day, row.data.points).length).sort((a, b) => a - b), [1, 1024]);
     const drafts = await Promise.all(Array.from({ length: 7 }, (_, i) => chunk(i + 1))), existing = await live(app, "trail");
@@ -166,7 +166,7 @@ test("full trail chunks roll over, reject overflow atomically, and can record ag
     await app.whereabouts.forgetPositions(trip.id);
     const future = Math.max(Date.now(), start + 8192 * 1000) + 1000, date = new Date(future).toISOString().slice(0, 10);
     const currentTrip = await app.trips.get(trip.id); await edit(app, currentTrip, { startDate: date, endDate: date });
-    assert.equal((await app.whereabouts.note(trip.id, reading(0, { at: new Date(future), opening: true }))).kept, true);
+    assert.equal((await app.whereabouts.note(trip.id, reading(0, { at: Temporal.Instant.fromEpochMilliseconds(future), opening: true }))).kept, true);
     assert.equal((await app.whereabouts.trail(trip.id)).length, 1);
 });
 

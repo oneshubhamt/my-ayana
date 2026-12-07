@@ -119,3 +119,29 @@ test("the reader's layers build on the ones below: language, then things and rec
     }
   }
 });
+
+test("every date and time goes through Temporal: no Date in the app, and one place builds date formatters", () => {
+  for (const { file, text } of sources) {
+    const code = text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+    const line = code.split("\n").findIndex((candidate) => /\bDate\b/.test(candidate));
+    assert.equal(line, -1, `${file} uses Date; use Time (application/foundation.ts) or Temporal`);
+    if (file !== "src/application/foundation.ts") assert.ok(!/new Intl\.DateTimeFormat\b/.test(code), `${file} builds its own date formatter; use Time.format, Time.formatDay or Time.formatter`);
+  }
+});
+
+test("browsers without Temporal get Ayana's own temporal.js, from beside app.js and never from a CDN", () => {
+  const pkg = JSON.parse(read("package.json"));
+  const polyfill = pkg.devDependencies?.["temporal-polyfill"];
+  assert.match(String(polyfill), /^\d+\.\d+\.\d+$/, "the polyfill is pinned");
+  const bundle = read("temporal.js");
+  assert.ok(bundle.startsWith(`/*! temporal-polyfill ${polyfill} `), "temporal.js is built from the pinned polyfill");
+  assert.ok(bundle.includes("MIT License") && bundle.includes("Copyright (c)"), "temporal.js carries its licence");
+  const loader = read("src/presentation/temporal-loader.ts");
+  assert.ok(loader.includes('source = "temporal.js"') && !/https?:\/\//.test(loader), "the loader asks for temporal.js from Ayana's own folder");
+  assert.ok(read("src/main.ts").includes("withTemporal(installAyana)"), "the app starts once Temporal is there");
+  assert.ok(read("scripts/build.mjs").includes('outfile: "temporal.js"'), "the build makes temporal.js");
+  // The file worker has its own global scope, which temporal.js does not reach: its own work stays clear of time.
+  for (const file of ["src/data/file-worker.ts", "src/data/file-images.ts", "src/data/file-types.ts", "src/data/file-hash.js"]) {
+    assert.ok(!/\bTemporal\b|\bTime\.|\bday\(|\btimeZone\(|\brecordedInstant\(|nowMilliseconds|instantText|instantMilliseconds/.test(read(file)), `${file} handles time, which the file worker cannot`);
+  }
+});

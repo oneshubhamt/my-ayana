@@ -6,7 +6,7 @@
 2. **Prefer laws to examples.** Where a rule can be stated for every input, state it and check it over generated inputs: a round trip (write, read back, write again), a partition (every thing is in exactly one place), a sum (money adds up), an identity (add then remove leaves no trace), an ordering (saves run in turn). Where the space is small, check all of it. Keep an example when it documents one specific case: a phrase, a date, a time zone.
 3. **Check relations, not magic numbers.** "As many laid out as there are essentials in the library", not "13". The starter set, the copy and the layout can change without breaking a test that still holds.
 4. **Run the real thing, fake only the edges.** The app's own services and data layer (`composeServices()`, the same wiring the browser uses) over an in-memory IndexedDB that follows the browser's rules; the real app in a real browser. The fakes are IndexedDB in Node and the clock.
-5. **Be deterministic.** A pinned clock and time zone; seeded generators; seeds built the same way byte for byte; waits for conditions, never for time. A failing law prints its seed and case, and reruns the same way.
+5. **Be deterministic.** A pinned clock and time zone (both `Date` and `Temporal.Now`, which is how the app reads the clock); seeded generators; seeds built the same way byte for byte; waits for conditions, never for time. A failing law prints its seed and case, and reruns the same way.
 6. **A test must fail for the bug it guards.** When adding one, break the code it protects and watch it fail. A test that can't fail protects nothing.
 7. **Fast where it can be.** Logic is tested in Node, in seconds. The browser is for what only a browser shows: layout, touch and mouse, the page's own storage, how it looks.
 
@@ -46,8 +46,9 @@
 | `perf/reader.mjs` | The + bar's reader, a keystroke at a time, with 1,000 and 10,000 records |
 | `learn.mjs` | Not a test: fits the reader's cost table to the labelled lines (5-fold cross-validated) and calibrates it; `--write` ships it to `src/application/lattice/learned.ts` |
 | `files.test.mjs` / `browser/files.mjs` | Verified byte publication, fault/cancellation rollback, immutable file identities, retained-history cleanup, complete archives and damaged-state repair; actual OPFS, image worker, audio playback and file-only journal notes on localhost |
+| `time.test.mjs` / `browser/temporal.mjs` | Dates and times on Temporal: stored text as Ayana has always written it, calendar arithmetic and local times at daylight-saving changes against independent oracles, days the same in any device zone; in Chromium with native Temporal taken away, `temporal.js` loaded and the basics kept on the journey's clock |
 | `coverage.mjs` | Coverage of the rules, per source file, with a ratchet floor |
-| `support/` | `app.mjs` (the app over in-memory IndexedDB), `indexeddb.mjs`, `property.mjs` (laws), `browser.mjs` (driving Chromium), `seed.mjs` (journeys to start from) |
+| `support/` | `app.mjs` (the app over in-memory IndexedDB), `indexeddb.mjs`, `property.mjs` (laws), `browser.mjs` (driving Chromium), `seed.mjs` (journeys to start from), `without-temporal.mjs` (Node as a browser without Temporal: `temporal.js` in its place) |
 
 ## Where a new test goes
 
@@ -63,7 +64,8 @@
 ## Commands
 
 ~~~bash
-npm test               # build, then unit and integration tests (seconds)
+npm test               # build, then unit and integration tests, natively and again on temporal.js alone
+npm run test:without-temporal  # just the second run: the tests as a browser without Temporal (Safari, for now) runs them
 npm run qa:coverage    # coverage of the rules; fails below the floor
 npm run qa:browser     # the app in Chromium (set CHROME_BIN if Chrome isn't on the path)
 npm run qa:perf        # performance budgets

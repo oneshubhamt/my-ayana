@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { freshApp, storedData, runtime } from "./support/app.mjs";
 const { Graph: G, Application: A } = runtime;
-const now = new Date("2026-10-23T06:00:00Z"), today = "2026-10-23";
+const now = Temporal.Instant.from("2026-10-23T06:00:00Z"), today = "2026-10-23";
 const data = (extra = {}) => G.intentData({ name: "Renew passport", end: "action", important: false, status: { state: "open" }, ...extra });
 const read = (app, at = now, zone = "Asia/Kolkata") => app.everyday.catalog(at, zone);
 const plan = (app, extra = {}) => app.intents.save({ data: data(extra) });
@@ -47,7 +47,7 @@ test("Everyday never borrows an arrival from a journey and clock deadlines use t
     await app.intents.save({ data: data({ when: { type: "arrival" } }), place });
     await app.money.saveEntry(undefined, { state: "planned", title: "Bill", dueAtLocal: "2026-10-23T08:00", timeZone: "Pacific/Honolulu" });
     const model = await read(app); assert.equal(model.dueCount, 0); assert.equal(model.intents[0].detail, "On arriving at Station");
-    assert.equal((await read(app, new Date("2026-10-23T19:00Z"))).dueCount, 1);
+    assert.equal((await read(app, Temporal.Instant.from("2026-10-23T19:00Z"))).dueCount, 1);
 });
 
 test("Everyday money preserves identity, native balances, links, exact decimals and checked undo", async () => {

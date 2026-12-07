@@ -1,8 +1,10 @@
 import { minorDigits, type Amount, type CurrencyTotal } from "../domain/graph/values";
 import type { SumTotal } from "../domain/graph/money";
-import { Temporal } from "../application";
+import { instantMilliseconds } from "../domain/graph/record-values";
+import { Time } from "../application";
 
-const noon = (date: string) => Temporal.isoDateAtNoon(date);
+/** A calendar day as an instant to format in UTC: noon there, the same day for everyone. */
+const noon = (date: string) => Time.noon(date, "UTC").epochMilliseconds;
 
 const numberFormats = new Map<string, Intl.NumberFormat>();
 function numberFormat(options: Intl.NumberFormatOptions): Intl.NumberFormat {
@@ -32,9 +34,9 @@ export function moneyTotal(total: SumTotal): string {
 
 export function dateRange(start: string | undefined, end: string | undefined): string {
     if (!start || !end) return "Dates open";
-    const format = Temporal.formatter(undefined, { day: "numeric", month: "short", year: "numeric" });
+    const format = Time.formatter(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
     try {
-        const ranged = format as Intl.DateTimeFormat & { formatRange(start: Date, end: Date): string };
+        const ranged = format as Intl.DateTimeFormat & { formatRange(start: number, end: number): string };
         return start === end ? format.format(noon(start)) : ranged.formatRange(noon(start), noon(end));
     }
     catch {
@@ -44,28 +46,29 @@ export function dateRange(start: string | undefined, end: string | undefined): s
 
 
 export function dayName(date: string, today: string): string {
-    const distance = Temporal.dayDistance(today, date);
+    const distance = Time.dayDistance(today, date);
     if (distance === 0) return "Today";
     if (distance === 1) return "Tomorrow";
     if (distance === -1) return "Yesterday";
     const options: Intl.DateTimeFormatOptions = distance > 0 && distance < 7
         ? { weekday: "long" }
         : { weekday: "short", day: "numeric", month: "short" };
-    return Temporal.formatter(undefined, options).format(noon(date));
+    return Time.formatDay(date, options);
 }
 
 export function clock(instant: string, timeZone: string): string {
-    return Temporal.formatter(undefined, { hour: "numeric", minute: "2-digit", timeZone }).format(new Date(instant));
+    return Time.format(instant, timeZone, { hour: "numeric", minute: "2-digit" });
 }
 
 export function localClock(hour: number, minute: number): string {
-    const date = new Date(2000, 0, 1, hour, minute);
-    return Temporal.formatter(undefined, { hour: "numeric", minute: "2-digit" }).format(date);
+    // A wall-clock time alone: shown as that time on a plain day, in UTC, so no zone moves it.
+    const at = Temporal.PlainDate.from("2000-01-01").toZonedDateTime({ timeZone: "UTC", plainTime: { hour, minute } });
+    return Time.format(at.toInstant(), "UTC", { hour: "numeric", minute: "2-digit" });
 }
 
 /** "in 45 min", "in 3 h", "in 2 days". */
-export function until(instant: string, now: Date = new Date()): string {
-    const minutes = Math.round((new Date(instant).getTime() - now.getTime()) / 60000);
+export function until(instant: string, now: Temporal.Instant = Time.now()): string {
+    const minutes = Math.round((instantMilliseconds(instant) - now.epochMilliseconds) / 60000);
     if (minutes < -1) return "now";
     if (minutes < 1) return "now";
     if (minutes < 60) return `in ${minutes} min`;
@@ -78,8 +81,8 @@ export function until(instant: string, now: Date = new Date()): string {
 }
 
 /** "just now", "5 min ago", "yesterday", "3 Oct". */
-export function ago(instant: string, now: Date = new Date()): string {
-    const minutes = Math.round((now.getTime() - new Date(instant).getTime()) / 60000);
+export function ago(instant: string, now: Temporal.Instant = Time.now()): string {
+    const minutes = Math.round((now.epochMilliseconds - instantMilliseconds(instant)) / 60000);
     if (minutes < 1) return "just now";
     if (minutes < 60) return `${minutes} min ago`;
     const hours = Math.round(minutes / 60);
@@ -87,7 +90,7 @@ export function ago(instant: string, now: Date = new Date()): string {
     const days = Math.round(hours / 24);
     if (days === 1) return "yesterday";
     if (days < 7) return `${days} days ago`;
-    return Temporal.formatter(undefined, { day: "numeric", month: "short" }).format(new Date(instant));
+    return Time.format(instant, Time.systemTimeZone(), { day: "numeric", month: "short" });
 }
 
 export function plural(count: number, one: string, many = `${one}s`): string {

@@ -71,6 +71,7 @@ import {
   type CheckpointPayload,
 } from "./application";
 import { AppShell, kernel } from "./presentation";
+import { hasTemporal } from "./presentation/temporal-loader";
 import { BrowserDownloadBackupDestination } from "./presentation/backup-destination";
 
 /**
@@ -272,18 +273,23 @@ export function composeAyana(): AppShell {
   });
 }
 
-function renderFatalStartupError(error: unknown): void {
+function renderFatalStartupError(error: unknown, explanation = "The application shell could not be initialized in this browser."): void {
   console.error("Application failed to start.", error);
   const root = document.querySelector("#app");
   if (!root) return;
   root.innerHTML = `
     <main class="fatal-error">
       <h1>Ayana could not start</h1>
-      <p>The application shell could not be initialized in this browser.</p>
+      <p>${explanation}</p>
     </main>`;
 }
 
 export function installAyana(): void {
+  if (!hasTemporal()) {
+    renderFatalStartupError(new Error("Temporal is missing and temporal.js did not load."),
+      "This browser has no Temporal for dates and times, and temporal.js, which should sit beside app.js, did not load.");
+    return;
+  }
   kernel.start();
 
   const mount = () => {

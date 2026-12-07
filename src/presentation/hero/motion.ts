@@ -3,7 +3,7 @@
  * screen, with the opening when a journey is opened; shooting stars in a dark sky; and the calendar
  * of life that comes and goes, each only where it is true.
  */
-import { Astronomy } from "../../application";
+import { Astronomy, Time } from "../../application";
 import { MOTION, reducedMotion } from "../dom";
 import { bowGeometry } from "./bow";
 import { f1 } from "./colour";
@@ -45,14 +45,14 @@ function show(el: HTMLElement, upTo: number, built: number, fade = false): void 
     el.querySelectorAll<HTMLElement | SVGElement>(".hero__layer[data-at]:not([data-live-in])").forEach((layer) => {
         const at = Number(layer.dataset.at);
         if (at > upTo) return;
-        layer.style.setProperty("--late", `${Math.max(0, Date.now() - built) / 1000}s`);
+        layer.style.setProperty("--late", `${Math.max(0, Time.now().epochMilliseconds - built) / 1000}s`);
         layer.setAttribute("data-live-in", "");
         if (fade) layer.animate([{ opacity: 0 }, { opacity: 1 }], { duration: end - at * BEAT, easing: MOTION.settle });
     });
 }
 
 /** After a hero is drawn again in place: the layers whose beat has come, at once (all of them, once it has arrived). */
-export const showDue = (el: HTMLElement): void => show(el, beatOf(el), Date.now());
+export const showDue = (el: HTMLElement): void => show(el, beatOf(el), Time.now().epochMilliseconds);
 
 /**
  * A hero comes on screen. `built` is when its picture was drawn, for its drifts; `first`, the journey

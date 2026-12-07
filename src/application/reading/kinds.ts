@@ -1,5 +1,5 @@
 import type { DocumentKind, HabitCadence } from "../../domain";
-import { Temporal } from "../foundation";
+import { Time } from "../foundation";
 import { guessItemCategory } from "../things/knowledge";
 import { anyAmount, findMoney, parseAmount, spendingCategoryOf, type FoundMoney } from "../language/money";
 import { pad, sentence, tidy } from "../language/text";
@@ -81,11 +81,11 @@ export function withWhen(kind: "event" | "task", text: string, context: CaptureC
 /** When the words could as well mean another day ("next friday" early in the week), the same reading on that day is offered. */
 export function onOtherDay(intent: CaptureIntent, day: { readonly date?: string; readonly otherDate?: string } | undefined): CaptureIntent {
     if (!day?.otherDate || !day.date || !intent.when) return intent;
-    const shift = Temporal.dayDistance(day.date, day.otherDate);
+    const shift = Time.dayDistance(day.date, day.otherDate);
     return orElse(intent, {
         ...intent,
         when: `${day.otherDate}${intent.when.slice(10)}`,
-        ...(intent.until ? { until: Temporal.addDays(intent.until, shift) } : {}),
+        ...(intent.until ? { until: Time.addDays(intent.until, shift) } : {}),
     });
 }
 

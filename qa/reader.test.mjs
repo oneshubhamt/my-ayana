@@ -11,7 +11,7 @@ const { rulesEngine } = FirstReader;
 const { scan, tokenize, WEIGHTS, FRAMES, stepFeatures, cheapest, totalWeight, chances, spread, uncertainty, latticeEngine, latticeView, readByModel, DECISION, formsOf, grammarOf } = Application;
 
 // Wednesday 30 September 2026, 10:00 in Lisbon (09:00 UTC), as in capture.test.
-const context = { now: new Date("2026-09-30T09:00:00Z"), timeZone: "Europe/Lisbon", journeys: [], inJourney: true, names: ["Ravi", "Meera"] };
+const context = { now: Temporal.Instant.from("2026-09-30T09:00:00Z"), timeZone: "Europe/Lisbon", journeys: [], inJourney: true, names: ["Ravi", "Meera"] };
 const lattice = (text) => scan(text, context);
 /** The pieces of a kind covering exactly the tokens [from, to), as their values. */
 const at = (text, from, to, kind) => lattice(text).pieces.filter((piece) => piece.from === from && piece.to === to && piece.value.kind === kind).map(({ value: { kind: _, ...value } }) => value);

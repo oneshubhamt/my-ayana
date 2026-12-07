@@ -6,6 +6,7 @@ import { amountFromDecimal, amountToDecimal } from "../domain/graph/values";
 import type { Role } from "../domain/graph/schema";
 import type { LibraryBuilder } from "./intent-model";
 import type { LibraryWrite } from "./library-model";
+import { instantText } from "../domain/graph/record-values";
 
 export const MONEY_COLLECTIONS = ["expenses", "payables", "categoryBudgets"] as const;
 const as = <T extends string>(id: string): T => id as T;
@@ -19,7 +20,7 @@ export function projectMoney(snapshot: Pick<GraphSnapshot, "records" | "links">)
     const expenses: Expense[] = [], payables: Payable[] = [], categoryBudgets: CategoryBudget[] = [];
     for (const row of records) {
         if (!row.owner) continue; // Everyday surfaces arrive in phase 11; graph queries include unowned money.
-        const base = { tripId: as<Expense["tripId"]>(row.owner), revision: row.revision, createdAt: new Date(row.createdAt.milliseconds).toISOString() as ISOInstant, updatedAt: new Date(row.stamp.wall).toISOString() as ISOInstant };
+        const base = { tripId: as<Expense["tripId"]>(row.owner), revision: row.revision, createdAt: instantText(row.createdAt.milliseconds) as ISOInstant, updatedAt: instantText(row.stamp.wall) as ISOInstant };
         const category = target(row.id, "in");
         if (row.kind === "budget" && category) categoryBudgets.push({ ...base, id: as(row.id), categoryId: as(category), amount: Number(amountToDecimal(row.data.limit)), limit: row.data.limit, ...optional("span", row.data.span) });
         if (row.kind !== "money") continue;

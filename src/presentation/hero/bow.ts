@@ -2,7 +2,7 @@
  * The bow (HERO.md §9): the journey as a quiet low bow across the sky, filling in its hue as the
  * journey goes, with a marker for each day, week or month, the dates beside its ends, and the traveller.
  */
-import { Temporal } from "../../application";
+import { Time } from "../../application";
 import { f1, rgb } from "./colour";
 import type { Point, Scene } from "./scene";
 import { drawConstellation, type Constellation } from "./memories";
@@ -12,7 +12,7 @@ export function markerUnit(days: number): 1 | 7 | 30 {
     return days <= 14 ? 1 : days <= 120 ? 7 : 30;
 }
 
-const shortDate = (date: string) => Temporal.formatter("en-US", { timeZone: "UTC", month: "short", day: "numeric" }).format(new Date(`${date}T12:00:00Z`));
+const shortDate = (date: string) => Time.formatDay(date, { month: "short", day: "numeric" }, "en-US");
 
 export interface Bow {
     readonly svg: string;
@@ -69,7 +69,7 @@ export function drawBow(scene: Scene): Bow {
         const r = (units > 10 ? 1.5 : 1.9) * Math.max(0.7, s) * 0.85;
         for (let i = 0; i < units; i += 1) {
             const mid = Math.min(days, (i + 0.5) * unit) / days, pt = atT(jt(Math.min(mid, 1)));
-            markers.push({ x: pt.x, y: pt.y, unit, date: Temporal.addDays(journey.trip.startDate, i * unit), current: i === nowUnit });
+            markers.push({ x: pt.x, y: pt.y, unit, date: Time.addDays(journey.trip.startDate, i * unit), current: i === nowUnit });
             if (i === nowUnit) continue;
             const past = i < nowUnit;
             out.push(`<circle cx="${f1(pt.x)}" cy="${f1(pt.y)}" r="${f1(r)}" fill="${past ? line : ink}" fill-opacity="${past ? 0.85 * q : 0.3 * q}"/>`);

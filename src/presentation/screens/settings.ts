@@ -5,7 +5,7 @@ import { READER_CHOICES, readerChoice, writeReaderChoice } from "../reader-choic
 import { groupingChoice, writeGroupingChoice } from "../grouping-choice";
 import { KIND_WORDS } from "../kinds";
 import { learningChoice, writeLearningChoice } from "../learning-choice";
-import { READER_ENGINES, isKind, nearPlace, type CheckpointSummary, type SafetyStatus, type StorageStatus } from "../../application";
+import { type CheckpointSummary, isKind, nearPlace, READER_ENGINES, type SafetyStatus, type StorageStatus, Time } from "../../application";
 import type { Correction, CorrectionId, ThemePreference, TripWhereabouts } from "../../domain";
 import type { Screen, ScreenContext } from "../contracts";
 import { closestAction, haptic, errorMessage, formValue, html, morph } from "../dom";
@@ -235,7 +235,7 @@ export class SettingsScreen implements Screen {
     /** Settings → Location (HERO.md §5): the state as it really is, and always a way forward. */
     private locationCard() {
         const state = locationState(), on = locationOn(), latest = this.latest;
-        const seen = latest?.seenAt ?? (lastReadingAt() ? new Date(lastReadingAt() ?? 0).toISOString() : undefined);
+        const seen = latest?.seenAt ?? (lastReadingAt() ? Time.iso(lastReadingAt() ?? 0) : undefined);
         const near = latest?.latitude !== undefined && latest.longitude !== undefined ? nearPlace(latest.latitude, latest.longitude) : undefined;
         const status = state === "on"
             ? html`<p class="location__state is-on"><strong>On</strong>${seen ? ` · updated ${ago(seen)}` : " · read while a journey is under way"}${near ? ` · near ${near}` : ""}</p>`

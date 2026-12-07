@@ -8,7 +8,6 @@ import type {
   Habit,
   HabitCheckIn,
   ISODate,
-  ISOInstant,
   JournalEntry,
   Person,
   PersonId,
@@ -25,7 +24,7 @@ import type {
   Item,
 } from "../domain";
 import type { TripSnapshot } from "./contracts";
-import { Completion, ItemCategories, Temporal, Text } from "./foundation";
+import { Completion, ItemCategories, Time, Text } from "./foundation";
 import type {
   GoalRecord,
   GoalsHabitsCatalog,
@@ -47,6 +46,7 @@ import type {
   TravelReminder,
   TripStatusModel,
 } from "./services/models";
+import { instantMilliseconds } from "../domain/graph/record-values";
 
 export type TaskSelectorCatalog = Omit<TaskCatalog, "timeZone">;
 
@@ -69,11 +69,11 @@ export interface TripSelectorsApi {
     selectTasks(snapshot: TaskSelectorSnapshot): TaskSelectorCatalog;
     selectPacking(snapshot: PackingSelectorSnapshot): PackingCatalog;
     selectGoalsHabits(snapshot: GoalsHabitsSelectorSnapshot): GoalsHabitsCatalog;
-    selectMoneySummary(snapshot: MoneySelectorSnapshot, now: Date, timeZone?: string): MoneyCatalog;
-    selectItinerary(snapshot: ItinerarySelectorSnapshot, now: Date, trip: Pick<Trip, "timeZone">): ItineraryCatalog;
+    selectMoneySummary(snapshot: MoneySelectorSnapshot, now: Temporal.Instant, timeZone?: string): MoneyCatalog;
+    selectItinerary(snapshot: ItinerarySelectorSnapshot, now: Temporal.Instant, trip: Pick<Trip, "timeZone">): ItineraryCatalog;
     selectRemember(snapshot: RememberSelectorSnapshot, trip: Pick<Trip, "timeZone">): RememberCatalog;
-    selectTripStatus(snapshot: StatusSelectorSnapshot, trip: Trip, reference?: Date | string): TripStatusModel;
-    selectTravel(snapshot: TripSnapshot, trip: Trip, now: Date): TravelCatalog;
+    selectTripStatus(snapshot: StatusSelectorSnapshot, trip: Trip, reference?: Temporal.Instant | string): TripStatusModel;
+    selectTravel(snapshot: TripSnapshot, trip: Trip, now: Temporal.Instant): TravelCatalog;
 }
 
 const FAR_FUTURE_INSTANT = "9999-12-31T23:59:59.999Z";
@@ -195,14 +195,14 @@ function selectGoalsHabits(snapshot: GoalsHabitsSelectorSnapshot): GoalsHabitsCa
     };
 }
 
-export function selectMoneySummary(snapshot: MoneySelectorSnapshot, now: Date, timeZone: string = Temporal.systemTimeZone()): MoneyCatalog {
+export function selectMoneySummary(snapshot: MoneySelectorSnapshot, now: Temporal.Instant, timeZone: string = Time.systemTimeZone()): MoneyCatalog {
     if (snapshot.moneyCatalog)
         return snapshot.moneyCatalog;
     const settings: TripMoneySettings = snapshot.moneySettings ?? {
         tripId: snapshot.tripId,
         currency: (snapshot.defaultCurrency || "INR") as CurrencyCode,
-        createdAt: now.toISOString() as ISOInstant,
-        updatedAt: now.toISOString() as ISOInstant,
+        createdAt: Time.iso(now),
+        updatedAt: Time.iso(now),
     };
     const categoryById = indexById<ExpenseCategoryId, ExpenseCategory>(snapshot.expenseCategories);
     const expenses: MoneyExpenseEntry[] = snapshot.expenses
@@ -236,7 +236,7 @@ export function selectMoneySummary(snapshot: MoneySelectorSnapshot, now: Date, t
         })
         .sort((a, b) => byText(a.category.name, b.category.name));
     const total = totalMoney(snapshot.expenses, settings), actual = homeDecimal(total);
-    const today = Temporal.dateInTimeZone(now, timeZone);
+    const today = Time.dateInTimeZone(now, timeZone);
     const outstandingPayables = snapshot.payables.filter((payable) => !payable.paid);
     return {
         tripId: snapshot.tripId,
@@ -260,8 +260,8 @@ export function selectMoneySummary(snapshot: MoneySelectorSnapshot, now: Date, t
     };
 }
 
-function selectItinerary(snapshot: ItinerarySelectorSnapshot, now: Date, trip: Pick<Trip, "timeZone">): ItineraryCatalog {
-    const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
+function selectItinerary(snapshot: ItinerarySelectorSnapshot, now: Temporal.Instant, trip: Pick<Trip, "timeZone">): ItineraryCatalog {
+    const timeZone = trip.timeZone ?? Time.systemTimeZone();
     const money = selectMoneySummary(snapshot, now, timeZone);
     const peopleById = indexById<PersonId, Person>(snapshot.people);
     const documentsById = indexById<DocumentId, Document>(snapshot.documents);
@@ -269,12 +269,12 @@ function selectItinerary(snapshot: ItinerarySelectorSnapshot, now: Date, trip: P
     const events = [...snapshot.itineraryEvents].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
     const entries: ItineraryEntry[] = events.map((event) => ({
         event,
-        timeZone: Temporal.resolveEventTimeZone(event, trip),
+        timeZone: Time.resolveEventTimeZone(event, trip),
         people: event.personIds.map((id) => peopleById.get(id)).filter(present),
         documents: event.documentIds.map((id) => documentsById.get(id)).filter(present),
         expenses: (event.expenseIds ?? []).map((id) => expensesById.get(id)).filter(present),
     }));
-    const nowIso = now.toISOString();
+    const nowIso = Time.iso(now);
     const upcoming = events.filter((event) => !event.completed && event.startsAt >= nowIso);
     const next = upcoming[0];
     return {
@@ -286,7 +286,7 @@ function selectItinerary(snapshot: ItinerarySelectorSnapshot, now: Date, trip: P
             completed: events.filter((event) => Boolean(event.completed)).length,
             upcoming: upcoming.length,
             past: events.filter((event) => event.startsAt < nowIso).length,
-            ...(next ? { nextStartsAt: next.startsAt, nextTimeZone: Temporal.resolveEventTimeZone(next, trip) } : {}),
+            ...(next ? { nextStartsAt: next.startsAt, nextTimeZone: Time.resolveEventTimeZone(next, trip) } : {}),
         },
         timeZone,
     };
@@ -315,7 +315,7 @@ function selectRemember(snapshot: RememberSelectorSnapshot, trip: Pick<Trip, "ti
         .filter(present)
         .sort((a, b) => newestFirst(a.visit, b.visit));
     return {
-        timeZone: trip.timeZone ?? Temporal.systemTimeZone(),
+        timeZone: trip.timeZone ?? Time.systemTimeZone(),
         journalEntries,
         encounters,
         places,
@@ -333,7 +333,7 @@ function selectImportantNotes(journalEntries: readonly JournalEntry[], today: IS
 }
 
 function taskDueDate(task: TaskRecord, timeZone: string): ISODate | undefined {
-    return task.dueAt ? Temporal.dateInTimeZone(new Date(task.dueAt), timeZone) : undefined;
+    return task.dueAt ? Time.dateInTimeZone(task.dueAt, timeZone) : undefined;
 }
 
 const dueBy = (task: TaskRecord, timeZone: string, cutoff: string | undefined): boolean => {
@@ -346,12 +346,12 @@ export { reminderWindow } from "./intents";
 function inHabitPeriod(checkInDate: string, referenceDate: string, cadence: Habit["cadence"]): boolean {
     if (cadence === "daily" || cadence === "flexible")
         return checkInDate === referenceDate;
-    const start = Temporal.startOfIsoWeek(referenceDate);
-    const end = Temporal.addDays(start, 6);
+    const start = Time.startOfIsoWeek(referenceDate);
+    const end = Time.addDays(start, 6);
     return checkInDate >= start && checkInDate <= end;
 }
 
-export function habitStatuses(habits: readonly Habit[], checkIns: readonly HabitCheckIn[], today: ISODate, active: boolean, now = new Date()): HabitStatus[] {
+export function habitStatuses(habits: readonly Habit[], checkIns: readonly HabitCheckIn[], today: ISODate, active: boolean, now: Temporal.Instant = Time.now()): HabitStatus[] {
     return [...habits]
         .sort((a, b) => (CADENCE_RANK[a.cadence] - CADENCE_RANK[b.cadence]) || byText(a.title, b.title))
         .map((habit) => ({
@@ -363,11 +363,11 @@ export function habitStatuses(habits: readonly Habit[], checkIns: readonly Habit
         }));
 }
 
-export function selectTripStatus(snapshot: StatusSelectorSnapshot, trip: Trip, reference: Date | string = new Date()): TripStatusModel {
-    const now = reference instanceof Date ? reference : Temporal.isoDateAtNoon(reference);
-    const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
-    const today = Temporal.dateInTimeZone(now, timeZone);
-    const temporal = Temporal.classifyTrip(trip, today);
+export function selectTripStatus(snapshot: StatusSelectorSnapshot, trip: Trip, reference: Temporal.Instant | string = Time.now()): TripStatusModel {
+    const now = typeof reference === "string" ? Time.noon(reference) : reference;
+    const timeZone = trip.timeZone ?? Time.systemTimeZone();
+    const today = Time.dateInTimeZone(now, timeZone);
+    const temporal = Time.classifyTrip(trip, today);
     const phase: TripStatusModel["phase"] = temporal === "upcoming" || temporal === "unscheduled" ? "departure" : temporal === "past" ? "closure" : today === trip.endDate ? "return" : "active";
     const preparation = selectPreparation(snapshot);
     const tasks = selectTasks(snapshot);
@@ -454,9 +454,9 @@ export function selectTripStatus(snapshot: StatusSelectorSnapshot, trip: Trip, r
     };
 }
 
-export function selectTravel(snapshot: TripSnapshot, trip: Trip, now: Date): TravelCatalog {
-    const timeZone = trip.timeZone ?? Temporal.systemTimeZone();
-    const today = Temporal.dateInTimeZone(now, timeZone);
+export function selectTravel(snapshot: TripSnapshot, trip: Trip, now: Temporal.Instant): TravelCatalog {
+    const timeZone = trip.timeZone ?? Time.systemTimeZone();
+    const today = Time.dateInTimeZone(now, timeZone);
     const preparation = selectPreparation(snapshot);
     const tasks = selectTasks(snapshot);
     const packing = selectPacking(snapshot);
@@ -466,11 +466,11 @@ export function selectTravel(snapshot: TripSnapshot, trip: Trip, now: Date): Tra
     const money = selectMoneySummary(snapshot, now, timeZone);
     const tripStatus = selectTripStatus(snapshot, trip, now);
     const importantNotes = selectImportantNotes(snapshot.journalEntries, today);
-    const status = Temporal.classifyTrip(trip, today);
+    const status = Time.classifyTrip(trip, today);
     const active = status === "active";
-    const eventDate = (entry: ItineraryEntry) => Temporal.dateInTimeZone(new Date(entry.event.startsAt), entry.timeZone);
+    const eventDate = (entry: ItineraryEntry) => Time.dateInTimeZone(entry.event.startsAt, entry.timeZone);
     const todayEvents = itinerary.entries.filter((entry) => eventDate(entry) === today);
-    const upcoming = itinerary.entries.filter((entry) => !entry.event.completed && !entry.event.cancelled && new Date(entry.event.startsAt).getTime() >= now.getTime());
+    const upcoming = itinerary.entries.filter((entry) => !entry.event.completed && !entry.event.cancelled && instantMilliseconds(entry.event.startsAt) >= now.epochMilliseconds);
     const upcomingEvents = upcoming.filter((entry) => eventDate(entry) !== today).slice(0, 4);
     const habits = habitStatuses(goalsHabits.habits, snapshot.habitCheckIns, today, active, now);
     const packingAttention = packing.entries.filter(inStates("need", "ready", "packed", "lost"));
@@ -481,8 +481,8 @@ export function selectTravel(snapshot: TripSnapshot, trip: Trip, now: Date): Tra
             const window = reminderWindow(entry.event);
             return {
                 entry,
-                triggerAt: new Date(window.triggerMs).toISOString() as ISOInstant,
-                minutesUntilStart: Math.max(0, Math.ceil((window.startMs - now.getTime()) / 60000)),
+                triggerAt: Time.iso(window.triggerMs),
+                minutesUntilStart: Math.max(0, Math.ceil((window.startMs - now.epochMilliseconds) / 60000)),
             };
         })
         .sort((a, b) => a.entry.event.startsAt.localeCompare(b.entry.event.startsAt));
@@ -497,8 +497,8 @@ export function selectTravel(snapshot: TripSnapshot, trip: Trip, now: Date): Tra
         context: {
             status,
             today,
-            dayCount: trip.startDate && trip.endDate ? Temporal.dayDistance(trip.startDate, trip.endDate) + 1 : 0,
-            ...(active && trip.startDate ? { dayNumber: Temporal.dayDistance(trip.startDate, today) + 1 } : {}),
+            dayCount: trip.startDate && trip.endDate ? Time.dayDistance(trip.startDate, trip.endDate) + 1 : 0,
+            ...(active && trip.startDate ? { dayNumber: Time.dayDistance(trip.startDate, today) + 1 } : {}),
         },
         summary: {
             taskCount: tasksOutstanding.length,

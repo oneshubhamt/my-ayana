@@ -19,6 +19,7 @@ import {
   type StoreName,
   USER_STORES,
 } from "./schema";
+import { instantText, nowMilliseconds } from "../domain/graph/record-values";
 
 export type AtomicWrite =
   | {
@@ -362,7 +363,7 @@ export class AppDatabase {
     await this.putRecord(STORES.appMeta, {
       key,
       value,
-      updatedAt: new Date().toISOString(),
+      updatedAt: instantText(nowMilliseconds()),
     });
   }
 
@@ -377,7 +378,7 @@ export class AppDatabase {
 
   private async healthCheckNow(): Promise<boolean> {
     const database = await this.open();
-    const marker = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const marker = `${nowMilliseconds()}-${Math.random().toString(36).slice(2)}`;
     const key = `${STORAGE.healthPrefix}${marker}`;
     const transaction = database.transaction(STORES.appMeta, "readwrite");
     const store = transaction.objectStore(STORES.appMeta);
@@ -392,7 +393,7 @@ export class AppDatabase {
           transaction.error ?? new Error("IndexedDB health check was aborted."),
         );
 
-      store.put({ key, value: marker, updatedAt: new Date().toISOString() });
+      store.put({ key, value: marker, updatedAt: instantText(nowMilliseconds()) });
       const read = store.get(key);
       read.onsuccess = () => {
         const result = read.result as AppMetaRecord | undefined;

@@ -3,7 +3,7 @@
  * every minute while on screen (every drift is phased by the clock, so nothing jumps), stops when out
  * of sight or hidden, grows for a long title, and lets birds and the season's leaves come and go.
  */
-import { selectSky, Temporal, whereFrom, type JourneyModel } from "../../application";
+import { selectSky, Time, whereFrom, type JourneyModel } from "../../application";
 import { reducedMotion } from "../dom";
 import { f1 } from "./colour";
 import { drawHero, type Hit } from "./draw";
@@ -105,7 +105,7 @@ function draws(key: string, journey: JourneyModel, size: Size, width: number, he
 const kept = new Map<string, { readonly sig: string; readonly scene: HTMLElement; /** When it was built: its drifts are phased by the clock at that moment. */ readonly at: number }>();
 const KEEP = 8;
 
-function keep(key: string, sig: string, scene: HTMLElement, at = Date.now()): void {
+function keep(key: string, sig: string, scene: HTMLElement, at = Time.now().epochMilliseconds): void {
     kept.delete(key);
     kept.set(key, { sig, scene, at });
     while (kept.size > KEEP) kept.delete(kept.keys().next().value ?? "");
@@ -138,7 +138,7 @@ function restore(root: ParentNode): void {
         if (entry.sig !== place.dataset.sig) { draw(hero, false); return; }
         // its drifts were phased by the clock when it was built: carry them on to now, so nothing jumps later.
         // One style value moves them all as they start (every drift's delay counts it), so nothing is looked up.
-        entry.scene.style.setProperty("--late", `${Math.max(0, Date.now() - entry.at) / 1000}s`);
+        entry.scene.style.setProperty("--late", `${Math.max(0, Time.now().epochMilliseconds - entry.at) / 1000}s`);
         entry.scene.removeAttribute("data-morph-skip");
         // it arrives as a new picture does, each layer on its beat
         entry.scene.querySelectorAll("[data-live-in]").forEach((layer) => layer.removeAttribute("data-live-in"));
@@ -190,9 +190,9 @@ const simple = (el: HTMLElement) => el.dataset.look === "simple";
 
 /** The journey with its sky as it is now. */
 function now(journey: JourneyModel): JourneyModel {
-    const at = new Date();
+    const at = Time.now();
     const sky = selectSky(journey.trip, at, journey.phase, whereFrom(journey.whereabouts, at));
-    const clock = Temporal.zonedParts(at, sky.place.timeZone);
+    const clock = Time.zonedParts(at, sky.place.timeZone);
     return { ...journey, sky, localHour: clock.hour, localMinute: clock.minute };
 }
 
@@ -290,7 +290,7 @@ function open(el: HTMLElement): void {
 /** When the picture a hero shows was drawn: a kept one's own time, else now (its template was drawn just before). */
 function builtAt(el: HTMLElement): number {
     const scene = el.querySelector(".hero__scene"), entry = kept.get(el.dataset.hero ?? "");
-    return entry && entry.scene === scene ? entry.at : Date.now();
+    return entry && entry.scene === scene ? entry.at : Time.now().epochMilliseconds;
 }
 
 const quiet = (el: HTMLElement) => !el.isConnected || el.classList.contains("is-still") || document.hidden || reducedMotion();
@@ -422,9 +422,9 @@ export function startHeroes(stage: HTMLElement): void {
             if (document.hidden || el.classList.contains("is-still")) el.dataset.stale = "1";
             else { draw(el, true); if (!simple(el)) prepareCounterpart(el.dataset.hero ?? ""); }
         });
-        window.setTimeout(tick, 60000 - (Date.now() % 60000) + 50);
+        window.setTimeout(tick, 60000 - (Time.now().epochMilliseconds % 60000) + 50);
     };
-    window.setTimeout(tick, 60000 - (Date.now() % 60000) + 50);
+    window.setTimeout(tick, 60000 - (Time.now().epochMilliseconds % 60000) + 50);
     document.addEventListener("visibilitychange", () => {
         if (!document.hidden) stage.querySelectorAll<HTMLElement>(".hero[data-stale]").forEach((el) => { if (!el.classList.contains("is-still")) draw(el, true); });
     });

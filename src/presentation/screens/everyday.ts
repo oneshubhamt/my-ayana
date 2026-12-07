@@ -8,6 +8,7 @@ import { toast } from "../ui";
 import { anticipate } from "../anticipate";
 import { openIntentSheet } from "../views/intent-sheet";
 import { openMoneyEntrySheet } from "../views/money-entry-sheet";
+import { Time } from "../../application";
 
 export class EverydayScreen implements Screen {
     private root: HTMLElement | undefined;
@@ -76,7 +77,7 @@ export class EverydayScreen implements Screen {
             action.setAttribute("disabled", "");
             try {
                 if (entry.record.data.repeat) await this.context.deps.intents.keep(id, entry.today, 1, entry.next?.nominal);
-                else await this.context.deps.intents.state(id, entry.record.data.status.state === "open" ? entry.record.data.end === "action" ? "done" : "reached" : "open", new Date(), entry.record.revision);
+                else await this.context.deps.intents.state(id, entry.record.data.status.state === "open" ? entry.record.data.end === "action" ? "done" : "reached" : "open", Time.now(), entry.record.revision);
                 this.context.changed();
             } finally { this.pending.delete(id); await this.refresh(); }
         } catch (error) { toast(errorMessage(error), undefined, "bad"); }

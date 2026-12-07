@@ -1,6 +1,6 @@
 import { openIdentitySheet } from "../views/identity-sheet";
 import { marksFor } from "../shortcut";
-import { Routes, Temporal, splitDetail, type ExpectedPerson, type JourneyPhase, type RememberCatalog } from "../../application";
+import { Routes, Time, splitDetail, type ExpectedPerson, type JourneyPhase, type RememberCatalog } from "../../application";
 import type { Encounter, EncounterId, ItineraryEventId, Person, PersonId, Place, PlaceVisit, PlaceVisitId, Trip, TripId } from "../../domain";
 import type { Screen, ScreenContext } from "../contracts";
 import { closestAction, errorMessage, formValue, haptic, html, morph, type SafeHtml } from "../dom";
@@ -55,8 +55,8 @@ export class PeopleScreen implements Screen {
 
     private paint(): void {
         if (!this.root || !this.trip || !this.catalog) return;
-        const today = Temporal.dateInTimeZone(new Date(), this.trip.timeZone);
-        const when = (instant: string | undefined) => instant ? dayName(Temporal.instantToTripLocal(instant, this.trip?.timeZone).slice(0, 10), today) : "";
+        const today = Time.dateInTimeZone(Time.now(), this.trip.timeZone);
+        const when = (instant: string | undefined) => instant ? dayName(Time.instantToTripLocal(instant, this.trip?.timeZone).slice(0, 10), today) : "";
         const head = (glyph: "pin" | "home", title: string, sub: string) => html`<header class="chapter__head">
             <span class="chapter__medal" aria-hidden="true">${icon(glyph, "icon icon--sm")}</span>
             <div class="chapter__titles"><h2 class="card__title">${title}</h2><p class="card__sub">${sub}</p></div>
@@ -100,7 +100,7 @@ export class PeopleScreen implements Screen {
 
     /** Someone from your plans, not met yet: the plan's when and where, and one tap to say you've met. */
     private expectedCard(person: ExpectedPerson, today: string): SafeHtml {
-        const date = Temporal.instantToTripLocal(person.at, person.timeZone).slice(0, 10);
+        const date = Time.instantToTripLocal(person.at, person.timeZone).slice(0, 10);
         const when = `${dayName(date, today)}${person.until ? ` – ${dayName(person.until, today)}` : ""}${person.allDay ? "" : ` · ${clock(person.at, person.timeZone)}`}`;
         return html`<div class="face-card face-card--expected" data-key="expected-${person.id}">
             <button class="face-card__open" type="button" data-act="plan" data-id="${person.planId}">
@@ -140,7 +140,7 @@ export class PeopleScreen implements Screen {
         const body = (message = "") => html`<form class="form">
             <p class="sheet__lead">${person.phone || person.email ? [person.phone, person.email].filter(Boolean).join(" · ") : "Contact details live in People."}</p>
             <div class="field-row">
-                <label class="field"><span class="field__label">When</span><input type="datetime-local" name="when" value="${Temporal.instantToTripLocal(encounter.occurredAt, zone)}"></label>
+                <label class="field"><span class="field__label">When</span><input type="datetime-local" name="when" value="${Time.instantToTripLocal(encounter.occurredAt, zone)}"></label>
                 <label class="field"><span class="field__label">Where</span><input name="place" maxlength="180" value="${encounter.place ?? ""}"></label>
             </div>
             <label class="field"><span class="field__label">How you met</span><input name="context" maxlength="500" value="${encounter.context ?? ""}"></label>
@@ -208,7 +208,7 @@ export class PeopleScreen implements Screen {
     private openVisit(visit: PlaceVisit, place: Place): void {
         const zone = this.trip?.timeZone;
         const body = (message = "") => html`<form class="form">
-            <label class="field"><span class="field__label">When</span><input type="datetime-local" name="when" value="${Temporal.instantToTripLocal(visit.occurredAt, zone)}"></label>
+            <label class="field"><span class="field__label">When</span><input type="datetime-local" name="when" value="${Time.instantToTripLocal(visit.occurredAt, zone)}"></label>
             <label class="field"><span class="field__label">Why it mattered</span><input name="context" maxlength="500" value="${visit.context ?? ""}"></label>
             <label class="field"><span class="field__label">Notes</span><textarea name="notes" rows="3" maxlength="1500">${visit.notes ?? ""}</textarea></label>
             <p class="form__error" role="alert">${message}</p>

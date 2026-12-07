@@ -1,5 +1,5 @@
 import type { Trip, TripId } from "../domain";
-import { Temporal } from "./foundation";
+import { Time } from "./foundation";
 
 /** A journey's inclusion tree is a view over 'in' links, never copied ownership. */
 export function journeyDescendants(trips: readonly Trip[], id: TripId): readonly Trip[] {
@@ -12,8 +12,8 @@ export function journeyDescendants(trips: readonly Trip[], id: TripId): readonly
 }
 
 /** The deepest underway journey wins inside a focused family; unrelated overlaps keep focus. */
-export function selectRecordingTrip(trips: readonly Trip[], now: Date, focus?: TripId): Trip | undefined {
-    const active = trips.filter((trip) => Temporal.classifyTrip(trip, Temporal.dateInTimeZone(now, trip.timeZone)) === "active");
+export function selectRecordingTrip(trips: readonly Trip[], now: Temporal.Instant, focus?: TripId): Trip | undefined {
+    const active = trips.filter((trip) => Time.classifyTrip(trip, Time.dateInTimeZone(now, trip.timeZone)) === "active");
     const byId = new Map(trips.map((trip) => [trip.id, trip]));
     const depth = (trip: Trip) => { let n = 0, parent = trip.parentId; const seen = new Set<TripId>(); while (parent && !seen.has(parent)) { seen.add(parent); n++; parent = byId.get(parent)?.parentId; } return n; };
     const order = (a: Trip, b: Trip) => depth(b) - depth(a) || (b.startDate ?? "").localeCompare(a.startDate ?? "") || a.id.localeCompare(b.id);

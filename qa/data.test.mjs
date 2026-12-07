@@ -171,7 +171,7 @@ describe("backups", () => {
     assert.deepEqual(await everything(target), written, "the restore replaces what was there with exactly what was saved");
     // And what was restored still works: the journey reads back as it did.
     const [journey] = (await target.trips.catalog("all")).items;
-    const read = async (app) => JSON.stringify(await app.journeys.journey(journey.id, new Date("2026-09-30T06:00:00Z")));
+    const read = async (app) => JSON.stringify(await app.journeys.journey(journey.id, Temporal.Instant.from("2026-09-30T06:00:00Z")));
     assert.equal(await read(target), await read(source));
   });
 
@@ -182,7 +182,7 @@ describe("backups", () => {
     await forAll((gen) => ({ phrases: gen.list((g) => g.pick(PHRASES), 1), ticks: gen.list((g) => g.int(0, 99)), theme: gen.pick(["light", "dark", "system"]) }), async ({ phrases, ticks, theme }) => {
       const source = freshApp();
       const trip = await source.trips.create({ name: "Hampi", kind: "short", startDate: "2026-09-28", endDate: "2026-10-03", timeZone: "Asia/Kolkata" });
-      const now = new Date("2026-09-30T03:30:00Z");
+      const now = Temporal.Instant.from("2026-09-30T03:30:00Z");
       for (const phrase of phrases) await say(source, trip.id, phrase, now);
       const things = (await packingOf(source, trip.id)).entries;
       for (const pick of ticks) if (things.length) await Application.toggleThing(source.packing, things[pick % things.length].tripItem.id, "pack");
@@ -222,8 +222,8 @@ describe("backups", () => {
 
 describe("the safety net", () => {
   const hour = 60 * 60 * 1000;
-  const start = new Date("2026-10-01T10:00:00Z");
-  const at = (hours) => new Date(start.getTime() + hours * hour);
+  const start = Temporal.Instant.from("2026-10-01T10:00:00Z");
+  const at = (hours) => Temporal.Instant.fromEpochMilliseconds(start.epochMilliseconds + hours * hour);
 
   test("takes a snapshot only when there is something new to keep", async () => {
     const app = freshApp();

@@ -24,10 +24,11 @@ import type {
   PlaceVisitId,
   TripId,
 } from "../../domain";
-import { Dates, Records, Temporal, Text } from "../foundation";
+import { Dates, Records, Time, Text } from "../foundation";
 import { TripSelectors } from "../selectors";
 import type { EncounterInput, JournalInput, PlaceVisitInput, RememberCatalog } from "./models";
 import { oneOf } from "./validation";
+import { instantMilliseconds } from "../../domain/graph/record-values";
 
 type RegularJournalType = Exclude<JournalEntryType, "final-reflection">;
 const JOURNAL_TYPES: readonly RegularJournalType[] = ["journal", "note", "decision", "reflection"];
@@ -61,7 +62,7 @@ export class RememberService {
     observeWritingWith(provider: () => WritingSession | undefined): void { this.writing = provider; }
     writingObservation(): WritingSession | undefined { return this.writing(); }
     private async saveJournal(entry: JournalEntry, creating = false) {
-        const first = { milliseconds: Date.parse(entry.occurredAt), zone: Intl.DateTimeFormat().resolvedOptions().timeZone as WritingSession["first"]["zone"] };
+        const first = { milliseconds: instantMilliseconds(entry.occurredAt), zone: Time.systemTimeZone() as string as WritingSession["first"]["zone"] };
         const writing = this.writing() ?? (creating ? { first, last: first } : undefined);
         await this.memories.saveNote({ id: entry.id, ...(entry.revision ? { revision: entry.revision } : {}), owner: entry.tripId, text: entry.content, type: entry.type, pinned: !!entry.pinnedToToday, importantUntil: entry.importantUntil ?? null, ...(writing ? { writing } : {}) });
     }
@@ -77,7 +78,7 @@ export class RememberService {
             this.places.list(),
             this.tripRepository.get(tripId),
         ]);
-        return TripSelectors.selectRemember({ journalEntries, encounters, people, placeVisits, places }, trip ?? { timeZone: Temporal.systemTimeZone() });
+        return TripSelectors.selectRemember({ journalEntries, encounters, people, placeVisits, places }, trip ?? { timeZone: Time.systemTimeZone() });
     }
     async createJournalEntry(tripId: TripId, input: JournalInput): Promise<JournalEntry> {
         const { pinnedToToday, importantUntil, ...normalized } = this.normalizeJournal(input, await this.timeZoneForTrip(tripId));
@@ -247,7 +248,7 @@ export class RememberService {
     }
     private async timeZoneForTrip(tripId: TripId): Promise<string> {
         const trip = await Records.require(this.tripRepository.get(tripId), "Trip not found.");
-        return trip.timeZone ?? Temporal.systemTimeZone();
+        return trip.timeZone ?? Time.systemTimeZone();
     }
     private requiredText(value: string | undefined, max: number, emptyMessage: string, longMessage: string, collapseWhitespace: boolean): string {
         return Text.required(value, max, emptyMessage, longMessage, (message) => new RememberValidationError(message), collapseWhitespace);

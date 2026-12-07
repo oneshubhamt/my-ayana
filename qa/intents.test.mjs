@@ -8,7 +8,7 @@ const schedule = (extra = {}) => ({ type: "schedule", scope: "journey", frequenc
 const create = (app, trip, extra = {}) => app.intents.save({ ...(trip ? { owner: trip.id } : {}), data: data(extra) });
 const edit = (app, row, extra) => app.intents.save({ id: row.id, ...(row.owner ? { owner: row.owner } : {}), revision: row.revision, data: data({ ...row.data, ...extra }) });
 const current = (app, id) => app.intents.get(id);
-const day = "2026-10-12", now = new Date(`${day}T06:00:00Z`);
+const day = "2026-10-12", now = Temporal.Instant.from(`${day}T06:00:00Z`);
 
 test("one intent moves between calendar, task, intention and rhythm without changing identity", async () => {
  const app = freshApp(), trip = await journey(app), task = await app.tasks.create(trip.id, { title: "Walk" });
@@ -63,7 +63,7 @@ test("quota totals use quantities and ISO periods; flexible is never due", async
  let model = await app.journeys.journey(trip.id, now); assert.equal(model.habits[0].satisfied, false); assert.match(model.habits[0].periodLabel, /2 of 3/);
  await Promise.all([app.intents.satisfy(row.id, day, true), app.intents.satisfy(row.id, day, true)]);
  assert.equal((await app.intents.kept(row.id)).reduce((n, row) => n + row.data.quantity, 0), 3);
- model = await app.journeys.journey(trip.id, new Date("2026-10-19T06:00:00Z")); assert.equal(model.habits[0].satisfied, false);
+ model = await app.journeys.journey(trip.id, Temporal.Instant.from("2026-10-19T06:00:00Z")); assert.equal(model.habits[0].satisfied, false);
  await edit(app, await current(app, row.id), { repeat: { type: "quota", scope: "journey", unit: "week" } });
  assert.equal((await app.journeys.journey(trip.id, now)).habits[0].due, false);
 });
@@ -143,7 +143,7 @@ test("editing a completed plan preserves its completion and edited history keeps
 
 test("ordinary editors preserve interval length, day precision, calendar reminders and snoozes", async () => {
  const app = freshApp(), trip = await journey(app), clock = (date, time) => ({ day: date, time, zone: "Asia/Kolkata", disambiguation: "compatible" });
- const row = await create(app, trip, { when: { type: "clock", start: clock(day, "08:00"), end: clock(day, "10:30") }, reminder: { lead: { unit: "days", value: 1 }, snoozedUntil: { milliseconds: now.getTime(), zone: "Asia/Kolkata" } } });
+ const row = await create(app, trip, { when: { type: "clock", start: clock(day, "08:00"), end: clock(day, "10:30") }, reminder: { lead: { unit: "days", value: 1 }, snoozedUntil: { milliseconds: now.epochMilliseconds, zone: "Asia/Kolkata" } } });
  await app.itinerary.update(row.id, { title: "Walk together", startsAtLocal: `${day}T08:00` });
  let saved = await current(app, row.id); assert.equal(saved.data.when.end.time.slice(0, 5), "10:30"); assert.deepEqual(saved.data.reminder, row.data.reminder);
  await app.itinerary.reschedule(row.id, "2026-10-13T09:00", false);
@@ -157,13 +157,13 @@ test("calendar-day, deadline and timed rhythm reminders respect snoozing, cancel
  const app = freshApp(), trip = await journey(app, { timeZone: "America/New_York", startDate: "2026-10-30", endDate: "2026-11-05" });
  const start = { day: "2026-11-01", time: "09:00", zone: "America/New_York", disambiguation: "compatible" };
  const plan = await create(app, trip, { when: { type: "clock", start }, reminder: { lead: { unit: "days", value: 1 } } });
- let model = await app.journeys.journey(trip.id, new Date("2026-10-31T13:00:00Z")); assert.ok(model.reminders.some((row) => row.id === plan.id), "one calendar day spans the DST change");
+ let model = await app.journeys.journey(trip.id, Temporal.Instant.from("2026-10-31T13:00:00Z")); assert.ok(model.reminders.some((row) => row.id === plan.id), "one calendar day spans the DST change");
  const deadline = await create(app, trip, { name: "Call", when: { type: "by-clock", at: start }, reminder: { lead: { unit: "minutes", value: 60 }, snoozedUntil: { milliseconds: Date.parse("2026-11-01T13:45:00Z"), zone: "America/New_York" } } });
- model = await app.journeys.journey(trip.id, new Date("2026-11-01T13:30:00Z")); assert.equal(model.reminders.some((row) => row.id === deadline.id), false);
+ model = await app.journeys.journey(trip.id, Temporal.Instant.from("2026-11-01T13:30:00Z")); assert.equal(model.reminders.some((row) => row.id === deadline.id), false);
  const habit = await create(app, trip, { repeat: schedule(), rhythmStart: { day: "2026-10-30", time: "09:00", zone: "America/New_York" }, reminder: { lead: { unit: "minutes", value: 30 } } });
- model = await app.journeys.journey(trip.id, new Date("2026-11-01T13:50:00Z")); assert.ok(model.reminders.some((row) => row.id === deadline.id && row.kind === "task")); assert.ok(model.reminders.some((row) => row.id === habit.id && row.kind === "habit"));
+ model = await app.journeys.journey(trip.id, Temporal.Instant.from("2026-11-01T13:50:00Z")); assert.ok(model.reminders.some((row) => row.id === deadline.id && row.kind === "task")); assert.ok(model.reminders.some((row) => row.id === habit.id && row.kind === "habit"));
  await app.intents.state(deadline.id, "cancelled"); await app.intents.satisfy(habit.id, "2026-11-01", true);
- model = await app.journeys.journey(trip.id, new Date("2026-11-01T13:50:00Z")); assert.ok(model.reminders.every((row) => row.id !== deadline.id && row.id !== habit.id));
+ model = await app.journeys.journey(trip.id, Temporal.Instant.from("2026-11-01T13:50:00Z")); assert.ok(model.reminders.every((row) => row.id !== deadline.id && row.id !== habit.id));
 });
 
 test("deleting an intent unlinks spending atomically and retains the spending itself", async () => {
@@ -181,13 +181,13 @@ test("arrival becomes due from a later accurate trail point, remains due after l
  await assert.rejects(create(app, trip, { when: { type: "arrival" } }), /place/);
  const row = await app.intents.save({ owner: trip.id, place, data: data({ when: { type: "arrival" } }) });
  assert.equal((await app.database.getAll("workItems"))[0].dueAt, undefined);
- const first = new Date(row.createdAt.milliseconds + 1000), later = new Date(first.getTime() + 11 * 60000);
+ const first = Temporal.Instant.fromEpochMilliseconds(row.createdAt.milliseconds + 1000), later = Temporal.Instant.fromEpochMilliseconds(first.epochMilliseconds + 11 * 60000);
  await app.whereabouts.note(trip.id, { latitude: 15, longitude: 76, accuracy: 400, at: first, timeZone: "UTC" });
  assert.equal((await app.database.getAll("workItems"))[0].dueAt, undefined, "the uncertainty does not establish arrival");
  await app.whereabouts.note(trip.id, { latitude: 15, longitude: 76, accuracy: 20, at: later, timeZone: "UTC" });
- assert.equal((await app.database.getAll("workItems"))[0].dueAt, later.toISOString());
- await app.whereabouts.note(trip.id, { latitude: 16, longitude: 76, accuracy: 20, at: new Date(later.getTime() + 11 * 60000), timeZone: "UTC" });
- const task = (await app.database.getAll("workItems"))[0]; assert.equal(task.dueAt, later.toISOString()); assert.equal(task.arrivalPlace, "Station");
+ assert.equal((await app.database.getAll("workItems"))[0].dueAt, later.toString({ fractionalSecondDigits: 3 }));
+ await app.whereabouts.note(trip.id, { latitude: 16, longitude: 76, accuracy: 20, at: Temporal.Instant.fromEpochMilliseconds(later.epochMilliseconds + 11 * 60000), timeZone: "UTC" });
+ const task = (await app.database.getAll("workItems"))[0]; assert.equal(task.dueAt, later.toString({ fractionalSecondDigits: 3 })); assert.equal(task.arrivalPlace, "Station");
  await app.whereabouts.forgetPositions(trip.id); assert.equal((await app.database.getAll("workItems"))[0].dueAt, undefined);
 });
 
@@ -196,7 +196,7 @@ test("a journey supplies a day rhythm's zone and a snooze targets one repeated o
  await create(app, trip, { when: { type: "day", day }, repeat: schedule() });
  assert.equal((await app.journeys.journey(trip.id, now)).habits[0].due, true);
  const at = { day, time: "08:00", zone: "Asia/Kolkata", disambiguation: "compatible" };
- const row = await create(app, trip, { when: { type: "clock", start: at }, repeat: schedule({ times: ["08:00", "20:00"] }), reminder: { lead: { unit: "minutes", value: 15 }, snoozedUntil: { milliseconds: now.getTime(), zone: "Asia/Kolkata" } } });
+ const row = await create(app, trip, { when: { type: "clock", start: at }, repeat: schedule({ times: ["08:00", "20:00"] }), reminder: { lead: { unit: "minutes", value: 15 }, snoozedUntil: { milliseconds: now.epochMilliseconds, zone: "Asia/Kolkata" } } });
  const model = await app.journeys.journey(trip.id, now);
  assert.equal(model.reminders.filter((entry) => entry.id === row.id).length, 1, "snoozing one occurrence cannot announce the entire future schedule");
 });
@@ -213,7 +213,7 @@ test("rhythm day marks distinguish unscheduled days from misses and quota days f
  const app = freshApp(), trip = await journey(app), weekly = await create(app, trip, { repeat: schedule({ frequency: "week", weekdays: [1] }), rhythmStart: { day: "2026-10-05", zone: "Asia/Kolkata" } });
  const quota = await create(app, trip, { repeat: { type: "quota", scope: "journey", unit: "week", target: 3 }, rhythmStart: { day: "2026-10-01", zone: "Asia/Kolkata" } });
  await app.intents.keep(quota.id, "2026-10-12", 3);
- const model = await app.journeys.journey(trip.id, new Date("2026-10-13T06:00:00Z"));
+ const model = await app.journeys.journey(trip.id, Temporal.Instant.from("2026-10-13T06:00:00Z"));
  const marks = model.glance.rhythm.habits;
  assert.equal(marks.find((row) => row.status.habit.id === weekly.id).days[11], false, "an unkept scheduled Monday is missed");
  assert.equal(marks.find((row) => row.status.habit.id === weekly.id).days[12], null, "Tuesday was not scheduled");
@@ -224,7 +224,7 @@ test("rhythm day marks distinguish unscheduled days from misses and quota days f
 
 test("the collection write boundary cannot bypass scheduled identity or keep a cancelled rhythm", async () => {
  const app = freshApp(), trip = await journey(app), row = await create(app, trip, { repeat: schedule(), rhythmStart: { day, zone: "UTC" } });
- const check = { id: G.uuid7(), tripId: trip.id, habitId: row.id, date: day, createdAt: now.toISOString() };
+ const check = { id: G.uuid7(), tripId: trip.id, habitId: row.id, date: day, createdAt: now.toString({ fractionalSecondDigits: 3 }) };
  const before = await storedData(app);
  await assert.rejects(app.database.putRecord("habitCheckIns", check), /scheduled/); assert.deepEqual(await storedData(app), before);
  const nominal = { day }, id = await G.occurrenceId(row.id, nominal);

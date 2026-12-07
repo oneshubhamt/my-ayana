@@ -5,6 +5,7 @@ import { isLive } from "../domain/graph/persistence";
 import type { RecordOf } from "../domain/graph/records";
 import { TRAIL_CHUNKS_PER_DAY, TRAIL_POINTS_PER_CHUNK, packTrail, unpackTrail, type TrailPoint } from "../domain/graph/trail";
 import type { AppDatabase } from "./database";
+import { utcDay } from "../domain/graph/values";
 
 /** Autonomous observations are append-only and never participate in user undo. */
 export class TrailRepository {
@@ -15,7 +16,7 @@ export class TrailRepository {
     }
 
     async append(owner: string, point: TrailPoint, zone: string): Promise<boolean> {
-        const journeyId = recordId(owner), day = new Date(point.milliseconds).toISOString().slice(0, 10);
+        const journeyId = recordId(owner), day = utcDay(point.milliseconds);
         const ids = await Promise.all(Array.from({ length: TRAIL_CHUNKS_PER_DAY }, (_, part) => semanticId(journeyId, ["trail", day, String(part)])));
         let kept = false;
         await this.database.graph.editFeatures((snapshot) => {

@@ -6,12 +6,12 @@ import { occurrences, occurrenceKey, quotaSpan } from "../../domain/graph/recurr
 import { clockAt, resolveClock } from "../../domain/graph/time";
 import { recordedInstant, timeZone } from "../../domain/graph/record-values";
 import { sumMoney } from "../../domain/graph/money";
-import { Temporal } from "../foundation";
+import { Time } from "../foundation";
 
 /** A read of existing graph identities, never a synthetic journey or an inbox bucket. */
 export class EverydayService {
     constructor(private readonly database: AppDatabase) {}
-    async catalog(now = new Date(), zone = Temporal.systemTimeZone()) {
+    async catalog(now: Temporal.Instant = Time.now(), zone = Time.systemTimeZone()) {
         const [graph, currency] = await Promise.all([this.database.graph.everydayDirectory(), this.database.graph.getSetting("defaultCurrency")]);
         return selectEveryday(graph, currency, now, zone);
     }
@@ -19,7 +19,7 @@ export class EverydayService {
 export type EverydayModel = ReturnType<typeof selectEveryday>;
 export type EverydayIntent = EverydayModel["intents"][number];
 
-export function selectEveryday(graph: { readonly records: readonly GraphRecord[]; readonly links: readonly StoredLink[] }, currency: string, now: Date, localZone: string) {
+export function selectEveryday(graph: { readonly records: readonly GraphRecord[]; readonly links: readonly StoredLink[] }, currency: string, now: Temporal.Instant, localZone: string) {
     const records = graph.records, byId = new Map<string, GraphRecord>(records.map((row) => [row.id, row]));
     const links = graph.links.filter((link) => !link.deleted);
     const target = (id: string, role: StoredLink["role"]) => byId.get(links.find((link) => link.from === id && link.role === role)?.to ?? "");
@@ -32,10 +32,10 @@ export function selectEveryday(graph: { readonly records: readonly GraphRecord[]
     const intents = records.filter((row): row is RecordOf<"intent"> => row.kind === "intent" && !row.owner && !row.inbox).map((record) => {
         const data = record.data, when = data.when;
         const zone = when?.type === "clock" ? when.start.zone : when?.type === "by-clock" ? when.at.zone : data.rhythmStart?.zone ?? data.zone ?? localZone;
-        const today = clockAt(recordedInstant({ milliseconds: now.getTime(), zone })).day;
+        const today = clockAt(recordedInstant({ milliseconds: now.epochMilliseconds, zone })).day;
         const date = when?.type === "day" || when?.type === "by-day" ? when.day : when?.type === "days" ? when.span.first : undefined;
         const at = when?.type === "clock" ? when.start : when?.type === "by-clock" ? when.at : undefined;
-        let due = data.status.state === "open" && (date ? date <= today : at ? resolveClock(at).milliseconds <= now.getTime() : false);
+        let due = data.status.state === "open" && (date ? date <= today : at ? resolveClock(at).milliseconds <= now.epochMilliseconds : false);
         const place = named(record.id, "at");
         let detail = when?.type === "arrival" ? place ? `On arriving at ${place}` : "Arrival place needed" : at ? `${at.day} · ${at.time.slice(0, 5)} · ${at.zone}` : date ? `${when?.type === "by-day" ? "By " : ""}${date}${when?.type === "days" ? ` – ${when.span.last}` : ""}` : "Anytime";
         const kept = moments.get(record.id) ?? [];
@@ -47,15 +47,15 @@ export function selectEveryday(graph: { readonly records: readonly GraphRecord[]
         const count = span ? kept.reduce((total, row) => { const occurred = row.data.occurred; const on = occurred?.type === "day" ? occurred.day : occurred ? clockAt({ ...occurred.at, zone: timeZone(zone) }).day : undefined; return total + (on && on >= span.first && on <= span.last ? row.data.quantity ?? 1 : 0); }, 0) : 0;
         if (rule) {
             detail = rule.type === "schedule" ? `${scheduled.length - remaining.length} of ${scheduled.length} today` : span ? rule.target === undefined ? `When it fits · ${count} kept` : `${count} of ${rule.target} this ${rule.unit}` : "Outside its rhythm dates";
-            due = data.status.state === "open" && (rule.type === "schedule" ? remaining.some((item) => !item.at || item.at.milliseconds <= now.getTime()) : Boolean(span && rule.target !== undefined && count < rule.target));
+            due = data.status.state === "open" && (rule.type === "schedule" ? remaining.some((item) => !item.at || item.at.milliseconds <= now.epochMilliseconds) : Boolean(span && rule.target !== undefined && count < rule.target));
         }
         const canKeep = data.status.state === "open" && (rule?.type === "schedule" ? remaining.length > 0 : Boolean(span));
         return { record, today, due, detail, canKeep, next: remaining[0] };
     }).sort((a, b) => Number(b.due) - Number(a.due) || Number(b.record.data.important) - Number(a.record.data.important) || a.record.data.name.localeCompare(b.record.data.name));
     const money = records.filter((row): row is RecordOf<"money"> => row.kind === "money" && !row.owner && !row.inbox).map((record) => {
-        const data = record.data, today = Temporal.dateInTimeZone(now, data.dueAt?.zone ?? localZone);
+        const data = record.data, today = Time.dateInTimeZone(now, data.dueAt?.zone ?? localZone);
         return { record, category: named(record.id, "in"), place: named(record.id, "at"), forId: target(record.id, "for")?.id,
-            due: data.value.state === "planned" && (data.dueAt ? resolveClock(data.dueAt).milliseconds <= now.getTime() : Boolean("due" in data && data.due && String(data.due) <= String(today))) };
+            due: data.value.state === "planned" && (data.dueAt ? resolveClock(data.dueAt).milliseconds <= now.epochMilliseconds : Boolean("due" in data && data.due && String(data.due) <= String(today))) };
     }).sort((a, b) => Number(b.due) - Number(a.due) || b.record.createdAt.milliseconds - a.record.createdAt.milliseconds);
     // Native balances remain exact and separate. A changed home preference cannot reinterpret an old actual cost.
     const total = (state: "planned" | "done") => sumMoney(money.filter(({ record }) => record.data.value.state === state).map(({ record }) => ({ value: record.data.value })), currency);

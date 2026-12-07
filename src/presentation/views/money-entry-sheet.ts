@@ -1,7 +1,7 @@
 import type { Trip } from "../../domain";
 import type { ScreenContext } from "../contracts";
 import { amountToDecimal } from "../../domain/graph/values";
-import { Temporal } from "../../application";
+import { Time } from "../../application";
 import { errorMessage, html } from "../dom";
 import { confirmSheet, openSheet, toast } from "../ui";
 
@@ -15,13 +15,13 @@ export async function openMoneyEntrySheet(context: ScreenContext, trip: Trip | u
     const entry = everyday?.money.find((row) => row.record.id === id);
     const categories = catalog?.categories ?? everyday!.categories.map((row) => ({ id: row.id, name: row.data.name }));
     const homeCurrency = catalog?.settings.currency ?? sum?.data.homeAmount?.currency ?? everyday!.currency;
-    const zone = trip?.timeZone ?? Temporal.systemTimeZone();
+    const zone = trip?.timeZone ?? Time.systemTimeZone();
     const data = sum?.data, amount = data?.value.amount;
     const category = categories.find((row) => row.id === projected?.categoryId)?.name ?? entry?.category;
     const forId = projected?.forId ?? entry?.forId;
     let state: "planned" | "done" = data?.value.state ?? "done";
     let values: Record<string, string> = { title: data?.name ?? "", amount: amount ? amountToDecimal(amount) : "", currency: amount?.currency ?? homeCurrency,
-        direction: data?.value.direction ?? "out", date: (data && "on" in data ? data.on : undefined) ?? Temporal.dateInTimeZone(new Date(), zone), due: data && "due" in data ? data.due ?? "" : "",
+        direction: data?.value.direction ?? "out", date: (data && "on" in data ? data.on : undefined) ?? Time.dateInTimeZone(Time.now(), zone), due: data && "due" in data ? data.due ?? "" : "",
         clock: data?.dueAt ? `${data.dueAt.day}T${data.dueAt.time}` : "", zone: data?.dueAt?.zone ?? zone,
         remind: data?.reminder ? String(data.reminder.lead.value * (data.reminder.lead.unit === "days" ? 1440 : 1)) : "",
         category: category ?? "", home: data?.homeAmount ? amountToDecimal(data.homeAmount) : "", method: data?.method ?? "", place: projected?.place ?? entry?.place ?? "", notes: data?.notes ?? "", for: forId ?? "" };

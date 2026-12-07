@@ -60,7 +60,7 @@
     if (typeof value !== "string" || value.length > 100 || !/^[A-Za-z][A-Za-z0-9._+-]*(?:\/[A-Za-z0-9._+-]+)*$/.test(value)) throw new ContractError("Invalid named time zone.");
     if (knownZones.has(value)) return value;
     try {
-      new Intl.DateTimeFormat("en", { timeZone: value }).format(0);
+      Temporal.Instant.fromEpochMilliseconds(0).toZonedDateTimeISO(value);
     } catch {
       throw new ContractError("Unknown time zone.");
     }
@@ -108,14 +108,28 @@
   ));
 
   // src/domain/graph/values.ts
-  function dayMilliseconds(value) {
-    return Date.parse(`${value}T00:00:00.000Z`);
+  var knownDays = /* @__PURE__ */ new Map();
+  function plainDay(value) {
+    if (typeof value !== "string") throw new ContractError("Invalid calendar day.");
+    const known = knownDays.get(value);
+    if (known) return known;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000")) throw new ContractError("Invalid calendar day.");
+    let date;
+    try {
+      date = Temporal.PlainDate.from(value);
+    } catch {
+      throw new ContractError("Invalid calendar day.");
+    }
+    if (knownDays.size >= 4096) knownDays.clear();
+    knownDays.set(value, date);
+    return date;
   }
   function day(value) {
-    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000")) throw new ContractError("Invalid calendar day.");
-    const milliseconds = dayMilliseconds(value);
-    if (!Number.isFinite(milliseconds) || new Date(milliseconds).toISOString().slice(0, 10) !== value) throw new ContractError("Invalid calendar day.");
+    plainDay(value);
     return value;
+  }
+  function utcDayStart(value) {
+    return plainDay(value).toZonedDateTime("UTC").epochMilliseconds;
   }
   function daySpan(value) {
     const fields = object(value, ["first", "last"]);
@@ -164,17 +178,12 @@
       disambiguation: member(fields["disambiguation"], ["compatible"], "DST disambiguation")
     });
   }
-  function temporal() {
-    const api = globalThis.Temporal;
-    if (!api?.ZonedDateTime || !api.PlainDate || !api.Instant) throw new ContractError("Native Temporal is required for zoned time.");
-    return api;
-  }
   function resolveClock(value) {
     const checked = clockTime(value);
     const [year, month, date] = checked.day.split("-").map(Number);
     const [hour, minute, seconds] = checked.time.split(":");
     const [second, millisecond] = seconds.split(".").map(Number);
-    const zoned = temporal().ZonedDateTime.from({
+    const zoned = Temporal.ZonedDateTime.from({
       year,
       month,
       day: date,
@@ -188,7 +197,7 @@
     return recordedInstant({ milliseconds: zoned.epochMilliseconds, zone: checked.zone });
   }
   function clockAt(value) {
-    const checked = recordedInstant(value), zoned = temporal().Instant.fromEpochMilliseconds(checked.milliseconds).toZonedDateTimeISO(checked.zone);
+    const checked = recordedInstant(value), zoned = Temporal.Instant.fromEpochMilliseconds(checked.milliseconds).toZonedDateTimeISO(checked.zone);
     const pad = (n, width = 2) => String(n).padStart(width, "0");
     return clockTime({
       day: `${pad(zoned.year, 4)}-${pad(zoned.month)}-${pad(zoned.day)}`,
@@ -397,7 +406,7 @@
     if (packed.length > Math.ceil(TRAIL_POINTS_PER_CHUNK * 16 / 3) * 4 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(packed)) throw new ContractError("Invalid packed trail.");
     const bytes = Uint8Array.from(atob(packed), (character) => character.charCodeAt(0));
     if (bytes.length % 16 || btoa(String.fromCharCode(...bytes)) !== packed) throw new ContractError("Invalid trail bytes.");
-    const view = new DataView(bytes.buffer), midnight = Date.parse(`${date}T00:00:00Z`), points = [];
+    const view = new DataView(bytes.buffer), midnight = utcDayStart(day(date)), points = [];
     let previous = -1;
     for (let offset = 0; offset < bytes.length; offset += 16) {
       const time = view.getUint32(offset), latitude = view.getInt32(offset + 4) / 1e5, longitude = view.getInt32(offset + 8) / 1e5, accuracy = view.getUint32(offset + 12);

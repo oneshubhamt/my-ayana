@@ -5,7 +5,9 @@ Ayana is a calm, local-first travel companion. It began as a way never to forget
 ## Use it
 
 1. Download or clone this repository.
-2. Open `index.html` in a browser with native Temporal support (tested with Chromium 154).
+2. Open `index.html` in a current browser.
+
+Every date and time in Ayana goes through Temporal, JavaScript's calendar and clock. Chrome, Edge and Firefox have it built in; for a browser that does not yet (Safari, for now), Ayana loads its own copy, `temporal.js`, from beside `app.js`, never from the network.
 
 There is no server, account, install or build step, and it works offline. Everything stays in this browser on this device (IndexedDB, with file bytes in OPFS); nothing is uploaded. Ayana keeps quiet snapshots as you go, and a backup file (Settings) keeps your data safe and moves it to another browser or device.
 
@@ -98,12 +100,12 @@ Phone first, at home everywhere. On wider screens the journey's parts flow in tw
 
 ## Development
 
-Requires Node.js 26+ (the graph's temporal contracts use native Temporal).
+Requires Node.js 26+ (it has Temporal built in).
 
 ~~~bash
 npm ci
-npm run build   # strict TypeScript check, then app.js and file-worker.js
-npm test        # unit and integration tests, in seconds
+npm run build   # strict TypeScript check, then app.js, file-worker.js and temporal.js
+npm test        # unit and integration tests, natively and again on temporal.js (as in Safari)
 npm run qa      # all of it, as CI runs it: coverage, the app in Chromium, performance
 npm run qa:reader  # how the + bar's readers read every labelled line
 ~~~

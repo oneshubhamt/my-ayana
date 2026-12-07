@@ -1,6 +1,6 @@
 import { openFiles } from "../views/files-sheet";
 import { marksFor } from "../shortcut";
-import { Routes, Temporal, parseHabit, writingDays, type JourneyModel, type RememberCatalog } from "../../application";
+import { Routes, Time, parseHabit, writingDays, type JourneyModel, type RememberCatalog } from "../../application";
 import type { HabitId, ISODate, JournalEntry, JournalEntryId, JournalEntryType, Trip, TripId, WorkItemId } from "../../domain";
 import { anticipate, inTurn } from "../anticipate";
 import type { Screen, ScreenContext } from "../contracts";
@@ -71,7 +71,7 @@ export class JournalScreen implements Screen {
         if (!this.root || !this.trip || !this.catalog) return;
         const trip = this.trip;
         const catalog = this.catalog;
-        const today = Temporal.dateInTimeZone(new Date(), trip.timeZone);
+        const today = Time.dateInTimeZone(Time.now(), trip.timeZone);
         const phase = this.journey?.phase ?? (trip.endDate && trip.endDate < today ? "after" : !trip.startDate || trip.startDate > today ? "before" : "away");
         const composer = html`<form class="card composer" data-form="entry">
                 <textarea name="content" rows="3" maxlength="1000000" placeholder="${phase === "before" ? "What are you looking forward to?" : "What stayed with you today?"}" aria-label="Write an entry"></textarea>
@@ -177,11 +177,11 @@ export class JournalScreen implements Screen {
     }
 
     /** "Day 3 · Tuesday": when something happened, in the journey's own days. */
-    private dayOfJourney(instant: string, today: string = Temporal.dateInTimeZone(new Date(), this.trip?.timeZone)): string {
+    private dayOfJourney(instant: string, today: string = Time.dateInTimeZone(Time.now(), this.trip?.timeZone)): string {
         const trip = this.trip;
         if (!trip) return "";
-        const date = Temporal.instantToTripLocal(instant, trip.timeZone).slice(0, 10);
-        const number = trip.startDate ? Temporal.dayDistance(trip.startDate, date) + 1 : 0;
+        const date = Time.instantToTripLocal(instant, trip.timeZone).slice(0, 10);
+        const number = trip.startDate ? Time.dayDistance(trip.startDate, date) + 1 : 0;
         const name = dayName(date, today);
         return number >= 1 && trip.endDate && date <= trip.endDate ? `Day ${number} · ${name}` : name;
     }
@@ -193,10 +193,10 @@ export class JournalScreen implements Screen {
         const pinned = entries.filter((entry) => entry.pinnedToToday);
         const byDay = new Map<string, JournalEntry[]>();
         for (const entry of [...entries].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))) {
-            for (const { day } of writingDays(entry, trip.timeZone ?? Temporal.systemTimeZone())) byDay.set(day, [...(byDay.get(day) ?? []), entry]);
+            for (const { day } of writingDays(entry, trip.timeZone ?? Time.systemTimeZone())) byDay.set(day, [...(byDay.get(day) ?? []), entry]);
         }
         const dayOf = (date: string) => {
-            const number = trip.startDate ? Temporal.dayDistance(trip.startDate, date) + 1 : 0;
+            const number = trip.startDate ? Time.dayDistance(trip.startDate, date) + 1 : 0;
             return number >= 1 && trip.endDate && date <= trip.endDate ? `Day ${number}` : !trip.startDate ? "" : date < trip.startDate ? "Before" : "After";
         };
         return html`<div class="memories">
@@ -212,7 +212,7 @@ export class JournalScreen implements Screen {
     }
 
     private memory(entry: JournalEntry, today: string, withDay = true): SafeHtml {
-        const local = Temporal.instantToTripLocal(entry.occurredAt, this.trip?.timeZone);
+        const local = Time.instantToTripLocal(entry.occurredAt, this.trip?.timeZone);
         const type = TYPES.find((candidate) => candidate.type === entry.type)?.label ?? "Entry";
         return html`<button class="memory ${entry.pinnedToToday ? "is-pinned" : ""}" type="button" data-act="edit" data-id="${entry.id}" data-key="${entry.id}">
             <span class="memory__meta">${type}${withDay ? ` · ${dayName(local.slice(0, 10), today)}` : ""}${entry.pinnedToToday ? html` · ${icon("sparkle", "icon icon--xs")} in view` : ""}</span>
@@ -284,7 +284,7 @@ export class JournalScreen implements Screen {
             <fieldset class="choices"><legend class="field__label">Kind</legend>
                 ${TYPES.map((option) => html`<button class="chip ${type === option.type ? "is-on" : ""}" type="button" data-act="type" data-type="${option.type}">${option.label}</button>`)}
             </fieldset>
-            <p class="field__label">First written ${Temporal.instantToTripLocal(entry.occurredAt, zone)}. New writing keeps its own time.</p>
+            <p class="field__label">First written ${Time.instantToTripLocal(entry.occurredAt, zone)}. New writing keeps its own time.</p>
             <label class="toggle"><input type="checkbox" name="pinned" ${entry.pinnedToToday ? "checked" : ""}><span>Keep in view on the journey and home</span></label>
             <label class="field"><span class="field__label">Until (optional)</span><input type="date" name="until" value="${entry.importantUntil ?? ""}"></label>
             <p class="form__error" role="alert">${message}</p>
@@ -366,7 +366,7 @@ export class JournalScreen implements Screen {
                 try {
                     await this.saveInTurn(async () => {
                         if (action.dataset.act === "goal-done") await this.context.deps.goalsHabits.setGoalCompleted(id as WorkItemId, done);
-                        else await this.context.deps.travel.setHabitSatisfied(id as HabitId, this.tripId, (this.journey?.today ?? Temporal.dateInTimeZone(new Date(), this.trip?.timeZone)) as ISODate, done);
+                        else await this.context.deps.travel.setHabitSatisfied(id as HabitId, this.tripId, (this.journey?.today ?? Time.dateInTimeZone(Time.now(), this.trip?.timeZone)) as ISODate, done);
                     });
                     this.context.changed();
                     await this.refresh();

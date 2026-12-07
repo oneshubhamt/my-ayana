@@ -5,7 +5,7 @@ import { describe, test } from "node:test";
 import { Application, Data, everything, freshApp, livedInJourney } from "./support/app.mjs";
 
 const HAMPI = { latitude: 15.335, longitude: 76.46, accuracy: 40, timeZone: "Asia/Kolkata" };
-const at = (iso) => new Date(iso);
+const at = (iso) => Temporal.Instant.from(iso);
 
 async function journey() {
   const app = freshApp();
@@ -55,7 +55,7 @@ describe("where a journey's sky is from", () => {
 describe("a journey's whereabouts", () => {
   test("the phone's readings are kept when the journey moves or time passes, and say when the sky should be drawn again", async () => {
     const { app, trip } = await journey();
-    const read = (minutes, north = 0, timeZone = "Asia/Calcutta") => app.whereabouts.note(trip.id, { ...HAMPI, latitude: HAMPI.latitude + north, at: new Date(Date.parse("2026-09-30T03:30:00Z") + minutes * 60000), timeZone });
+    const read = (minutes, north = 0, timeZone = "Asia/Calcutta") => app.whereabouts.note(trip.id, { ...HAMPI, latitude: HAMPI.latitude + north, at: Temporal.Instant.fromEpochMilliseconds(Date.parse("2026-09-30T03:30:00Z") + minutes * 60000), timeZone });
     assert.deepEqual(await read(0), { kept: true, redraw: true }, "the first reading");
     const [first] = (await everything(app)).tripWhereabouts;
     assert.equal(first.timeZone, "Asia/Kolkata", "the zone by its canonical name");
@@ -65,7 +65,7 @@ describe("a journey's whereabouts", () => {
     assert.deepEqual(await read(16, 0.02), { kept: true, redraw: true }, "2 km on: the sky moves");
     assert.deepEqual(await read(60, 0.02), { kept: true, redraw: true }, "after an old reading, the phone's own again");
     assert.deepEqual(await read(61, 0.02, "Asia/Kathmandu"), { kept: true, redraw: true }, "a new time zone");
-    assert.deepEqual(await app.whereabouts.note(trip.id, { ...HAMPI, latitude: 95, at: new Date(), timeZone: "UTC" }), { kept: false, redraw: false }, "nothing impossible is kept");
+    assert.deepEqual(await app.whereabouts.note(trip.id, { ...HAMPI, latitude: 95, at: Temporal.Now.instant(), timeZone: "UTC" }), { kept: false, redraw: false }, "nothing impossible is kept");
   });
   test("a reading for a journey deleted is let go, never left behind", async () => {
     const { app, trip } = await journey();

@@ -8,6 +8,7 @@ import type { Revision } from "../../domain/graph/clocks";
 import { ContractError } from "../../domain/graph/codec";
 import { readingEvidence } from "../../domain/graph/observations";
 import type { Kind } from "../../domain/graph/schema";
+import { Time } from "../foundation";
 const fingerprint = (snapshot: GraphSnapshot) => JSON.stringify([snapshot.records, snapshot.links]);
 export interface MergeReview {
     readonly duplicate: string; readonly survivor: string; readonly token: string;
@@ -44,7 +45,7 @@ export class IdentityService {
             if (fingerprint(snapshot) !== review.token) throw new ContractError("These records changed. Review the merge again.");
             const plan = mergeAction(snapshot, recordId(review.duplicate), recordId(review.survivor));
             const observation = lease ? readingEvidence({ utterance: `${review.removedName} → ${review.keptName}`, engine: "identity-editor", engineVersion: "1", modelVersion: "explicit-editor-v1", semanticsVersion: "capture-v2/graph-v1",
-                observedAt: { milliseconds: Date.now(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone }, context: { names: [review.removedName, review.keptName] }, selected: { duplicate: review.duplicate, survivor: review.survivor }, candidates: [], spans: [], offered: [review.duplicate, review.survivor], picked: [review.survivor], uncertainty: { scope: "unavailable" }, sampling: "explicit-feedback-v1", action: "merge" }) : undefined;
+                observedAt: { milliseconds: Time.now().epochMilliseconds, zone: Time.systemTimeZone() }, context: { names: [review.removedName, review.keptName] }, selected: { duplicate: review.duplicate, survivor: review.survivor }, candidates: [], spans: [], offered: [review.duplicate, review.survivor], picked: [review.survivor], uncertainty: { scope: "unavailable" }, sampling: "explicit-feedback-v1", action: "merge" }) : undefined;
             return { action: plan.action, writes: [], ...(observation && lease ? { observation, observationLease: lease } : {}) };
         });
         return result.event?.id;

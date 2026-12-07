@@ -1,13 +1,14 @@
 import type { Correction, CorrectionId, ISOInstant } from "../domain";
 import { MAX_OBSERVATIONS, type ObservationEvent } from "../domain/graph/observations";
 import { isObservation, type GraphEvent } from "../domain/graph/persistence";
+import { instantText } from "../domain/graph/record-values";
 const captureKinds = ["thing", "expense", "event", "task", "note", "rhythm", "person", "journey", "document"] as const;
 const kindOf = (value: unknown) => value && typeof value === "object" && "kind" in value && captureKinds.includes(value.kind as typeof captureKinds[number]) ? value.kind as typeof captureKinds[number] : undefined;
 export function projectCorrections(events: readonly GraphEvent[]): Correction[] {
     return events.filter((event): event is ObservationEvent => isObservation(event)).flatMap((event) => {
         const kind = kindOf(event.evidence.selected), guessed = kindOf(event.evidence.previous);
         if (event.evidence.action !== "changed-kind" || !kind || !guessed || kind === guessed) return [];
-        return [{ id: event.id as unknown as CorrectionId, text: event.evidence.utterance, kind, guessed, createdAt: new Date(event.evidence.observedAt.milliseconds).toISOString() as ISOInstant }];
+        return [{ id: event.id as unknown as CorrectionId, text: event.evidence.utterance, kind, guessed, createdAt: instantText(event.evidence.observedAt.milliseconds) as ISOInstant }];
     });
 }
 

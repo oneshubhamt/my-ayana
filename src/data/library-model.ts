@@ -12,6 +12,7 @@ import type { GraphRecord, RecordOf } from "../domain/graph/records";
 import type { Revision } from "../domain/graph/clocks";
 import { amountFromDecimal, amountToDecimal } from "../domain/graph/values";
 import { LEGACY_STORES } from "../domain/storage";
+import { instantText } from "../domain/graph/record-values";
 
 /** Service collections, not physical stores. Each is projected from one graph authority. */
 export const LIBRARY_COLLECTIONS = [LEGACY_STORES.trips, LEGACY_STORES.items, LEGACY_STORES.people, LEGACY_STORES.places, LEGACY_STORES.documents, LEGACY_STORES.expenseCategories, LEGACY_STORES.tripMoneySettings, LEGACY_STORES.tripItems, LEGACY_STORES.tripWhereabouts, ...INTENT_COLLECTIONS, ...MONEY_COLLECTIONS, ...MEMORY_COLLECTIONS, "corrections"] as const;
@@ -21,7 +22,7 @@ export const isLibraryCollection = (name: string): name is LibraryCollection => 
 export const libraryName = (name: string): string => name.trim().replace(/\s+/g, " ").toLocaleLowerCase();
 const idAs = <T extends string>(id: string): T => id as unknown as T;
 const optional = <K extends string, T>(key: K, value: T | undefined) => value === undefined ? {} : { [key]: value } as { [P in K]: T };
-const metadata = (record: GraphRecord) => ({ createdAt: new Date(record.createdAt.milliseconds).toISOString() as ISOInstant, updatedAt: new Date(record.stamp.wall).toISOString() as ISOInstant, revision: record.revision });
+const metadata = (record: GraphRecord) => ({ createdAt: instantText(record.createdAt.milliseconds) as ISOInstant, updatedAt: instantText(record.stamp.wall) as ISOInstant, revision: record.revision });
 export function overallBudget(records: readonly GraphRecord[], links: readonly StoredLink[], owner: UUID): RecordOf<"budget"> | undefined {
     return records.find((record): record is RecordOf<"budget"> => record.kind === "budget" && record.owner === owner && record.data.span === undefined && !links.some((link) => !link.deleted && link.from === record.id && link.role === "in"));
 }
@@ -40,7 +41,7 @@ export function projectLibrary(snapshot: Pick<GraphSnapshot, "records" | "links"
                 trips.push({ ...base, id: idAs(record.id), name: record.data.name, kind: record.data.stay === "long" ? "extended" : "short", ...(record.data.dates ? { startDate: idAs<NonNullable<Trip["startDate"]>>(record.data.dates.first), endDate: idAs<NonNullable<Trip["endDate"]>>(record.data.dates.last) } : {}), timeZone: idAs(record.data.zone), ...optional("parentId", target(record.id, "in") as Trip["parentId"]), ...optional("landscape", record.data.landscape), rates: record.data.rates });
                 const trails = records.filter((row): row is RecordOf<"trail"> => row.kind === "trail" && row.owner === record.id);
                 const latest = trails.flatMap((row) => unpackTrail(row.data.day, row.data.points).slice(-1).map((point) => ({ point, zone: row.data.zone }))).sort((a, b) => b.point.milliseconds - a.point.milliseconds)[0];
-                if (latest || record.data.landscape) tripWhereabouts.push({ ...base, tripId: idAs(record.id), ...optional("landscape", record.data.landscape), ...(latest ? { latitude: latest.point.latitude, longitude: latest.point.longitude, accuracy: latest.point.accuracy, seenAt: new Date(latest.point.milliseconds).toISOString() as ISOInstant, timeZone: idAs<Trip["timeZone"]>(latest.zone) } : {}) });
+                if (latest || record.data.landscape) tripWhereabouts.push({ ...base, tripId: idAs(record.id), ...optional("landscape", record.data.landscape), ...(latest ? { latitude: latest.point.latitude, longitude: latest.point.longitude, accuracy: latest.point.accuracy, seenAt: instantText(latest.point.milliseconds) as ISOInstant, timeZone: idAs<Trip["timeZone"]>(latest.zone) } : {}) });
                 const budget = overallBudget(records, links, record.id);
                 tripMoneySettings.push({ ...base, tripId: idAs(record.id), currency: idAs(record.data.currency), rates: record.data.rates,
                     ...(budget ? { budgetAmount: Number(amountToDecimal(budget.data.limit)), budgetLimit: budget.data.limit, budgetId: budget.id, budgetRevision: budget.revision } : {}) });

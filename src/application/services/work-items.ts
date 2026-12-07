@@ -7,7 +7,7 @@ import type {
   TripRepository,
 } from "../../data";
 import type { Habit, HabitCadence, HabitId, ISOInstant, TaskPriority, TripId, WorkItemId } from "../../domain";
-import { Dates, Records, Temporal, Text } from "../foundation";
+import { Dates, Records, Time, Text } from "../foundation";
 import { TripSelectors } from "../selectors";
 import type {
   GoalInput,
@@ -153,7 +153,7 @@ export class TaskService {
     private async normalizeDueAt(tripId: TripId, value: string | undefined): Promise<ISOInstant | undefined> {
         if (!value?.trim()) return undefined;
         const trip = await Records.require(this.tripRepository.get(tripId), "Trip not found.");
-        return Dates.optionalLocalDateTimeToIso(value, trip.timeZone ?? Temporal.systemTimeZone(), "Choose a valid task date and time.", (message) => new TaskValidationError(message));
+        return Dates.optionalLocalDateTimeToIso(value, trip.timeZone ?? Time.systemTimeZone(), "Choose a valid task date and time.", (message) => new TaskValidationError(message));
     }
     private requireTask(id: WorkItemId): Promise<TaskRecord> {
         return Records.require(this.repository.get(id), "Task not found.");

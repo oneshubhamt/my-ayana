@@ -8,6 +8,7 @@ import { isLive, type GraphSnapshot } from "../domain/graph/persistence";
 import { DEFAULT_SETTINGS, type PortableSettings, type SettingKey } from "../domain/graph/settings";
 import type { Kind, Role } from "../domain/graph/schema";
 import { ContractError } from "../domain/graph/codec";
+import { nowMilliseconds } from "../domain/graph/record-values";
 
 /** A private command workspace. It cannot open IndexedDB or publish notices; failure discards it.
  * The ordinary services and graph validators run here before the real commit takes its write lock.
@@ -28,7 +29,7 @@ class DraftGraph extends GraphRepository {
     constructor(database: AppDatabase, private state: GraphSnapshot, private readonly trace: GraphReadSet) { super(database); }
     result() { return this.state; }
     private context(): ActionContext {
-        const wall = Math.max(Date.now(), ...this.state.records.map((row) => row.stamp.wall));
+        const wall = Math.max(nowMilliseconds(), ...this.state.records.map((row) => row.stamp.wall));
         return { id: uuid7(), stamp: { wall, counter: this.steps++, device: this.device }, at: { milliseconds: wall, zone: "UTC" as ActionContext["at"]["zone"] }, actor: { source: "user", device: this.device } };
     }
     override async snapshot() { return this.trace.snapshot(this.state); }

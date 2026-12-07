@@ -1,4 +1,4 @@
-import { memo, Temporal } from "../foundation";
+import { memo, Time } from "../foundation";
 import { formsOf, goes, verbSlipOf, type WordForm } from "../language/forms";
 import { daysIn, fixSlips, onTheClock, whenIn } from "../language/time";
 import { AM_PM, CURRENCY_NAMES, CURRENCY_SIGNS, DAY_WORDS, EXCLAIMING, grammarOf, HONORIFICS, LONGEST_CUE, NUMBER_SCALES, NUMBER_WORDS, rolesOf, TIME_UNIT, WEEKDAYS, WHEN_START, type CueRole, type GrammarRole } from "../language/vocabulary";
@@ -92,7 +92,7 @@ const LONGEST_WHEN = 5;
  */
 const remembered = memo<string, unknown>(1000);
 function rememberedIn<T>(kind: string, said: string, context: ReaderContext, read: () => T): T {
-    return remembered(`${kind}|${context.timeZone}|${Math.floor(context.now.getTime() / 60000)}|${said}`, read) as T;
+    return remembered(`${kind}|${context.timeZone}|${Math.floor(context.now.epochMilliseconds / 60000)}|${said}`, read) as T;
 }
 const UNIT = /^(?:hours?|hrs?|minutes?|mins?|days?|nights?|weeks?|people|persons?|guests?|pax|km|kms|kg|kgs)$/;
 const CLOCK_WORD = /^(?:at|by|around|till|until|from|before|after|@)$/;
@@ -148,10 +148,10 @@ function amountSize(value: number): Feature[] {
 function calendarDate(day: number, month: number, today: string): string | undefined {
     if (month < 1 || month > 12 || day < 1) return undefined;
     let year = Number(today.slice(0, 4));
-    const check = (y: number) => new Date(Date.UTC(y, month - 1, day)).getUTCDate() === day;
+    const check = (y: number) => Time.exists(y, month, day);
     if (!check(year)) return undefined;
     const date = (y: number) => `${y}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-    if (date(year) < Temporal.addDays(today, -30)) year += 1;
+    if (date(year) < Time.addDays(today, -30)) year += 1;
     return check(year) ? date(year) : undefined;
 }
 
@@ -200,7 +200,7 @@ export function scan(text: string, context: ReaderContext, tokens: readonly Toke
     // A list, or a line that says what follows is to pack: its words are things; and the clause that introduces it.
     const { listed, opening } = listing(tokens);
     const caselessLine = /\p{Lu}/u.test(text) && text === text.toUpperCase();
-    const today = Temporal.dateInTimeZone(context.now, context.timeZone);
+    const today = Time.dateInTimeZone(context.now, context.timeZone);
     /**
      * A word that judges, by its meaning and its place: a strong verdict anywhere ("great day"); a
      * milder one only where it says something of what came before ("hotel nice", "so tired"), not

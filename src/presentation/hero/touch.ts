@@ -9,7 +9,7 @@ import { f1 } from "./colour";
 import { moonNames, seeStarHint } from "./preferences";
 import { notHereBecause } from "../location";
 import { memoryStars } from "./memories";
-import { Routes, Temporal } from "../../application";
+import { Routes, Time } from "../../application";
 import type { Scene } from "./scene";
 import { moonCard, sunCard, type CardText } from "./words";
 
@@ -51,11 +51,11 @@ function starCard(journey: JourneyModel, index: number, id: string): string {
     const memories = journey.memories ?? [], star = memoryStars(memories, journey.dayCount).stars[index];
     if (!star) return "";
     const zone = journey.trip.timeZone ?? journey.sky.place.timeZone;
-    const when = (at: string, observerZone: string = zone) => Temporal.formatTripDateTime(new Date(at), observerZone, { weekday: "long", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+    const when = (at: string, observerZone: string = zone) => Time.format(at, observerZone, { weekday: "long", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
     const link = html`<a class="hero__card-link" href="${Routes.tripSection(journey.trip.id, "journal")}">Open the journal</a>`;
     if (star.group && journey.trip.startDate) {
         const entries = star.entries.map((i) => memories[i]).filter((m): m is NonNullable<typeof m> => !!m);
-        const from = Temporal.formatTripDateTime(new Date(`${Temporal.addDays(journey.trip.startDate, star.group.index * star.group.days)}T12:00:00Z`), "UTC", { month: "short", day: "numeric" });
+        const from = Time.formatDay(Time.addDays(journey.trip.startDate, star.group.index * star.group.days), { month: "short", day: "numeric" });
         return html`<b id="${id}">${star.group.days === 7 ? "The week" : "The month"} from ${from}</b><span class="hero__card-line">${entries.length} ${entries.length === 1 ? "entry" : "entries"}</span>${entries.slice(0, 3).map((m) => html`<span class="hero__card-quote">“${m.content}”</span>`)}${link}`.value;
     }
     const memory = memories[star.entries[0] ?? 0];

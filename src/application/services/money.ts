@@ -9,7 +9,7 @@ import { RECORD_CODECS } from "../../domain/graph/payloads";
 import type { RecordData } from "../../domain/graph/payloads";
 import { amountFromDecimal, currency, daySpan, type Amount } from "../../domain/graph/values";
 import { clockTime, type Reminder } from "../../domain/graph/time";
-import { Records, Temporal, Text } from "../foundation";
+import { Records, Time, Text } from "../foundation";
 import { TripSelectors } from "../selectors";
 import type { BudgetInput, BudgetReport, CategoryBudgetInput, ExpenseInput, MoneyCatalog, MoneySettingsInput, MoneyEntryInput, PayableInput } from "./models";
 
@@ -27,7 +27,7 @@ const decimal = (value: string | number, currency: string, positive = true): Amo
 /** Human input becomes exact graph values here; payment is a transition of the same sum. */
 export class MoneyService {
     constructor(private readonly repository: MoneyRepository) {}
-    async catalog(tripId: TripId, now = new Date()): Promise<MoneyCatalog> {
+    async catalog(tripId: TripId, now: Temporal.Instant = Time.now()): Promise<MoneyCatalog> {
         const snapshot = await this.repository.catalog(tripId);
         const budgets: BudgetReport[] = snapshot.budgets.flatMap((record) => {
             if (record.kind !== "budget") return [];
@@ -74,10 +74,10 @@ export class MoneyService {
         const snapshot = tripId ? await this.repository.catalog(tripId) : undefined, old = id ? await this.moneyRecord(id) : undefined;
         if (old && (old.owner !== tripId || old.inbox)) throw new ContractError("This sum belongs elsewhere. Open it again before editing.");
         const home = snapshot?.moneySettings.currency ?? old?.data.homeAmount?.currency ?? await this.repository.defaultCurrency(), currency = code(input.currency ?? home);
-        const zone = snapshot?.trip.timeZone ?? Temporal.systemTimeZone();
+        const zone = snapshot?.trip.timeZone ?? Time.systemTimeZone();
         const data = input.state === "planned" ? this.planned(input, home, zone, old?.data) : RECORD_CODECS.money.decode({
             ...old?.data, name: name(input.title), value: { state: "done", direction: input.direction ?? "out", amount: input.amount === undefined ? undefined : decimal(input.amount, currency) },
-            on: input.occurredOn || Temporal.dateInTimeZone(new Date(), zone), due: undefined, dueAt: undefined, reminder: undefined,
+            on: input.occurredOn || Time.dateInTimeZone(Time.now(), zone), due: undefined, dueAt: undefined, reminder: undefined,
             method: input.paymentMethod?.trim() || undefined, notes: input.notes?.trim() || undefined, homeAmount: this.homeCost(input.homeCost, home),
         });
         return this.repository.save("money", data, { ...optional("id", id), ...optional("revision", input.revision ?? old?.revision), ...optional("owner", tripId), links: this.links(input) });
@@ -87,8 +87,8 @@ export class MoneyService {
         if (input.amount === undefined) throw new ContractError("Add the amount.");
         const sum = decimal(input.amount, currency);
         const data = { name: name(input.note, "Expense"), value: { state: "done" as const, direction: input.direction ?? "out" as const, amount: sum },
-            on: Temporal.dateInTimeZone(new Date(), snapshot.trip.timeZone), ...optional("method", input.paymentMethod?.trim() || undefined), ...optional("notes", input.notes?.trim() || undefined),
-            ...optional("homeAmount", this.homeCost(input.homeCost, snapshot.moneySettings.currency)), ...(input.occurredOn ? { on: input.occurredOn as ReturnType<typeof Temporal.dateInTimeZone> } : {}) };
+            on: Time.dateInTimeZone(Time.now(), snapshot.trip.timeZone), ...optional("method", input.paymentMethod?.trim() || undefined), ...optional("notes", input.notes?.trim() || undefined),
+            ...optional("homeAmount", this.homeCost(input.homeCost, snapshot.moneySettings.currency)), ...(input.occurredOn ? { on: input.occurredOn as ReturnType<typeof Time.dateInTimeZone> } : {}) };
         const result = await this.repository.save("money", RECORD_CODECS.money.decode(data), { owner: tripId, links: this.links(input) });
         return (await this.repository.expense(result.id))!;
     }
@@ -122,7 +122,7 @@ export class MoneyService {
         if (paid && options.amount === undefined && !record.data.value.amount) throw new ContractError("Add an amount before recording this payment.");
         const snapshot = await this.repository.catalog(existing.tripId);
         const data = { ...record.data, value: { ...record.data.value, state: paid ? "done" : "planned", ...(options.amount === undefined ? {} : { amount: decimal(options.amount, existing.currency) }) },
-            on: paid ? Temporal.dateInTimeZone(new Date(), snapshot.trip.timeZone) : undefined, due: undefined, dueAt: undefined, reminder: undefined };
+            on: paid ? Time.dateInTimeZone(Time.now(), snapshot.trip.timeZone) : undefined, due: undefined, dueAt: undefined, reminder: undefined };
         const result = await this.repository.save("money", RECORD_CODECS.money.decode(data), { id, revision: options.revision ?? record.revision, owner: existing.tripId });
         return { ...(await this.repository.payable(id))!, ...optional("eventId", result.eventId) };
     }

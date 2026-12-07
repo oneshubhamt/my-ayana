@@ -9,7 +9,7 @@ const { captureAs, splitDetail, parseHabit } = Application;
 const { parseCapture } = FirstReader;
 
 // Wednesday 30 September 2026, 10:00 in Lisbon (09:00 UTC).
-const context = { now: new Date("2026-09-30T09:00:00Z"), timeZone: "Europe/Lisbon" };
+const context = { now: Temporal.Instant.from("2026-09-30T09:00:00Z"), timeZone: "Europe/Lisbon" };
 const parse = (text) => parseCapture(text, context);
 
 describe("capture: things", () => {

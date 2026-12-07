@@ -144,7 +144,7 @@ describe("where the sky comes from", () => {
 });
 
 describe("the journey's sky", () => {
-  const sky = (zone, iso, phase = "away", endDate = "2026-10-08") => Application.selectSky({ id: "trip-sky", timeZone: zone, endDate }, new Date(iso), phase);
+  const sky = (zone, iso, phase = "away", endDate = "2026-10-08") => Application.selectSky({ id: "trip-sky", timeZone: zone, endDate }, Temporal.Instant.from(iso), phase);
 
   test("polar day and polar night say so", () => {
     assert.equal(sky("Arctic/Longyearbyen", "2026-06-21T12:00:00Z").polar, "day");
@@ -166,7 +166,7 @@ describe("the journey's sky", () => {
   });
 
   test("the journey's model carries its sky", () => {
-    const model = Application.selectJourney(snapshot(), trip({ timeZone: "Asia/Tokyo" }), new Date("2026-10-11T16:00:00Z"), { allTripItems: [] });
+    const model = Application.selectJourney(snapshot(), trip({ timeZone: "Asia/Tokyo" }), Temporal.Instant.from("2026-10-11T16:00:00Z"), { allTripItems: [] });
     assert.equal(model.sky.place.name, "Tokyo");
   });
 });
@@ -224,12 +224,12 @@ describe("the hero's picture", async () => {
 
   test("draws completely for any journey, land, hour, place and size: no gaps in the numbers", async () => {
     await forAll((gen) => ({ i: gen.int(0, 199), hour: gen.int(0, 8759), zone: ZONES[gen.int(0, ZONES.length - 1)], phase: PHASES[gen.int(0, 3)], width: gen.int(300, 1100), card: gen.bool(), days: gen.int(1, 150) }), ({ i, hour, zone, phase, width, card, days }) => {
-      const now = new Date(Date.UTC(2026, 0, 1) + hour * HOUR);
-      const start = new Date(now.getTime() + (phase === "before" ? 5 : phase === "after" ? -days - 3 : -1) * DAY).toISOString().slice(0, 10);
+      const now = Temporal.Instant.fromEpochMilliseconds(Date.UTC(2026, 0, 1) + hour * HOUR);
+      const start = new Date(now.epochMilliseconds + (phase === "before" ? 5 : phase === "after" ? -days - 3 : -1) * DAY).toISOString().slice(0, 10);
       const end = new Date(Date.parse(start) + (days - 1) * DAY).toISOString().slice(0, 10);
       const t = trip({ id: `trip-${i}`, timeZone: zone, startDate: start, endDate: end });
       const sky = Application.selectSky(t, now, phase);
-      const journey = { trip: t, phase, today: now.toISOString().slice(0, 10), dayCount: days, dayNumber: 2, daysUntil: 5, daysSince: 3, localHour: hour % 24, localMinute: 0, sky };
+      const journey = { trip: t, phase, today: now.toString().slice(0, 10), dayCount: days, dayNumber: 2, daysUntil: 5, daysSince: 3, localHour: hour % 24, localMinute: 0, sky };
       const picture = drawHero(journey, { width, height: card ? 260 : 340, compact: card, still: hour % 2 === 0 });
       assert.ok(!/NaN|undefined|Infinity/.test(picture.svg), "every number is a number");
       assert.ok(picture.svg.startsWith("<svg") && /<\/(svg|div)>$/.test(picture.svg));
@@ -239,7 +239,7 @@ describe("the hero's picture", async () => {
 
   test("the same moment draws the same picture", () => {
     const t = trip({ id: "trip-same", timeZone: "Asia/Kolkata" });
-    const now = new Date("2026-10-03T12:00:00Z");
+    const now = Temporal.Instant.from("2026-10-03T12:00:00Z");
     const journey = { trip: t, phase: "away", today: "2026-10-03", dayCount: 6, dayNumber: 2, localHour: 17, localMinute: 30, sky: Application.selectSky(t, now, "away") };
     assert.equal(drawHero(journey, { width: 354, height: 340, still: true }).svg, drawHero(journey, { width: 354, height: 340, still: true }).svg);
   });

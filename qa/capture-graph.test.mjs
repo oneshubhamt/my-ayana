@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { freshApp, runtime, storedData, say } from "./support/app.mjs";
 const { Graph: G, Application: A } = runtime;
-const now = new Date("2026-10-21T09:00:00Z");
+const now = Temporal.Instant.from("2026-10-21T09:00:00Z");
 const setup = async () => { const app = freshApp(); const trip = await app.trips.create({ name: "Hampi", kind: "short", timeZone: "Asia/Kolkata" }); return { app, trip }; };
 const live = (snapshot) => snapshot.records.filter(G.isLive);
-const evidence = (text, selected) => G.readingEvidence({ utterance: text, engine: "lattice", engineVersion: "test-9", modelVersion: "test-9", semanticsVersion: "capture-v2/graph-v1", observedAt: { milliseconds: now.getTime(), zone: "Asia/Kolkata" }, context: { screen: "journey", displayed: selected }, selected, candidates: [{ reading: selected }], spans: [], offered: [], picked: [], uncertainty: { scope: "unavailable" }, sampling: "all-committed-v1", action: "kept" });
+const evidence = (text, selected) => G.readingEvidence({ utterance: text, engine: "lattice", engineVersion: "test-9", modelVersion: "test-9", semanticsVersion: "capture-v2/graph-v1", observedAt: { milliseconds: now.epochMilliseconds, zone: "Asia/Kolkata" }, context: { screen: "journey", displayed: selected }, selected, candidates: [{ reading: selected }], spans: [], offered: [], picked: [], uncertainty: { scope: "unavailable" }, sampling: "all-committed-v1", action: "kept" });
 const create = async (app, kind, data, extra = {}) => { const id = G.uuid7(); await app.database.graph.commit({ expect: [{ id, revision: null }], put: [{ id, kind, data, inbox: false, ...extra }] }); return id; };
 
 test("one captured meeting commits people, place, one shared moment and evidence in one undoable event", async () => {

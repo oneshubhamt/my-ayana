@@ -1,4 +1,4 @@
-import { Temporal } from "../../application";
+import { Time } from "../../application";
 import type { ScreenContext } from "../contracts";
 import { formValue, formChecked, html, errorMessage } from "../dom";
 import { confirmSheet, openSheet } from "../ui";
@@ -18,13 +18,13 @@ export async function openIntentSheet(context: ScreenContext, id: string, done: 
     if (!row) return;
     const data = row.data, when = data.when, repeat = data.repeat;
     const trip = row.owner ? await context.deps.trips.get(row.owner as unknown as import("../../domain").TripId) : undefined;
-    const zone = when?.type === "clock" ? when.start.zone : when?.type === "by-clock" ? when.at.zone : data.rhythmStart?.zone ?? data.zone ?? trip?.timeZone ?? Temporal.systemTimeZone();
+    const zone = when?.type === "clock" ? when.start.zone : when?.type === "by-clock" ? when.at.zone : data.rhythmStart?.zone ?? data.zone ?? trip?.timeZone ?? Time.systemTimeZone();
     const anchor = when?.type === "clock" ? when.start : when?.type === "by-clock" ? when.at : data.rhythmStart;
     const date = anchor?.day ?? (when?.type === "days" ? when.span.first : when?.type === "day" || when?.type === "by-day" ? when.day : "");
     const mode = when?.type ?? "anytime";
     const last = when?.type === "days" ? when.span.last : when?.type === "clock" ? when.end?.day ?? "" : "";
     const places = trip ? (await context.deps.packing.relationshipChoices(trip.id)).places : (await context.deps.everyday.catalog()).places.map((row) => ({ id: row.id, name: row.data.name }));
-    const today = clockAt(recordedInstant({ milliseconds: Date.now(), zone })).day;
+    const today = clockAt(recordedInstant({ milliseconds: Time.now().epochMilliseconds, zone })).day;
     const kept = repeat ? await context.deps.intents.kept(id) : [];
     const bounds = trip?.startDate && trip.endDate ? { first: day(trip.startDate), last: day(trip.endDate) } : undefined;
     const due = repeat?.type === "schedule" ? occurrences(repeat, intentAnchor(data, timeZone(zone)), { first: today, last: today }, bounds) : [];
@@ -71,7 +71,7 @@ export async function openIntentSheet(context: ScreenContext, id: string, done: 
         const rule = frequency === "none" ? undefined : frequency.startsWith("quota-") ? { type: "quota", ...base, unit: frequency.slice(6), ...(target ? { target: Number(target) } : {}) } : { type: "schedule", ...base, frequency, interval: Number(formValue(form, "interval")), ...(frequency === "week" ? { weekdays: numbers } : frequency === "month" ? { monthDays: numbers } : numbers.length ? { weekdays: numbers } : {}), ...(times.length ? { times } : {}), ...(count ? { count: Number(count) } : {}), except: lines(formValue(form, "except")).map(readOccurrence), also: lines(formValue(form, "also")).map(readOccurrence), moves: lines(formValue(form, "moves")).map((line) => { const [from = "", to = ""] = line.split(/→|->/); return { from: readOccurrence(from), to: readOccurrence(to) }; }) };
         const lead = formValue(form, "reminder"), snooze = formValue(form, "snooze");
         const updated = intentData({ name: formValue(form, "title"), end: formValue(form, "end"), status: data.status, important: formChecked(form, "important"), when, repeat: rule,
-            ...(rule && !when ? { rhythmStart: { day: start || day(clockAt(recordedInstant({ milliseconds: Date.now(), zone })).day), zone, ...(time ? { time } : {}) } } : {}),
+            ...(rule && !when ? { rhythmStart: { day: start || day(clockAt(recordedInstant({ milliseconds: Time.now().epochMilliseconds, zone })).day), zone, ...(time ? { time } : {}) } } : {}),
             ...(rule && (mode === "day" || mode === "days") ? { zone } : {}), notes: formValue(form, "notes") || undefined,
             ...(lead !== "" ? { reminder: { lead: { unit: formValue(form, "reminder-unit"), value: Number(lead) }, ...(snooze ? { snoozedUntil: resolveClock(clockTime({ day: snooze.slice(0, 10), time: snooze.slice(11), zone, disambiguation: "compatible" })) } : {}) } } : {}) });
         const place = formValue(form, "place");
@@ -86,7 +86,7 @@ export async function openIntentSheet(context: ScreenContext, id: string, done: 
             const moment = kept.find((moment) => moment.data.nominal && occurrenceKey(moment.data.nominal) === item.key);
             if (moment) await context.deps.intents.unkeep(moment.id); else await context.deps.intents.keep(id, today, 1, item.nominal);
         }
-        else if (action.dataset.act === "state") await context.deps.intents.state(id, data.status.state === "open" ? "cancelled" : "open", new Date(), row.revision);
+        else if (action.dataset.act === "state") await context.deps.intents.state(id, data.status.state === "open" ? "cancelled" : "open", Time.now(), row.revision);
         else if (action.dataset.act === "delete") {
             const keep = sheet.element.querySelector<HTMLInputElement>("[name=keep-moments]")?.checked !== false;
             const remove = await confirmSheet("Delete this intent?", keep ? "Its recorded moments will stay as history." : "Its recorded moments will be deleted too.", "Delete", true); if (!remove) return false;

@@ -152,7 +152,7 @@ describe("the details no other test touched, kept and read back", () => {
     assert.equal(kept.priority, "important");
     assert.equal(kept.note, "about the card");
     assert.equal(kept.dueAt, "2026-09-30T04:30:00.000Z");
-    const model = await app.journeys.journey(journey.id, new Date("2026-09-29T04:30:00Z"));
+    const model = await app.journeys.journey(journey.id, Temporal.Instant.from("2026-09-29T04:30:00Z"));
     const shown = model.timeline.flatMap((group) => group.entries).find((entry) => entry.id === task.id);
     assert.equal(shown.important, true);
     assert.equal(shown.at, "2026-09-30T04:30:00.000Z");

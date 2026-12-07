@@ -1,3 +1,4 @@
 import { installAyana } from "./bootstrap";
+import { withTemporal } from "./presentation/temporal-loader";
 
-installAyana();
+withTemporal(installAyana);

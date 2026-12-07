@@ -5,30 +5,60 @@ declare const dayBrand: unique symbol;
 /** A Gregorian calendar date; it carries no implicit instant or device time zone. */
 export type Day = string & { readonly [dayBrand]: true };
 
-const DAY_MS = 86_400_000;
+// Days are checked very often (every record read); the few distinct ones are remembered.
+const knownDays = new Map<string, Temporal.PlainDate>();
 
-function dayMilliseconds(value: string): number {
-    return Date.parse(`${value}T00:00:00.000Z`);
+function plainDay(value: unknown): Temporal.PlainDate {
+    if (typeof value !== "string") throw new ContractError("Invalid calendar day.");
+    const known = knownDays.get(value);
+    if (known) return known;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000")) throw new ContractError("Invalid calendar day.");
+    let date: Temporal.PlainDate;
+    try { date = Temporal.PlainDate.from(value); }
+    catch { throw new ContractError("Invalid calendar day."); }
+    if (knownDays.size >= 4096) knownDays.clear();
+    knownDays.set(value, date);
+    return date;
 }
 
 export function day(value: unknown): Day {
-    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000")) throw new ContractError("Invalid calendar day.");
-    const milliseconds = dayMilliseconds(value);
-    if (!Number.isFinite(milliseconds) || new Date(milliseconds).toISOString().slice(0, 10) !== value) throw new ContractError("Invalid calendar day.");
+    plainDay(value);
     return value as Day;
 }
 
-/** UTC is only an ordinal encoding here: no elapsed-time claim about a local day. */
+/** Calendar days, counted with Temporal: no elapsed-time claim about a local day. */
 export function addDays(value: Day, count: number): Day {
-    day(value);
+    const date = plainDay(value);
     if (!Number.isSafeInteger(count)) throw new ContractError("Invalid calendar-day count.");
-    const result = dayMilliseconds(value) + count * DAY_MS;
-    if (!Number.isSafeInteger(result) || result < dayMilliseconds("0001-01-01") || result > dayMilliseconds("9999-12-31")) throw new ContractError("Calendar day is out of range.");
-    return day(new Date(result).toISOString().slice(0, 10));
+    let result: Temporal.PlainDate;
+    try { result = date.add({ days: count }); }
+    catch { throw new ContractError("Calendar day is out of range."); }
+    if (result.year < 1 || result.year > 9999) throw new ContractError("Calendar day is out of range.");
+    return day(result.toString());
 }
 
 export function daysBetween(from: Day, to: Day): number {
-    return (dayMilliseconds(day(to)) - dayMilliseconds(day(from))) / DAY_MS;
+    const start = plainDay(from), end = plainDay(to);
+    return start.until(end, { largestUnit: "days" }).days;
+}
+
+/** The day's start in UTC as epoch milliseconds: an ordinal for packing a day's points, not a local midnight. */
+export function utcDayStart(value: Day): number {
+    return plainDay(value).toZonedDateTime("UTC").epochMilliseconds;
+}
+
+/** The UTC calendar day an instant falls on (how a trail is cut into days). */
+export function utcDay(milliseconds: number): Day {
+    return day(Temporal.Instant.fromEpochMilliseconds(milliseconds).toZonedDateTimeISO("UTC").toPlainDate().toString());
+}
+
+/** The day of the week: 1 for Monday to 7 for Sunday. */
+export function isoWeekday(value: Day): number {
+    return plainDay(value).dayOfWeek;
+}
+
+export function daysInMonth(value: Day): number {
+    return plainDay(value).daysInMonth;
 }
 
 /** Both dates are included, matching Ayana's stays and journey dates. */

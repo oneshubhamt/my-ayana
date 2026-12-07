@@ -1,6 +1,6 @@
 import type { TripAggregateRepository, TripRepository } from "../../data";
 import type { ISODate, Trip, TripId, TripKind } from "../../domain";
-import { Dates, Records, Temporal, Text } from "../foundation";
+import { Dates, Records, Time, Text } from "../foundation";
 import type { TripCatalog, TripFilter, TripInput, TripTemporalStatus } from "./models";
 
 class TripValidationError extends Error {
@@ -47,9 +47,9 @@ export class TripService {
     delete(id: TripId): Promise<void> {
         return this.aggregateRepository.delete(id);
     }
-    classify(trip: Trip, reference: Date | string = new Date()): TripTemporalStatus {
-        const today = typeof reference === "string" ? reference : Temporal.dateInTimeZone(reference, trip.timeZone ?? Temporal.systemTimeZone());
-        return Temporal.classifyTrip(trip, today);
+    classify(trip: Trip, reference: Temporal.Instant | string = Time.now()): TripTemporalStatus {
+        const today = typeof reference === "string" ? reference : Time.dateInTimeZone(reference, trip.timeZone ?? Time.systemTimeZone());
+        return Time.classifyTrip(trip, today);
     }
     private countTrips(trips: readonly Trip[]): TripCatalog["counts"] {
         const counts = { all: trips.length, active: 0, upcoming: 0, extended: 0, past: 0, unscheduled: 0 };
@@ -91,8 +91,8 @@ export class TripService {
         const endDate = (input.endDate || undefined) as ISODate | undefined;
         if (endDate && startDate && endDate < startDate)
             throw new TripValidationError("End date cannot be before the start date.");
-        const timeZone = input.timeZone?.trim() || Temporal.systemTimeZone();
-        if (!Temporal.isValidTimeZone(timeZone))
+        const timeZone = input.timeZone?.trim() || Time.systemTimeZone();
+        if (!Time.isValidTimeZone(timeZone))
             throw new TripValidationError("Choose a valid IANA time zone, such as Asia/Kolkata or Europe/London.");
         return { name, kind, ...(startDate && endDate ? { startDate, endDate } : {}), timeZone, ...(input.parentId ? { parentId: input.parentId } : {}), ...(input.landscape ? { landscape: input.landscape } : {}), ...(input.rates ? { rates: input.rates } : {}) };
     }

@@ -178,7 +178,7 @@ test('history compaction preserves observation evidence and forgetting preserves
   // The capture can be saved without a reader observation; create consented evidence through the reader service.
   const intent={kind:'person',text:'Ravi',names:['Ravi']};
   const evidence=await app.corrections.prepare(G.readingEvidence({utterance:'met Ravi',engine:'lattice',engineVersion:'test',modelVersion:'test',semanticsVersion:'capture-v2/graph-v1',observedAt:{milliseconds:now,zone:'UTC'},context:{screen:'home'},selected:intent,candidates:[{reading:intent}],spans:[],offered:[],picked:[],uncertainty:{scope:'unavailable'},sampling:'all-committed-v1',action:'kept'}));
-  await app.capture.save(intent,undefined,'met Ravi',new Date(now),{prepared:evidence});
+  await app.capture.save(intent,undefined,'met Ravi',Temporal.Instant.fromEpochMilliseconds(now),{prepared:evidence});
   const observations=(await app.database.graph.snapshot()).events.filter(G.isObservation);assert.equal(observations.length,1);
   await app.database.graph.compactHistory(Date.parse('2030-01-01'));
   assert.deepEqual((await app.database.graph.snapshot()).events.filter(G.isObservation),observations);

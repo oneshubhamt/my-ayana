@@ -3,7 +3,7 @@ import { amountToDecimal } from "../../domain/graph/values";
 import type { ExpenseId, ItemId, ItineraryEventId, PayableId, TripId, TripItemId, TripItemState, WorkItemId } from "../../domain";
 import type { Act, ActCandidate, ActChange, ActRecord } from "../reading/act";
 import type { Kept } from "../records/records";
-import { Temporal } from "../foundation";
+import { Time } from "../foundation";
 import type { JourneyModel } from "../journey";
 import type { ItineraryService } from "./itinerary";
 import type { JourneyService } from "./journey";
@@ -46,11 +46,11 @@ function bestByWords<T extends { readonly name: string }>(target: string, option
  * change comes with its undo, so a slip costs one tap.
  */
 export class ActService {
-    private review?: (act: Act, tripId: TripId, now: Date, targets?: readonly string[]) => Promise<ActCandidate[]>;
+    private review?: (act: Act, tripId: TripId, now: Temporal.Instant, targets?: readonly string[]) => Promise<ActCandidate[]>;
     reviewWith(review: NonNullable<ActService["review"]>): void { this.review = review; }
     private names?: () => Promise<readonly Kept[]>;
     namesFrom(read: () => Promise<readonly Kept[]>): void { this.names = read; }
-    private execute?: (candidate: ActCandidate, trip: TripId, now: Date, execution: ReadingExecution) => Promise<ActOutcome>;
+    private execute?: (candidate: ActCandidate, trip: TripId, now: Temporal.Instant, execution: ReadingExecution) => Promise<ActOutcome>;
     executeWith(execute: NonNullable<ActService["execute"]>): void { this.execute = execute; }
     constructor(
         private readonly journeys: Pick<JourneyService, "journey">,
@@ -66,7 +66,7 @@ export class ActService {
      * The records an act could mean, best matches only; none when nothing of yours fits. With
      * `targets` (record ids a reader has already chosen, likeliest first), exactly those, in that order.
      */
-    async candidates(act: Act, tripId: TripId, now: Date = new Date(), targets?: readonly string[]): Promise<ActCandidate[]> {
+    async candidates(act: Act, tripId: TripId, now: Temporal.Instant = Time.now(), targets?: readonly string[]): Promise<ActCandidate[]> {
         if (this.review) return this.review(act, tripId, now, targets);
         const journey = await this.journeys.journey(tripId, now);
         const resolved = targets?.flatMap((id) => [id, ...(journey?.glance.company.expected.filter((person) => person.id === id).map((person) => person.planId) ?? [])]);
@@ -75,13 +75,13 @@ export class ActService {
     }
 
     /** The journey's records by name, for the reader's records index. */
-    async kept(tripId: TripId, now: Date = new Date()): Promise<Kept[]> {
+    async kept(tripId: TripId, now: Temporal.Instant = Time.now()): Promise<Kept[]> {
         const journey = await this.journeys.journey(tripId, now);
         const kept = journey ? keptIn(journey) : [];
         return this.names ? [...new Map([...kept, ...await this.names()].map((row) => [`${row.kind}:${row.id}`, row])).values()] : kept;
     }
 
-    async apply(candidate: ActCandidate, tripId: TripId, now: Date = new Date(), execution: ReadingExecution = {}): Promise<ActOutcome> {
+    async apply(candidate: ActCandidate, tripId: TripId, now: Temporal.Instant = Time.now(), execution: ReadingExecution = {}): Promise<ActOutcome> {
         if (this.execute) return this.execute(candidate, tripId, now, execution);
         const { change, name } = candidate;
         const journey = await this.journeys.journey(tripId, now);
@@ -163,8 +163,8 @@ export class ActService {
                 const id = candidate.id as WorkItemId;
                 const task = await this.tasks.get(id);
                 if (!task) throw new Error(`${name} is no longer on your list.`);
-                const zone = journey.trip.timeZone ?? Temporal.systemTimeZone();
-                const fields = { title: task.title, priority: task.priority ?? "normal", ...(task.dueAt ? { dueAtLocal: Temporal.instantToTripLocal(task.dueAt, zone) } : {}), ...(task.note ? { note: task.note } : {}) };
+                const zone = journey.trip.timeZone ?? Time.systemTimeZone();
+                const fields = { title: task.title, priority: task.priority ?? "normal", ...(task.dueAt ? { dueAtLocal: Time.instantToTripLocal(task.dueAt, zone) } : {}), ...(task.note ? { note: task.note } : {}) };
                 if (change.kind === "done") {
                     await this.tasks.setCompleted(id, true);
                     return { label: `${name} · done`, undo: async () => { await this.tasks.setCompleted(id, false); } };
@@ -217,7 +217,7 @@ function candidatesIn(journey: JourneyModel, act: Act, targets?: readonly string
         return options.filter((option) => targets.includes(idOf(option))).sort((a, b) => targets.indexOf(idOf(a)) - targets.indexOf(idOf(b)));
     };
     const currency = journey.money.settings.currency;
-    const zone = journey.trip.timeZone ?? Temporal.systemTimeZone();
+    const zone = journey.trip.timeZone ?? Time.systemTimeZone();
     const things = journey.packing.entries.map((entry) => ({ name: entry.item.name, entry }));
     const expenses = journey.money.expenses.map((entry) => ({ name: entry.expense.note || entry.category?.name || "", entry }));
     const payables = journey.money.payables.map((entry) => ({ name: entry.payable.title, entry }));
@@ -259,7 +259,7 @@ function candidatesIn(journey: JourneyModel, act: Act, targets?: readonly string
             const timed = [...best(act.target, plans, (option) => option.entry.id), ...best(act.target, todos.filter(({ entry }) => entry.kind === "task"), (option) => option.entry.id)];
             return timed.flatMap(({ entry }) => {
                 const tz = entry.timeZone ?? zone;
-                const from = entry.at ? Temporal.instantToTripLocal(entry.at, tz) : "";
+                const from = entry.at ? Time.instantToTripLocal(entry.at, tz) : "";
                 const date = when.date ?? (from.slice(0, 10) || journey.today);
                 const allDay = when.hour === undefined && Boolean(entry.allDay || !entry.at);
                 const time = when.hour !== undefined ? `${String(when.hour).padStart(2, "0")}:${String(when.minute ?? 0).padStart(2, "0")}` : (from.slice(11, 16) || "00:00");

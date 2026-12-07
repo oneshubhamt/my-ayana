@@ -1,4 +1,4 @@
-import { Astronomy, Temporal as Time, type JourneyModel, type JourneySky } from "../../application";
+import { Astronomy, Time, type JourneyModel, type JourneySky } from "../../application";
 import type { MoonNames } from "./preferences";
 import { memoryStars } from "./memories";
 import { ago, localClock } from "../format";
@@ -28,9 +28,9 @@ const SEASONS: Record<string, string> = { wet: "The wet season", snow: "The snow
 /** A time there, marked ≈ when the sky comes from a time zone's city. */
 export function skyTime(sky: JourneySky, ms: number | undefined): string {
     if (ms === undefined) return "—";
-    return `${sky.place.approximate ? "≈ " : ""}${Time.formatTripDateTime(new Date(ms), sky.place.timeZone, { hour: "numeric", minute: "2-digit" })}`;
+    return `${sky.place.approximate ? "≈ " : ""}${Time.format(ms, sky.place.timeZone, { hour: "numeric", minute: "2-digit" })}`;
 }
-const dayOf = (sky: JourneySky, ms: number) => Time.formatTripDateTime(new Date(ms), sky.place.timeZone, { month: "short", day: "numeric" });
+const dayOf = (sky: JourneySky, ms: number) => Time.format(ms, sky.place.timeZone, { month: "short", day: "numeric" });
 
 /** The moon by the chosen name: the tithi in effect, or its English phase. */
 export function moonName(sky: JourneySky, names: MoonNames, at = sky.at, moon = sky.moon): string {
@@ -48,7 +48,7 @@ export function sunTimes(sky: JourneySky): string {
 function source(sky: JourneySky): string[] {
     const lines: string[] = [];
     if (sky.place.source === "zone") lines.push(sky.place.name ? `From the time zone's city, ${sky.place.name}` : "From the time zone");
-    if (sky.place.source === "last" && sky.place.seenAt !== undefined) lines.push(`From where the journey last was, ${ago(new Date(sky.place.seenAt).toISOString(), new Date(sky.at))}`);
+    if (sky.place.source === "last" && sky.place.seenAt !== undefined) lines.push(`From where the journey last was, ${ago(Time.iso(sky.place.seenAt), Time.instant(sky.at))}`);
     if (sky.land.imagined) lines.push("The land is imagined");
     if (sky.land.chosen) lines.push("The land as you chose it");
     return lines.length ? [lines.join(" · ")] : [];
@@ -84,7 +84,7 @@ export function moonCard(sky: JourneySky, names: MoonNames, memory: boolean, why
 export function hitLabel(kind: "sun" | "moon" | "marker", sky: JourneySky, names: MoonNames, memory: boolean, marker?: { readonly date: string; readonly unit?: number }): string {
     if (kind === "sun") return `The sun. ${sunTimes(sky)}`;
     if (kind === "moon") return `The moon. ${memory && sky.lastNight ? moonName(sky, names, sky.lastNight.at, sky.lastNight.moon) : moonName(sky, names)}`;
-    const date = Time.formatTripDateTime(new Date(`${marker?.date ?? ""}T12:00:00Z`), "UTC", { weekday: "long", month: "short", day: "numeric" });
+    const date = Time.formatDay(marker?.date ?? "", { weekday: "long", month: "short", day: "numeric" });
     return marker?.unit === 7 ? `Open the week from ${date} in Days` : marker?.unit === 30 ? `Open the month from ${date} in Days` : `Open ${date} in Days`;
 }
 
@@ -105,11 +105,11 @@ export function starLabel(journey: JourneyModel, index: number): string {
     const star = memoryStars(memories, journey.dayCount).stars[index];
     if (!star) return "A memory";
     if (star.group && journey.trip.startDate) {
-        const from = Time.formatTripDateTime(new Date(`${Time.addDays(journey.trip.startDate, star.group.index * star.group.days)}T12:00:00Z`), "UTC", { month: "short", day: "numeric" });
+        const from = Time.formatDay(Time.addDays(journey.trip.startDate, star.group.index * star.group.days), { month: "short", day: "numeric" });
         return `${star.group.days === 7 ? "The week" : "The month"} from ${from}: ${star.entries.length} ${star.entries.length === 1 ? "entry" : "entries"}. Read them`;
     }
     const memory = memories[star.entries[0] ?? 0];
     if (!memory) return "A memory";
-    const day = Time.formatTripDateTime(new Date(memory.at), memory.zone ?? journey.trip.timeZone ?? journey.sky.place.timeZone, { weekday: "long", month: "short", day: "numeric" });
+    const day = Time.format(memory.at, memory.zone ?? journey.trip.timeZone ?? journey.sky.place.timeZone, { weekday: "long", month: "short", day: "numeric" });
     return `${memory.final ? "Your final reflection" : `A memory from ${day}`}. Read it`;
 }
